@@ -155,18 +155,11 @@ OVERLAP, COMPRESSION = 1e-4, 0.05
 
 
 def neoHooke(youngsModulus: float, poissonsRatio: float) -> dict:
-    """A compressible neo-Hookean solid: bulk modulus, shear modulus, density."""
+    """A compressible neo-Hookean solid: isochoric part (0: NeoHooke), volumetric part (6: DollSchweizerhof), G, K,
+    alpha, beta, density."""
 
-    return {
-        "name": "CompressibleNeoHooke",
-        "properties": np.array(
-            [
-                youngsModulus / (3 * (1 - 2 * poissonsRatio)),
-                youngsModulus / (2 * (1 + poissonsRatio)),
-                1.0,
-            ]
-        ),
-    }
+    K, G = youngsModulus / (3 * (1 - 2 * poissonsRatio)), youngsModulus / (2 * (1 + poissonsRatio))
+    return {"name": "CompressibleHyperelasticity", "properties": np.array([0, 6, G, K, 1, 3, 1.0])}
 
 
 PLATEN_MATERIAL, BLOCK_MATERIAL = neoHooke(210000.0, 0.0), neoHooke(30000.0, 0.0)

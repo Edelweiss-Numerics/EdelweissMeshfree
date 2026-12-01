@@ -44,8 +44,9 @@ from edelweissmeshfree.particles.marmot.marmotparticlewrapper import (
     MarmotParticleWrapper,
 )
 
-#: A compressible neo-Hookean solid: bulk modulus, shear modulus, density.
-NEO_HOOKE = {"material": "CompressibleNeoHooke", "properties": np.array([3500.0, 1500.0, 2.0])}
+#: A compressible neo-Hookean solid: isochoric part (0: NeoHooke), volumetric part (6: DollSchweizerhof), G, K, alpha,
+#: beta, density.
+NEO_HOOKE = {"material": "CompressibleHyperelasticity", "properties": np.array([0, 6, 1500.0, 3500.0, 1, 3, 2.0])}
 #: The edge of the square particles.
 SIZE = 0.5
 

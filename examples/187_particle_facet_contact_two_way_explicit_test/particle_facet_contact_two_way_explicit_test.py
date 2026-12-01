@@ -106,14 +106,19 @@ from edelweissmeshfree.particles.marmot.marmotparticlewrapper import (
     MarmotParticleWrapper,
 )
 
-#: A compressible neo-Hookean solid, steel-like, in N, mm, t, s: bulk modulus, shear modulus, density.
+#: A compressible neo-Hookean solid, steel-like, in N, mm, t, s: isochoric part (0: NeoHooke), volumetric part
+#: (6: DollSchweizerhof), G, K, alpha, beta, density.
 YOUNGS_MODULUS, POISSONS_RATIO, DENSITY = 210000.0, 0.3, 7.85e-9
 MATERIAL = {
-    "name": "CompressibleNeoHooke",
+    "name": "CompressibleHyperelasticity",
     "properties": np.array(
         [
-            YOUNGS_MODULUS / (3 * (1 - 2 * POISSONS_RATIO)),
+            0,
+            6,
             YOUNGS_MODULUS / (2 * (1 + POISSONS_RATIO)),
+            YOUNGS_MODULUS / (3 * (1 - 2 * POISSONS_RATIO)),
+            1,
+            3,
             DENSITY,
         ]
     ),
