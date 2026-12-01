@@ -171,7 +171,9 @@ DELTA = STRAIN * (2 * OUTER + MIDDLE)
 #: The vertices of a hexahedral particle on each of its sides.
 VERTICES_ON_SIDE = {"xMin": [0, 3, 4, 7], "xMax": [1, 2, 5, 6], "yMin": [0, 1, 4, 5], "yMax": [2, 3, 6, 7]}
 
-MATERIAL = {"name": "CompressibleNeoHooke", "properties": np.array([E / 3, G, 1.0])}
+#: The compressible neo-Hookean solid, with K = E / 3: isochoric part (0: NeoHooke), volumetric part
+#: (6: DollSchweizerhof), G, K, alpha, beta, density.
+MATERIAL = {"name": "CompressibleHyperelasticity", "properties": np.array([0, 6, G, E / 3, 1, 3, 1.0])}
 
 
 def addFiniteElementBlock(model: MPMModel, journal: Journal, name: str, z0: float, height: float):

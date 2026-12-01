@@ -130,8 +130,10 @@ labels after those of the elements; the sections of the elements are assigned by
             "fe", model, journal,
             configuration=PlaneRectQuadSchema(x0=0.0, length=3.0, h=1.0, nX=6, nY=2, elType="CPE8UL"),
         )
+    # materialProperties: isochoric part (0: NeoHooke), volumetric part (6: DollSchweizerhof),
+    # G, K, alpha, beta, density
     model.sections["fe"] = PlaneSection(
-        "fe", model, {"name": "CompressibleNeoHooke", "properties": materialProperties},
+        "fe", model, {"name": "CompressibleHyperelasticity", "properties": materialProperties},
         [model.elementSets["fe_all"]], configuration=PlaneSectionSchema(thickness=1.0),
     )
 

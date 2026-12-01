@@ -118,10 +118,11 @@ PULL = 0.02
 
 
 def neoHooke(youngsModulus: float, poissonsRatio: float) -> dict:
-    """A compressible neo-Hookean solid: bulk modulus, shear modulus, density."""
+    """A compressible neo-Hookean solid: isochoric part (0: NeoHooke), volumetric part (6: DollSchweizerhof), G, K,
+    alpha, beta, density."""
 
     K, G = youngsModulus / (3 * (1 - 2 * poissonsRatio)), youngsModulus / (2 * (1 + poissonsRatio))
-    return {"name": "CompressibleNeoHooke", "properties": np.array([K, G, 1.0])}
+    return {"name": "CompressibleHyperelasticity", "properties": np.array([0, 6, G, K, 1, 3, 1.0])}
 
 
 STEEL, CONCRETE = neoHooke(210000.0, 0.3), neoHooke(30000.0, 0.2)

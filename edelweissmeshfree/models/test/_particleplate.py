@@ -47,12 +47,14 @@ MATERIALS = {
         "properties": np.array([K, G, 1e-3, 1e-2, 5.0, RHO]),
     },
     "DisplacementSQCNI/PlaneStrain/Quad": {
-        "material": "CompressibleNeoHooke",
-        "properties": np.array([K, G, RHO]),
+        # isochoric part (0: NeoHooke), volumetric part (6: DollSchweizerhof), G, K, alpha, beta, density
+        "material": "CompressibleHyperelasticity",
+        "properties": np.array([0, 6, G, K, 1, 3, RHO]),
     },
     "DisplacementSQCNI/Axisymmetric/Quad": {
-        "material": "CompressibleNeoHooke",
-        "properties": np.array([K, G, RHO]),
+        # isochoric part (0: NeoHooke), volumetric part (6: DollSchweizerhof), G, K, alpha, beta, density
+        "material": "CompressibleHyperelasticity",
+        "properties": np.array([0, 6, G, K, 1, 3, RHO]),
     },
     "GradientEnhancedFiniteStrainSQCNIxNSNI/Axisymmetric/Quad": {
         "material": "GRADIENTENHANCEDCOMPRESSIBLENEOHOOKEDAMAGE",

@@ -52,8 +52,8 @@ def _particleGrid(journal: Journal) -> MPMModel:
     )
 
     approximation = MarmotMeshfreeApproximationWrapper("ReproducingKernelImplicitGradient", 2, completenessOrder=1)
-    # K, G, density
-    material = {"material": "CompressibleNeoHooke", "properties": np.array([1000.0, 500.0, 1.0])}
+    # isochoric part (0: NeoHooke), volumetric part (6: DollSchweizerhof), G, K, alpha, beta, density
+    material = {"material": "CompressibleHyperelasticity", "properties": np.array([0, 6, 500.0, 1000.0, 1, 3, 1.0])}
 
     def particleFactory(number, vertexCoordinates, volume):
         # the particle computes its volume from its vertices

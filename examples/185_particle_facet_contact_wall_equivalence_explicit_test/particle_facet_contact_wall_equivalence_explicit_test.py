@@ -122,10 +122,12 @@ def addTheFloor(model: MPMModel, journal: Journal) -> ElementSet:
         )
         facetSet, _ = buildContactFacets(model, "floor_top", "floorTop", "midside", "facetConsistent", journal)
     E, nu, density = 78200.0, 0.3, 1.0
+    K, G = E / (3 * (1 - 2 * nu)), E / (2 * (1 + nu))
     model.sections["floor"] = PlaneSection(
         "floor",
         model,
-        {"name": "CompressibleNeoHooke", "properties": np.array([E / (3 * (1 - 2 * nu)), E / (2 * (1 + nu)), density])},
+        # isochoric part (0: NeoHooke), volumetric part (6: DollSchweizerhof), G, K, alpha, beta, density
+        {"name": "CompressibleHyperelasticity", "properties": np.array([0, 6, G, K, 1, 3, density])},
         [model.elementSets["floor_all"]],
         configuration=PlaneSectionSchema(thickness=1.0),
     )

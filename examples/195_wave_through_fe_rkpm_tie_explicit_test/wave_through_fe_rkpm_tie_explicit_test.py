@@ -234,7 +234,9 @@ BAR = Geometry(start=150.0, end=200.0, length=350.0, probes=(100.0, 250.0))
 SHORT_SEGMENT = Geometry(start=200.0, end=250.0, length=450.0, probes=(150.0, 300.0))
 LONG_SEGMENT = Geometry(start=200.0, end=300.0, length=450.0, probes=(150.0, 350.0))
 
-MATERIAL = {"name": "CompressibleNeoHooke", "properties": np.array([E / 3, E / 2, RHO])}
+#: The compressible neo-Hookean solid, with K = E / 3 and G = E / 2: isochoric part (0: NeoHooke), volumetric part
+#: (6: DollSchweizerhof), G, K, alpha, beta, density.
+MATERIAL = {"name": "CompressibleHyperelasticity", "properties": np.array([0, 6, E / 2, E / 3, 1, 3, RHO])}
 
 
 def addFiniteElementBar(model: MPMModel, journal: Journal, name: str, z0: float, length: float, size: float):

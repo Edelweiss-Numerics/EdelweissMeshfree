@@ -115,10 +115,14 @@ A, B, PRESSURE = 10.0, 20.0, 1.0
 #: The moduli [MPa]: bulk and shear modulus; Young's modulus and Poisson's ratio follow.
 K, G = 25000.0, 12500.0
 E, NU = 9 * K * G / (3 * K + G), (3 * K - 2 * G) / (2 * (3 * K + G))
-#: The materials of the particles: the compressible neo-Hookean solid, and its gradient-enhanced damage twin (bulk and
-#: shear modulus, damage threshold and final strain, nonlocal length, density).
+#: The materials of the particles: the compressible neo-Hookean solid (isochoric part (0: NeoHooke), volumetric part
+#: (6: DollSchweizerhof), G, K, alpha, beta, density), and its gradient-enhanced damage twin (bulk and shear modulus,
+#: damage threshold and final strain, nonlocal length, density).
 MATERIALS = {
-    "DisplacementSQCNI/Axisymmetric/Quad": {"material": "CompressibleNeoHooke", "properties": np.array([K, G, 2.4e-9])},
+    "DisplacementSQCNI/Axisymmetric/Quad": {
+        "material": "CompressibleHyperelasticity",
+        "properties": np.array([0, 6, G, K, 1, 3, 2.4e-9]),
+    },
     "GradientEnhancedFiniteStrainSQCNIxNSNI/Axisymmetric/Quad": {
         "material": "GRADIENTENHANCEDCOMPRESSIBLENEOHOOKEDAMAGE",
         "properties": np.array([K, G, 1e-3, 1e-2, 2.0, 2.4e-9]),

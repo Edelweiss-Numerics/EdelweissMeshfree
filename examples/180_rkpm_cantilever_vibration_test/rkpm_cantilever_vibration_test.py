@@ -117,8 +117,9 @@ poissonsRatio = 0.3
 density = 1.0
 bulkModulus = youngsModulus / (3 * (1 - 2 * poissonsRatio))
 shearModulus = youngsModulus / (2 * (1 + poissonsRatio))
-#: A compressible neo-Hookean solid, linear for the small strains of this test.
-materialProperties = np.array([bulkModulus, shearModulus, density])
+#: A compressible neo-Hookean solid, linear for the small strains of this test: isochoric part (0: NeoHooke),
+#: volumetric part (6: DollSchweizerhof), G, K, alpha, beta, density.
+materialProperties = np.array([0, 6, shearModulus, bulkModulus, 1, 3, density])
 
 #: The pressure on the top: a static tip deflection of about a thousandth of the length.
 pressure = 7.0e-4
@@ -270,7 +271,7 @@ def buildRkpmCantilever(
     approximation = MarmotMeshfreeApproximationWrapper(
         "ReproducingKernelImplicitGradient", dimension, completenessOrder=1
     )
-    particleMaterial = {"material": "CompressibleNeoHooke", "properties": materialProperties}
+    particleMaterial = {"material": "CompressibleHyperelasticity", "properties": materialProperties}
 
     def particleFactory(number, vertexCoordinates, volume):
         return MarmotParticleWrapper(
@@ -381,7 +382,7 @@ def run_finite_elements(elementSize: float) -> tuple[np.ndarray, np.ndarray]:
     model.sections["beam"] = PlaneSection(
         "beam",
         model,
-        {"name": "CompressibleNeoHooke", "properties": materialProperties},
+        {"name": "CompressibleHyperelasticity", "properties": materialProperties},
         [model.elementSets["beam_all"]],
         configuration=PlaneSectionSchema(thickness=1.0),
     )

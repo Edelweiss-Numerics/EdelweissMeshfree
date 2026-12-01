@@ -114,8 +114,9 @@ youngsModulus = 1000.0
 poissonsRatio = 0.3
 bulkModulus = youngsModulus / (3 * (1 - 2 * poissonsRatio))
 shearModulus = youngsModulus / (2 * (1 + poissonsRatio))
-#: A compressible neo-Hookean solid; the density, which the particles require, plays no role in a quasi-static step.
-materialProperties = np.array([bulkModulus, shearModulus, 1.0])
+#: A compressible neo-Hookean solid: isochoric part (0: NeoHooke), volumetric part (6: DollSchweizerhof), G, K, alpha,
+#: beta, density; the density, which the particles require, plays no role in a quasi-static step.
+materialProperties = np.array([0, 6, shearModulus, bulkModulus, 1, 3, 1.0])
 
 #: The size of the finite elements, and of the particles.
 defaultElementSize = 0.5
@@ -161,7 +162,7 @@ def addFiniteElementBeam(model: FEModel, journal: Journal, name: str, x0: float,
     model.sections[name] = PlaneSection(
         name,
         model,
-        {"name": "CompressibleNeoHooke", "properties": materialProperties},
+        {"name": "CompressibleHyperelasticity", "properties": materialProperties},
         [model.elementSets["{:}_all".format(name)]],
         configuration=PlaneSectionSchema(thickness=1.0),
     )
@@ -217,7 +218,7 @@ def buildCoupledModel(journal: Journal, elementSize: float, particleSize: float)
     approximation = MarmotMeshfreeApproximationWrapper(
         "ReproducingKernelImplicitGradient", dimension, completenessOrder=1
     )
-    particleMaterial = {"material": "CompressibleNeoHooke", "properties": materialProperties}
+    particleMaterial = {"material": "CompressibleHyperelasticity", "properties": materialProperties}
 
     def particleFactory(number, vertexCoordinates, volume):
         # the particle computes its volume from its vertices

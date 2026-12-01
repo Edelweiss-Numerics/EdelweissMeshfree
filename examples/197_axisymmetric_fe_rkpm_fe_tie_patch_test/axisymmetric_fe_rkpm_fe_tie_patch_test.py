@@ -154,7 +154,9 @@ G = E / 2
 PENALTY = 1e6
 #: The strain of the state, small enough for the neo-Hookean solid to respond linearly.
 STRAIN = 1e-5
-MATERIAL = {"name": "CompressibleNeoHooke", "properties": np.array([E / 3, G, 1.0])}
+#: The compressible neo-Hookean solid, with K = E / 3: isochoric part (0: NeoHooke), volumetric part
+#: (6: DollSchweizerhof), G, K, alpha, beta, density.
+MATERIAL = {"name": "CompressibleHyperelasticity", "properties": np.array([0, 6, G, E / 3, 1, 3, 1.0])}
 
 #: The blocks of the two states, (name, (r0, z0), (width, height)): the outer blocks first, the middle one last; and
 #: the faces of the middle block and of the outer blocks the two ties join, (middle face, outer block face).
