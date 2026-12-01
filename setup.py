@@ -90,7 +90,7 @@ def MarmotExtension(pyxpath, *args, **kwargs):
         library_dirs=[join(marmot_dir, "lib")],
         runtime_library_dirs=runtime_library_dirs(join(marmot_dir, "lib")),
         language="c++",
-        extra_compile_args=compile_flags(arch=arch_flags),
+        extra_compile_args=compile_flags(cxx20=True, arch=arch_flags),
         *args,
         **kwargs,
     )
@@ -116,7 +116,7 @@ extensions += [
         ],
         include_dirs=[join(marmot_dir, "include"), numpy.get_include()],
         language="c++",
-        extra_compile_args=compile_flags(arch=arch_flags),
+        extra_compile_args=compile_flags(cxx20=True, arch=arch_flags),
     )
 ]
 
@@ -140,7 +140,7 @@ extensions += [
         ],
         include_dirs=[join(marmot_dir, "include"), numpy.get_include()],
         language="c++",
-        extra_compile_args=compile_flags(arch=arch_flags),
+        extra_compile_args=compile_flags(cxx20=True, arch=arch_flags),
     )
 ]
 
