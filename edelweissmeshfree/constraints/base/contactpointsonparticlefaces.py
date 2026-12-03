@@ -115,7 +115,7 @@ needs, also hold the tilt of a face: at a free end the pressure varies within ea
 contact patch test).
 
 A tie can also hold a scalar field of the particles -- the nonlocal field of gradient-enhanced particles -- equal to
-the one of the finite elements across it (``tiedFields`` of
+the one of the finite elements across it (``tiedScalarFields`` of
 :mod:`edelweissfe.constraints.surfacetodeformablesurfacepenalty`). The nodes of the kernel functions carry the
 increment of the field, so the value of the field at a point is its value at the update
 (:meth:`ContactPointsOnParticleFaces.valuesOfAFieldAtTheOriginsOfLocatedPoints`) plus the increment interpolated with

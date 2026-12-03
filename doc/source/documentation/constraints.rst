@@ -366,9 +366,10 @@ projectile meets as it penetrates):
     )
 
 Gradient-enhanced particles tied to gradient-enhanced elements need their **nonlocal field tied** as well, or it ends
-at the tie with no flux, and the damage with it: ``tiedFields="displacement; nonlocal damage"`` holds the field equal
-on both sides by a penalty :math:`\beta l^2/h` per unit area (EdelweissFE's contact theory, *A nonlocal field across
-the tie*; ``nonlocalRadius`` :math:`l`, ``nonlocalPenaltyFactor`` :math:`\beta`). The nodes of the kernel functions
+at the tie with no flux, and the damage with it: ``tiedScalarFields="nonlocal damage: 4.0"`` holds the field equal on
+both sides by a penalty :math:`\beta D/h` per unit area, with :math:`D = l^2` the coefficient of the gradient term of
+the nonlocal balance (EdelweissFE's contact theory, *A nonlocal field across the tie*; ``scalarPenaltyFactor``
+:math:`\beta`). The nodes of the kernel functions
 carry the increment of the field; its value at a point of a particle at the update is the particle's own, from the
 value and the gradient at its center that the particle keeps in its state (``nonlocal damage``, ``nonlocal damage
 gradient``), at the offset of the point from the center
