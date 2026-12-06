@@ -188,6 +188,10 @@ cdef extern from "Marmot/MarmotParticle.h":
 
         void computeLumpedDamping ( double* cLumped) except +
 
+        void deactivate() except +
+
+        bool isDeactivated() except +
+
 # The host's visitors of the stiffness the particle describes, outside the particle: its assembly and the bound of
 # its absolute value.
 cdef extern from "Marmot/MarmotParticleStiffnessVisitors.h" namespace "Marmot::Discretizations::Meshfree" nogil:

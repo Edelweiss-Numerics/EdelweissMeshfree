@@ -16,6 +16,11 @@ the stiffness is that of an accepted state after the accept, where ``NED`` asks 
 order, and these contracts are written down once, in Marmot's documentation: `the explicit life cycle of a particle
 <https://materialmodelingtoolbox.github.io/Marmot/pages/features/meshfreeparticles.html#explicit-life-cycle-of-a-particle>`_.
 
+A particle can be **deactivated** in an explicit analysis, e.g. once its material is fully damaged: it keeps its mass
+and moves with the nodes, rigidly, but it computes no stress, adds no internal force and takes no part in the critical
+time step; a support or a contact on its vertices or faces still acts on it. A ``ParticleDeactivation`` in the model's
+``particleDeactivations`` decides when, with a criterion on a state of the particles, see below.
+
 ``BaseParticle`` class
 ----------------------
 
@@ -29,3 +34,9 @@ order, and these contracts are written down once, in Marmot's documentation: `th
 .. automodule:: edelweissmeshfree.particles.marmot.marmotparticlewrapper
    :members:
    :private-members:
+
+Deactivated particles
+---------------------
+
+.. automodule:: edelweissmeshfree.particles.deactivation
+   :members:

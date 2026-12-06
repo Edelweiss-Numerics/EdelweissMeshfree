@@ -38,11 +38,15 @@ follows the strain.
   increment, whatever the damping.
 * A support of the displacement held by a penalty adds its rows to the particles' field matrix with carried weights
   on the nonlocal field: two 1x1 blocks (a viscosity alone) or one 2x2 block (a micro-inertia).
+* Deactivated particles (:mod:`~edelweissmeshfree.particles.deactivation`) take no part in the critical time step, and
+  a bar half of whose particles are deactivated is integrated with an internal force that sums to zero, as the
+  momentum requires, while its deactivated particles keep their shape.
 """
 
 import numpy as np
 import pytest
 from edelweissfe.journal.journal import Journal
+from edelweissfe.solvers.base.conservationchecks import linearMomentum
 from edelweissfe.solvers.nonlinearexplicitdynamic import NED
 from edelweissfe.steps.adaptivestepforexplicitsimulations import (
     AdaptiveStepForExplicitSimulations,
@@ -181,6 +185,15 @@ def runBar(
     model = _bar(journal, microInertia, viscosity)
     model.setNewmarkParametersOfEntities(*newmarkParametersBefore)
     solver = NED({}, journal, **{"output-frequency": nIncrements, "courant-number": courantNumber})
+    _solveBar(model, journal, solver, nIncrements)
+
+    return model, solver
+
+
+def _solveBar(model: MPMModel, journal: Journal, solver: NED, nIncrements: int):
+    """Solve ``nIncrements`` increments of the bar, each of the critical time step, scaled by the courant number of
+    ``solver``."""
+
     fieldOutputController = MPMFieldOutputController(model, journal)
     fieldOutputController.initializeJob()
     try:
@@ -201,8 +214,6 @@ def runBar(
         ).solve()
     finally:
         fieldOutputController.finalizeJob()
-
-    return model, solver
 
 
 def nonlocalRateAndIncrement(model: MPMModel) -> tuple[float, float]:
@@ -390,3 +401,81 @@ def test_the_particles_carry_no_newmark_inertia_in_a_step_after_an_implicit_dyna
 
     assert np.any(tangents[0])
     np.testing.assert_array_equal(tangents[1], tangents[0])
+
+
+def _upperHalf(model: MPMModel) -> list:
+    """The particles of the upper half of the bar, z > 0."""
+
+    return [particle for particle in model.particles.values() if particle.getCenterCoordinates()[2] > 0.0]
+
+
+def test_deactivated_particles_take_no_part_in_the_critical_time_step():
+    """A deactivated particle describes no stiffness: deactivating half of the bar can only raise the estimate of the
+    critical time step, and with all its particles deactivated, the bar has none."""
+
+    model = _bar(Journal(verbose=False), **WITH_MICRO_INERTIA)
+    model.updateConnectivity()
+    system = model.buildDiscreteSystem()
+    allActive = estimateOfTheSystem(system).value
+
+    for particle in _upperHalf(model):
+        particle.deactivate()
+    halfDeactivated = estimateOfTheSystem(system).value
+    for particle in model.particles.values():
+        particle.deactivate()
+    allDeactivated = estimateOfTheSystem(system).value
+
+    assert np.isfinite(allActive)
+    assert halfDeactivated >= allActive
+    assert allDeactivated == np.inf
+
+
+class _SolverRecordingTheInternalForce(NED):
+    """``NED``, recording the sum of the internal force of the displacement over the nodes, per spatial component, and
+    its largest entry, at every acceptance."""
+
+    def __init__(self, journal: Journal, courantNumber: float):
+        super().__init__({}, journal, **{"output-frequency": N_INCREMENTS, "courant-number": courantNumber})
+        self.sumsOfTheInternalForce = []
+        self.largestInternalForces = []
+
+    def acceptIncrement(self, step, model, timeStep):
+        super().acceptIncrement(step, model, timeStep)
+        internalForce = np.asarray(self._internalForce)
+        self.sumsOfTheInternalForce.append(
+            linearMomentum(internalForce, self.system.numbering, self.linearMomentumFields, model)
+        )
+        displacement = self.system.numbering.idcsOfFieldsInDofVector["displacement"]
+        self.largestInternalForces.append(np.max(np.abs(internalForce[displacement])))
+
+
+def test_a_bar_half_deactivated_balances_its_internal_force_and_keeps_the_shape_of_its_deactivated_particles():
+    """The upper half of the stretching bar is deactivated before the step: its particles move with the nodes, without
+    a stress, and the lower half pulls on them. The internal force sums to zero over the nodes in every increment (no
+    momentum is created), the run is stable, and the deactivated particles keep their shape and their deformation
+    gradient while they move."""
+
+    journal = Journal(verbose=False)
+    model = _bar(journal, **WITH_MICRO_INERTIA)
+    deactivated = _upperHalf(model)
+    for particle in deactivated:
+        particle.deactivate()
+    shapes = [particle.getVertexCoordinates() - particle.getCenterCoordinates() for particle in deactivated]
+    centers = [np.array(particle.getCenterCoordinates()) for particle in deactivated]
+    deformationGradients = [np.array(particle.getResultArray("deformation gradient")) for particle in deactivated]
+    solver = _SolverRecordingTheInternalForce(journal, 0.5)
+
+    _solveBar(model, journal, solver, N_INCREMENTS)
+
+    assert len(solver.sumsOfTheInternalForce) == N_INCREMENTS + 1
+    for sumOfTheInternalForce, largest in zip(solver.sumsOfTheInternalForce, solver.largestInternalForces):
+        assert np.max(np.abs(sumOfTheInternalForce)) <= 1e-10 * largest
+    assert max(solver.largestInternalForces) > 0.0
+    assert isStable(model)
+    for particle, shape, center, deformationGradient in zip(deactivated, shapes, centers, deformationGradients):
+        assert particle.deactivated
+        assert np.linalg.norm(particle.getCenterCoordinates() - center) > 0.0
+        np.testing.assert_allclose(
+            particle.getVertexCoordinates() - particle.getCenterCoordinates(), shape, rtol=0.0, atol=1e-12
+        )
+        np.testing.assert_array_equal(particle.getResultArray("deformation gradient"), deformationGradient)
