@@ -232,6 +232,13 @@ cdef class MarmotParticleWrapper:
         requireLength("computeKernels", "Pc", Pc.shape[0], nDof)
         requireLength("computeKernels", "dUc", dUc.shape[0], nDof)
 
+        # Marmot refuses it as well, but as a failure of the increment, which would be a cutback: this is no failure
+        if self._marmotParticle.isDeactivated():
+            raise RuntimeError(
+                "Particle {:} is deactivated: a deactivated particle takes the increments of an explicit analysis "
+                "(NED) only, not an implicit one.".format(self._number)
+            )
+
         self._initializeStateVarsTemp()
         try:
             with nogil:
@@ -521,6 +528,23 @@ cdef class MarmotParticleWrapper:
 
         self._requireVCIShape("vci_assignTestFunctionCorrectionTerms", "eta_AjC", eta_AjC, self._nDim)
         self._marmotParticle.vci_assignTestFunctionCorrectionTerms(&eta_AjC[0,0,0])
+
+    def deactivate(self):
+        """Deactivate the particle at its accepted state; see
+        :meth:`edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate`. Marmot writes the deactivation
+        into the state variables, the working copy, which is the accepted state again before; the accepted state takes
+        it from there. A Marmot particle that cannot be deactivated (an SDI particle) raises a ``RuntimeError``."""
+
+        self._initializeStateVarsTemp()
+        self._marmotParticle.deactivate()
+        self._stateVars[:] = self._stateVarsTemp
+
+    @property
+    def deactivated(self) -> bool:
+        """True if the particle is deactivated; see
+        :meth:`edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivated`."""
+
+        return self._marmotParticle.isDeactivated()
 
     def getRestartData(self,):
         return self._stateVars

@@ -25,7 +25,10 @@
 #  the top level directory of EdelweissMeshfree.
 #  ---------------------------------------------------------------------
 """The explicit methods of a gradient-enhanced finite-strain particle with six nonlocal variables (GM7 at finite
-strains) reach Python: its fields, its lumped damping, its stiffness and the bound of its absolute stiffness.
+strains) reach Python: its fields, its lumped damping, its stiffness and the bound of its absolute stiffness; and its
+deactivation (:mod:`~edelweissmeshfree.particles.deactivation`): a deactivated particle keeps its mass, has no force
+and no stiffness, refuses an implicit increment, keeps its deactivation in its accepted state and across a restart,
+and a particle deactivation deactivates the particles that meet its criterion, once, also as part of the model.
 
 Skipped where Marmot is not built.
 """
@@ -133,3 +136,102 @@ def test_the_bound_of_the_absolute_stiffness_leaves_the_particle_as_it_was():
     particle.computePhysicsKernelsExplicit(after)
     np.testing.assert_array_equal(particle._stateVarsTemp, state)
     np.testing.assert_array_equal(after, before)
+
+
+def _advanced(particle, increment: np.ndarray):
+    """Advance the particle by an explicit increment of a unit time increment and accept it."""
+
+    particle.updatePhysicsExplicit(increment, 1.0, 1.0)
+    particle.acceptStateAndPosition()
+
+
+def test_a_deactivated_particle_keeps_its_mass_and_has_no_force_and_no_stiffness():
+    particle = _particle()
+    nDof = particle.nDof
+    _advanced(particle, 1e-4 * np.sin(np.arange(nDof)))
+    massBefore = np.zeros(nDof)
+    particle.computeLumpedInertia(massBefore)
+
+    assert not particle.deactivated
+    particle.deactivate()
+
+    assert particle.deactivated
+    assert particle.getResultArray("deactivated")[0] == 1.0
+    particle.updatePhysicsExplicit(1e-4 * np.cos(np.arange(nDof)), 2.0, 1.0)
+    force, mass = np.zeros(nDof), np.zeros(nDof)
+    particle.computePhysicsKernelsExplicit(force)
+    particle.computeLumpedInertia(mass)
+    bound = np.zeros((nDof, 1), order="F")
+    particle.addBoundOfAbsoluteStiffnessTimes(np.ones((nDof, 1), order="F"), bound)
+    assert np.all(force == 0.0)
+    np.testing.assert_array_equal(mass, massBefore)
+    assert np.all(bound == 0.0)
+
+
+def test_a_deactivated_particle_refuses_an_implicit_increment_without_a_cutback():
+    """A cutback would retry the increment smaller, which cannot help: the refusal is an error."""
+
+    particle = _particle()
+    particle.deactivate()
+    nDof = particle.nDof
+
+    with pytest.raises(RuntimeError, match="deactivated"):
+        particle.computeKernels(np.zeros(nDof * nDof), np.zeros(nDof), np.zeros(nDof), np.zeros(nDof), 1.0, 1.0)
+
+
+def test_the_deactivation_is_part_of_the_accepted_state_and_survives_a_restart():
+    particle = _particle()
+    particle.deactivate()
+
+    # the working copy of the state is restored from the accepted one before every increment
+    particle.updatePhysicsExplicit(np.zeros(particle.nDof), 1.0, 1.0)
+    assert particle.deactivated
+
+    resumed = _particle()
+    resumed.readRestartData(np.array(particle.getRestartData()))
+    assert resumed.deactivated
+
+
+def _particlesWithVelocities(velocities: list[float]) -> list:
+    """Particles whose accepted state holds the given velocity along z, the state the criterion is tried with."""
+
+    particles = []
+    for velocity in velocities:
+        particle = _particle()
+        particle.getResultArray("velocity")[2] = velocity
+        particle.acceptStateAndPosition()
+        particles.append(particle)
+    return particles
+
+
+def test_a_particle_deactivation_deactivates_the_particles_that_meet_its_criterion_once():
+    from edelweissmeshfree.particles.deactivation import ParticleDeactivation
+
+    slow, fast = _particlesWithVelocities([0.5, 2.0])
+    deactivation = ParticleDeactivation("fast", [slow, fast], "velocity", 1.0)
+
+    assert deactivation.deactivateTheParticlesThatMeetTheCriterion() == 1
+    assert fast.deactivated and not slow.deactivated
+    assert deactivation.deactivateTheParticlesThatMeetTheCriterion() == 0
+    assert deactivation.numberOfDeactivatedParticles == 1
+
+
+def test_the_model_deactivates_the_particles_when_they_accept_their_state():
+    from edelweissmeshfree.models.mpmmodel import MPMModel
+    from edelweissmeshfree.particles.deactivation import ParticleDeactivation
+
+    model = MPMModel(3)
+    slow, fast = _particlesWithVelocities([0.5, 2.0])
+    model.particles = {1: slow, 2: fast}
+    model.particleDeactivations.append(ParticleDeactivation("fast", [slow, fast], "velocity", 1.0))
+
+    model.acceptTheStateOfTheEntities(0.0)
+
+    assert fast.deactivated and not slow.deactivated
+
+
+def test_a_particle_deactivation_needs_particles():
+    from edelweissmeshfree.particles.deactivation import ParticleDeactivation
+
+    with pytest.raises(ValueError, match="no particle"):
+        ParticleDeactivation("none", [], "velocity", 1.0)
