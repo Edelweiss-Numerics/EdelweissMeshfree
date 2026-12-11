@@ -124,7 +124,9 @@ ESTIMATE_OF_THE_PARTICLES = MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnI
 def _estimateOf(value: float):
     """A stand-in for the particles' estimate that gives the critical time step ``value``, whatever their state."""
 
-    return lambda *args: CriticalTimeStepEstimateFromTheBoundOfEachDof(value, np.zeros(0, dtype=int), np.zeros(0))
+    return lambda *args: CriticalTimeStepEstimateFromTheBoundOfEachDof(
+        value, np.zeros(0, dtype=int), np.zeros(0), np.zeros(0, dtype=bool)
+    )
 
 
 @pytest.fixture(autouse=True)
