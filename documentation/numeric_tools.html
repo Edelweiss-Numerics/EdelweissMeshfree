@@ -176,11 +176,13 @@ particles on the same numbering, see
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissmeshfree.numerics.doflocations.MPMDofLocations._accumulateNodalFluxesFieldwise">
 <span class="sig-name descname"><span class="pre">_accumulateNodalFluxesFieldwise</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entities</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#edelweissmeshfree.numerics.doflocations.MPMDofLocations._accumulateNodalFluxesFieldwise" title="Link to this definition"></a></dt>
-<dd><p>Count the nodal fluxes Σ_entities Σ_nodes ( nDof (field) ) for each field.</p>
-<p>A node shared by many entities contributes the same count to each of them, so the nodes are
-first counted, and each distinct node’s fields are then looked up only once, weighted by
-that count. The result is an integer sum and hence identical to visiting every node of every
-entity.</p>
+<dd><p>Count the nodal fluxes Σ_entities Σ_nodes ( nDof (field) ) for each field, of the fields each entity couples
+at each of its nodes (<code class="docutils literal notranslate"><span class="pre">fields</span></code>), as it is located (<a class="reference internal" href="#edelweissmeshfree.numerics.doflocations.MPMDofLocations._locate" title="edelweissmeshfree.numerics.doflocations.MPMDofLocations._locate"><code class="xref py py-meth docutils literal notranslate"><span class="pre">_locate()</span></code></a>): a field the node carries but the entity
+does not couple there is no flux of the entity, and a node an entity lists more than once, with another field
+each time (a tie of the displacement and of a scalar field), counts each field once.</p>
+<p>A node shared by many entities contributes the same count to each of them, so the pairs of a node and a field
+are first counted, and each distinct pair is then looked up only once, weighted by that count. The result is an
+integer sum and hence identical to visiting every field of every node of every entity.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>entities</strong> (<em>list</em>) – The list of entities (elements or constraints), whose nodes are considered.</p>

@@ -5093,6 +5093,22 @@ projectile meets as it penetrates):</p>
 <span class="p">)</span>
 </pre></div>
 </div>
+<p>Gradient-enhanced particles tied to gradient-enhanced elements need their <strong>nonlocal field tied</strong> as well, or it ends
+at the tie with no flux, and the damage with it:
+<code class="docutils literal notranslate"><span class="pre">tiedFields=(TiedFieldSchema(field=&quot;nonlocal</span> <span class="pre">damage&quot;,</span> <span class="pre">gradientCoefficient=4.0),)</span></code> (<code class="docutils literal notranslate"><span class="pre">&gt;&gt;tiedField,</span> <span class="pre">field=nonlocal</span>
+<span class="pre">damage,</span> <span class="pre">gradientCoefficient=4.0</span></code> in an input file) holds the field equal on both sides by a penalty <span class="math notranslate nohighlight">\(\beta D/h\)</span>
+per unit area, with <span class="math notranslate nohighlight">\(D = l^2\)</span> the coefficient of the gradient term of the nonlocal balance (EdelweissFE’s contact
+theory, <em>A nonlocal field across the tie</em>; <code class="docutils literal notranslate"><span class="pre">penaltyFactor</span></code> <span class="math notranslate nohighlight">\(\beta\)</span>, by default 10). The nodes of the kernel functions
+carry the increment of the field; its value at a point of a particle at the update is the particle’s own, from the
+value and the gradient at its center that the particle keeps in its state (<code class="docutils literal notranslate"><span class="pre">nonlocal</span> <span class="pre">damage</span></code>, <code class="docutils literal notranslate"><span class="pre">nonlocal</span> <span class="pre">damage</span>
+<span class="pre">gradient</span></code>), at the offset of the point from the center
+(<a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.valuesOfAFieldAtTheOriginsOfLocatedPoints" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.valuesOfAFieldAtTheOriginsOfLocatedPoints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">valuesOfAFieldAtTheOriginsOfLocatedPoints()</span></code></a>).
+The tests (<code class="docutils literal notranslate"><span class="pre">constraints/test/particlefacetiefield_test.py</span></code>): a linear field crosses the tie with no force, from the
+increment at the nodes and, once accepted, from the particles’ state, which equals what the increment added up to; a
+uniform jump gives equal and opposite fluxes; the tangent; and the critical time step of the field with the tie’s rows,
+first and second order, below the exact eigenvalue. The tie of the field acts on the nonlocal field of the particles,
+so under <code class="docutils literal notranslate"><span class="pre">carry-critical-time-step-weights</span></code> the particles keep their weights constant on that field, as on the
+displacement.</p>
 </section>
 <section id="contact-of-particles-with-a-rigid-body">
 <h2>Contact of particles with a rigid body<a class="headerlink" href="#contact-of-particles-with-a-rigid-body" title="Link to this heading"></a></h2>
@@ -5140,8 +5156,8 @@ next update takes its origin from the face again.</p>
 <span class="math notranslate nohighlight">\(\Delta\boldsymbol{U}\)</span> since the last update of the connectivity, which a model with particles makes at the
 start of every increment, not a total displacement. So the displacement a point moves with is that increment: its origin
 <span class="math notranslate nohighlight">\(\boldsymbol{x}_q^n\)</span> is where it was at the update, and its displacement from there is <span class="math notranslate nohighlight">\(c \cdot
-\Delta\boldsymbol{U}\)</span> (<a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.displacementsOfLocatedPoints" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.displacementsOfLocatedPoints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">ContactPointsOnParticleFaces.displacementsOfLocatedPoints()</span></code></a>). The contact constraints
-pass the total displacement <code class="docutils literal notranslate"><span class="pre">U</span></code> and the increment <code class="docutils literal notranslate"><span class="pre">dU</span></code> alike, and these points take <code class="docutils literal notranslate"><span class="pre">dU</span></code>.</p>
+\Delta\boldsymbol{U}\)</span> (<a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.changesFromTheOriginsOfLocatedPoints" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.changesFromTheOriginsOfLocatedPoints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">ContactPointsOnParticleFaces.changesFromTheOriginsOfLocatedPoints()</span></code></a>). The contact
+constraints pass the total displacement <code class="docutils literal notranslate"><span class="pre">U</span></code> and the increment <code class="docutils literal notranslate"><span class="pre">dU</span></code> alike, and these points take <code class="docutils literal notranslate"><span class="pre">dU</span></code>.</p>
 <p>For a constant pressure on a face, <span class="math notranslate nohighlight">\(\sum_q w_q J_q G(\boldsymbol{x}_q) = A\, G(\boldsymbol{x}_c)\)</span> for every
 rule that integrates a linear function exactly: one point at the face’s center already delivers the resultant and its
 first moment, everything a particle with a homogeneous deformation can feel. Two points per edge (2 in 2D, 2 x 2 in
@@ -5186,6 +5202,20 @@ functions are no longer translates of each other, and the pressure on the last t
 uniform by a few percent, by the same profile at every particle size. Two points per face, which a quadratic master
 needs, also hold the tilt of a face: at a free end the pressure varies within each face as well (example 192, the
 contact patch test).</p>
+<p>A tie can also hold a scalar field of the particles – the nonlocal field of gradient-enhanced particles – equal to
+the one of the finite elements across it (<code class="docutils literal notranslate"><span class="pre">tiedFields</span></code>, the <code class="docutils literal notranslate"><span class="pre">&gt;&gt;tiedField</span></code> blocks of
+<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/model/constraints.html#module-edelweissfe.constraints.surfacetodeformablesurfacepenalty" title="(in EdelweissFE)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">edelweissfe.constraints.surfacetodeformablesurfacepenalty</span></code></a>). The nodes of the kernel functions carry the
+increment of the field, so the value of the field at a point is its value at the update
+(<a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.valuesOfAFieldAtTheOriginsOfLocatedPoints" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.valuesOfAFieldAtTheOriginsOfLocatedPoints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">ContactPointsOnParticleFaces.valuesOfAFieldAtTheOriginsOfLocatedPoints()</span></code></a>) plus the increment interpolated with
+the point’s vector. A particle knows its fields only by the value and the gradient at its center, the state of its
+material point, and moves its points with its interpolation linearized about the center:
+the field at a point of the particle is the value at the center plus the gradient times the offset of the point from
+the center,</p>
+<div class="math notranslate nohighlight">
+\[\bar{N}(\boldsymbol{X}_q) = \bar{N}_c + \nabla_X \bar{N}_c \cdot (\boldsymbol{X}_q - \boldsymbol{X}_c) ,\]</div>
+<p>with the gradient in the undeformed configuration and the offset in the configuration the points are made in (the
+reference, as for their areas). That is exactly the value the increments interpolated with <span class="math notranslate nohighlight">\(G\)</span> have added up to,
+increment after increment.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.constraints.base.contactpointsonparticlefaces.</span></span><span class="sig-name descname"><span class="pre">ContactPointsOnParticleFaces</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">faces</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nQuadraturePoints</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/base/contactpointsonparticlefaces.html#ContactPointsOnParticleFaces"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces" title="Link to this definition"></a></dt>
@@ -5228,17 +5258,17 @@ model (see the module documentation).</p></li>
 <tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.addForceResidual" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.addForceResidual"><code class="xref py py-obj docutils literal notranslate"><span class="pre">addForceResidual</span></code></a>(P, points, forces, directions)</p></td>
 <td><p>Add <span class="math notranslate nohighlight">\(C^T (f\, \boldsymbol{n})\)</span>: the forces of the springs at the given points, distributed over the nodes of the kernel functions of their particles with their interpolation vectors.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">coordinatesOfLocatedPoints</span></code>(U, dU)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.changesFromTheOriginsOfLocatedPoints" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.changesFromTheOriginsOfLocatedPoints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">changesFromTheOriginsOfLocatedPoints</span></code></a>(U, dU, ...)</p></td>
+<td><p><span class="math notranslate nohighlight">\(C\, \Delta\boldsymbol{u}\)</span>, the increment of a field since the update, which the nodes of the kernel functions carry.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">coordinatesOfLocatedPoints</span></code>(U, dU)</p></td>
 <td><p>The current coordinates of the located points: their origins plus their displacements.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.currentPointCoordinates" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.currentPointCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">currentPointCoordinates</span></code></a>(model)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.currentPointCoordinates" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.currentPointCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">currentPointCoordinates</span></code></a>(model)</p></td>
 <td><p>Where all points are, in the current configuration of the particles.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.describe" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.describe"><code class="xref py py-obj docutils literal notranslate"><span class="pre">describe</span></code></a>()</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.describe" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.describe"><code class="xref py py-obj docutils literal notranslate"><span class="pre">describe</span></code></a>()</p></td>
 <td><p>The number of points, particle faces and quadrature points per face, for the journal.</p></td>
-</tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.displacementsOfLocatedPoints" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.displacementsOfLocatedPoints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">displacementsOfLocatedPoints</span></code></a>(U, dU)</p></td>
-<td><p><span class="math notranslate nohighlight">\(C\, \Delta\boldsymbol{U}\)</span>, the displacement the points move with, the increment since the update.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">finiteElementNodes</span></code>()</p></td>
 <td><p>The nodes of finite elements the contact points can act on, so that a constraint can refuse a master surface on the same nodes (self-contact).</p></td>
@@ -5247,7 +5277,7 @@ model (see the module documentation).</p></li>
 <td><p>The sparse matrix <span class="math notranslate nohighlight">\(C\)</span> of the interpolation vectors of the located points over the nodes of the kernel functions of their particles, made when they were located; see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/model/constraints.html#edelweissfe.constraints.base.contactpoints.ContactPoints.interpolationMatrixOfLocatedPoints" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">interpolationMatrixOfLocatedPoints()</span></code></a>.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.interpolationOfLocatedPoint" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.interpolationOfLocatedPoint"><code class="xref py py-obj docutils literal notranslate"><span class="pre">interpolationOfLocatedPoint</span></code></a>(k)</p></td>
-<td><p>The degrees of freedom of the nodes of the kernel functions of a located point's particle, and its interpolation vector over them.</p></td>
+<td><p>The positions of the nodes of the kernel functions of a located point's particle in the slave part of the block, and its interpolation vector over them.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">isTouchedBy</span></code>(model, change)</p></td>
 <td><p>Whether a change of the mesh touched the contact points, so that they must be regenerated (<code class="xref py py-meth docutils literal notranslate"><span class="pre">regenerated()</span></code>).</p></td>
@@ -5270,11 +5300,17 @@ model (see the module documentation).</p></li>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">referenceCoordinates</span></code>()</p></td>
 <td><p>Where all the contact points are in the reference configuration, for a kind of contact points that a change of the mesh regenerates (<code class="xref py py-meth docutils literal notranslate"><span class="pre">regenerated()</span></code>): what a constraint carries the state of the old points over to the new ones by (a tie, see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/model/constraints.html#module-edelweissfe.constraints.surfacetodeformablesurfacepenalty" title="(in EdelweissFE)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">surfacetodeformablesurfacepenalty</span></code></a>).</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">regenerated</span></code>(model)</p></td>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">referenceNormals</span></code>()</p></td>
+<td><p>The outward unit normal of the surface of the body at all the contact points, in the reference configuration: for a constraint that acts along the normal of the slave surface itself rather than along the normal of a master (an elastic bedding, <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/model/constraints.html#module-edelweissfe.constraints.elasticbedding" title="(in EdelweissFE)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">elasticbedding</span></code></a>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">regenerated</span></code>(model)</p></td>
 <td><p>The contact points after a change of the mesh that touched them (<code class="xref py py-meth docutils literal notranslate"><span class="pre">isTouchedBy()</span></code>).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.searchLayout" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.searchLayout"><code class="xref py py-obj docutils literal notranslate"><span class="pre">searchLayout</span></code></a>()</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.searchLayout" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.searchLayout"><code class="xref py py-obj docutils literal notranslate"><span class="pre">searchLayout</span></code></a>()</p></td>
 <td><p>The particles, their faces and the quadrature rule identify the contact points in a checkpoint.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.valuesOfAFieldAtTheOriginsOfLocatedPoints" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.valuesOfAFieldAtTheOriginsOfLocatedPoints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">valuesOfAFieldAtTheOriginsOfLocatedPoints</span></code></a>(field)</p></td>
+<td><p>The values of a scalar field of the particles at the located points, at the update: the value at the center of each point's particle plus its gradient times the offset of the point from the center (see the module documentation), from the states <code class="docutils literal notranslate"><span class="pre">&lt;field&gt;</span></code> and <code class="docutils literal notranslate"><span class="pre">&lt;field&gt;</span> <span class="pre">gradient</span></code> of the particle (the nonlocal field <code class="docutils literal notranslate"><span class="pre">nonlocal</span> <span class="pre">damage</span></code> of gradient-enhanced particles).</p></td>
 </tr>
 </tbody>
 </table>
@@ -5291,6 +5327,29 @@ nodes of the kernel functions of their particles with their interpolation vector
 <li><p><strong>forces</strong> (<em>ndarray</em>) – The forces of their springs.</p></li>
 <li><p><strong>directions</strong> (<em>ndarray</em>) – The unit directions of their springs.</p></li>
 </ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.changesFromTheOriginsOfLocatedPoints">
+<span class="sig-name descname"><span class="pre">changesFromTheOriginsOfLocatedPoints</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">U</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dU</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nComponents</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/base/contactpointsonparticlefaces.html#ContactPointsOnParticleFaces.changesFromTheOriginsOfLocatedPoints"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.changesFromTheOriginsOfLocatedPoints" title="Link to this definition"></a></dt>
+<dd><p><span class="math notranslate nohighlight">\(C\, \Delta\boldsymbol{u}\)</span>, the increment of a field since the update, which the nodes of the kernel
+functions carry.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>U</strong> (<em>ndarray</em>) – The field’s total solution of the slave part of the block; unused: the nodes of the kernel functions carry
+the increment.</p></li>
+<li><p><strong>dU</strong> (<em>ndarray</em>) – Its increment, node by node.</p></li>
+<li><p><strong>nComponents</strong> (<em>int</em>) – The number of components of the field per node.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The changes, of shape (nLocated, number of components of the field).</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
 </dd>
 </dl>
 </dd></dl>
@@ -5327,27 +5386,6 @@ nodes of the kernel functions of their particles with their interpolation vector
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.displacementsOfLocatedPoints">
-<span class="sig-name descname"><span class="pre">displacementsOfLocatedPoints</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">U</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dU</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/base/contactpointsonparticlefaces.html#ContactPointsOnParticleFaces.displacementsOfLocatedPoints"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.displacementsOfLocatedPoints" title="Link to this definition"></a></dt>
-<dd><p><span class="math notranslate nohighlight">\(C\, \Delta\boldsymbol{U}\)</span>, the displacement the points move with, the increment since the update.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>U</strong> (<em>ndarray</em>) – The total displacement of the slave part of the block; unused: the nodes of the kernel functions carry the
-increment.</p></li>
-<li><p><strong>dU</strong> (<em>ndarray</em>) – The increment of the slave part of the block.</p></li>
-</ul>
-</dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>The displacements, of shape (nLocated, nDim).</p>
-</dd>
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>numpy.ndarray</p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py method">
 <dt class="sig sig-object py" id="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.interpolationMatrixOfLocatedPoints">
 <span class="sig-name descname"><span class="pre">interpolationMatrixOfLocatedPoints</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/base/contactpointsonparticlefaces.html#ContactPointsOnParticleFaces.interpolationMatrixOfLocatedPoints"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.interpolationMatrixOfLocatedPoints" title="Link to this definition"></a></dt>
 <dd><p>The sparse matrix <span class="math notranslate nohighlight">\(C\)</span> of the interpolation vectors of the located points
@@ -5366,14 +5404,14 @@ over the nodes of the kernel functions of their particles, made when they were l
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.interpolationOfLocatedPoint">
 <span class="sig-name descname"><span class="pre">interpolationOfLocatedPoint</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">k</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/base/contactpointsonparticlefaces.html#ContactPointsOnParticleFaces.interpolationOfLocatedPoint"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.interpolationOfLocatedPoint" title="Link to this definition"></a></dt>
-<dd><p>The degrees of freedom of the nodes of the kernel functions of a located point’s particle, and its
-interpolation vector over them.</p>
+<dd><p>The positions of the nodes of the kernel functions of a located point’s particle in the slave part of the
+block, and its interpolation vector over them.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>k</strong> (<em>int</em>) – The index of the located point.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>The degrees of freedom and the interpolation vector.</p>
+<dd class="field-even"><p>The positions of the nodes and the interpolation vector.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>tuple[numpy.ndarray, numpy.ndarray]</p>
@@ -5424,6 +5462,26 @@ then: where they are when the increment they move with is zero.</p>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p>dict[str, numpy.ndarray]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.valuesOfAFieldAtTheOriginsOfLocatedPoints">
+<span class="sig-name descname"><span class="pre">valuesOfAFieldAtTheOriginsOfLocatedPoints</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">field</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/base/contactpointsonparticlefaces.html#ContactPointsOnParticleFaces.valuesOfAFieldAtTheOriginsOfLocatedPoints"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.valuesOfAFieldAtTheOriginsOfLocatedPoints" title="Link to this definition"></a></dt>
+<dd><p>The values of a scalar field of the particles at the located points, at the update: the value at the center
+of each point’s particle plus its gradient times the offset of the point from the center (see the module
+documentation), from the states <code class="docutils literal notranslate"><span class="pre">&lt;field&gt;</span></code> and <code class="docutils literal notranslate"><span class="pre">&lt;field&gt;</span> <span class="pre">gradient</span></code> of the particle (the nonlocal field
+<code class="docutils literal notranslate"><span class="pre">nonlocal</span> <span class="pre">damage</span></code> of gradient-enhanced particles).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>field</strong> (<em>str</em>) – The name of the field.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The values, of shape (nLocated,).</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
 </dd>
 </dl>
 </dd></dl>

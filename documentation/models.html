@@ -196,16 +196,19 @@ takes no material points, cells or cell elements, which integrate over the secti
 <tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmmodel.MPMModel.removeElement" title="edelweissmeshfree.models.mpmmodel.MPMModel.removeElement"><code class="xref py py-obj docutils literal notranslate"><span class="pre">removeElement</span></code></a>(elNumber)</p></td>
 <td><p>Remove an element from the model.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmmodel.MPMModel.setNewmarkParametersOfEntities" title="edelweissmeshfree.models.mpmmodel.MPMModel.setNewmarkParametersOfEntities"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setNewmarkParametersOfEntities</span></code></a>(beta, gamma)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmmodel.MPMModel.removeNodes" title="edelweissmeshfree.models.mpmmodel.MPMModel.removeNodes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">removeNodes</span></code></a>(labels)</p></td>
+<td><p>Remove nodes from the model and from every node set.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmmodel.MPMModel.setNewmarkParametersOfEntities" title="edelweissmeshfree.models.mpmmodel.MPMModel.setNewmarkParametersOfEntities"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setNewmarkParametersOfEntities</span></code></a>(beta, gamma)</p></td>
 <td><p>Give the particles the Newmark parameters of the solver, at the start of every step; see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.femodel.FEModel.setNewmarkParametersOfEntities" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">setNewmarkParametersOfEntities()</span></code></a>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmmodel.MPMModel.thicknessOf" title="edelweissmeshfree.models.mpmmodel.MPMModel.thicknessOf"><code class="xref py py-obj docutils literal notranslate"><span class="pre">thicknessOf</span></code></a>(element)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmmodel.MPMModel.thicknessOf" title="edelweissmeshfree.models.mpmmodel.MPMModel.thicknessOf"><code class="xref py py-obj docutils literal notranslate"><span class="pre">thicknessOf</span></code></a>(element)</p></td>
 <td><p>The thickness of a plane model at one of its elements: the thickness of the plane section the element belongs to (<code class="docutils literal notranslate"><span class="pre">*section,</span> <span class="pre">type=plane,</span> <span class="pre">thickness=...</span></code>), by which the element multiplies what it integrates over its area.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmmodel.MPMModel.updateConnectivity" title="edelweissmeshfree.models.mpmmodel.MPMModel.updateConnectivity"><code class="xref py py-obj docutils literal notranslate"><span class="pre">updateConnectivity</span></code></a>()</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmmodel.MPMModel.updateConnectivity" title="edelweissmeshfree.models.mpmmodel.MPMModel.updateConnectivity"><code class="xref py py-obj docutils literal notranslate"><span class="pre">updateConnectivity</span></code></a>()</p></td>
 <td><p>Bring the connectivity up to date with the converged state, before an increment, and say what that changed; see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.femodel.FEModel.updateConnectivity" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">updateConnectivity()</span></code></a>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmmodel.MPMModel.writeRestart" title="edelweissmeshfree.models.mpmmodel.MPMModel.writeRestart"><code class="xref py py-obj docutils literal notranslate"><span class="pre">writeRestart</span></code></a>(restartFile)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmmodel.MPMModel.writeRestart" title="edelweissmeshfree.models.mpmmodel.MPMModel.writeRestart"><code class="xref py py-obj docutils literal notranslate"><span class="pre">writeRestart</span></code></a>(restartFile)</p></td>
 <td><p>Write the converged state of the model to a restart checkpoint: EdelweissFE's model state (see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.femodel.FEModel.writeRestart" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">writeRestart()</span></code></a>), and the state of every material point and particle.</p></td>
 </tr>
 </tbody>
@@ -751,6 +754,23 @@ and initializes elements.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>elNumber</strong> (<em>int</em>) – The number of the element to remove.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissmeshfree.models.mpmmodel.MPMModel.removeNodes">
+<span class="sig-name descname"><span class="pre">removeNodes</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">labels</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#edelweissmeshfree.models.mpmmodel.MPMModel.removeNodes" title="Link to this definition"></a></dt>
+<dd><p>Remove nodes from the model and from every node set. Their labels are retired, never reissued:
+<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.topologypipeline.TopologyPipeline.reserveNodeNumbers" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">reserveNodeNumbers()</span></code></a> is monotonic.</p>
+<p>Like <a class="reference internal" href="#edelweissmeshfree.models.mpmmodel.MPMModel.removeElement" title="edelweissmeshfree.models.mpmmodel.MPMModel.removeElement"><code class="xref py py-meth docutils literal notranslate"><span class="pre">removeElement()</span></code></a>, this is allowed only inside a topology change. A node is refused while an element
+or a constraint still references it – remove or re-mesh those first. The check is one pass over the elements
+and constraints for all <code class="docutils literal notranslate"><span class="pre">labels</span></code>, so removing many nodes at once costs no more than removing one. As for
+<a class="reference internal" href="#edelweissmeshfree.models.mpmmodel.MPMModel.removeElement" title="edelweissmeshfree.models.mpmmodel.MPMModel.removeElement"><code class="xref py py-meth docutils literal notranslate"><span class="pre">removeElement()</span></code></a>, the node fields are not touched: a caller removing nodes after the model is prepared
+resizes them (<a class="reference internal" href="#edelweissmeshfree.models.mpmmodel.MPMModel._resizeNodeFieldsForNodes" title="edelweissmeshfree.models.mpmmodel.MPMModel._resizeNodeFieldsForNodes"><code class="xref py py-meth docutils literal notranslate"><span class="pre">_resizeNodeFieldsForNodes()</span></code></a>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>labels</strong> – The labels of the nodes to remove.</p>
 </dd>
 </dl>
 </dd></dl>

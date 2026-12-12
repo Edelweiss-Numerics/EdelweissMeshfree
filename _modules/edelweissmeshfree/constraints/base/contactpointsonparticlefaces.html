@@ -139,8 +139,8 @@
 <span class="sd">:math:`\\Delta\\boldsymbol{U}` since the last update of the connectivity, which a model with particles makes at the</span>
 <span class="sd">start of every increment, not a total displacement. So the displacement a point moves with is that increment: its origin</span>
 <span class="sd">:math:`\\boldsymbol{x}_q^n` is where it was at the update, and its displacement from there is :math:`c \\cdot</span>
-<span class="sd">\\Delta\\boldsymbol{U}` (:meth:`ContactPointsOnParticleFaces.displacementsOfLocatedPoints`). The contact constraints</span>
-<span class="sd">pass the total displacement ``U`` and the increment ``dU`` alike, and these points take ``dU``.</span>
+<span class="sd">\\Delta\\boldsymbol{U}` (:meth:`ContactPointsOnParticleFaces.changesFromTheOriginsOfLocatedPoints`). The contact</span>
+<span class="sd">constraints pass the total displacement ``U`` and the increment ``dU`` alike, and these points take ``dU``.</span>
 
 <span class="sd">For a constant pressure on a face, :math:`\\sum_q w_q J_q G(\\boldsymbol{x}_q) = A\\, G(\\boldsymbol{x}_c)` for every</span>
 <span class="sd">rule that integrates a linear function exactly: one point at the face's center already delivers the resultant and its</span>
@@ -188,6 +188,23 @@
 <span class="sd">uniform by a few percent, by the same profile at every particle size. Two points per face, which a quadratic master</span>
 <span class="sd">needs, also hold the tilt of a face: at a free end the pressure varies within each face as well (example 192, the</span>
 <span class="sd">contact patch test).</span>
+
+<span class="sd">A tie can also hold a scalar field of the particles -- the nonlocal field of gradient-enhanced particles -- equal to</span>
+<span class="sd">the one of the finite elements across it (``tiedFields``, the ``&gt;&gt;tiedField`` blocks of</span>
+<span class="sd">:mod:`edelweissfe.constraints.surfacetodeformablesurfacepenalty`). The nodes of the kernel functions carry the</span>
+<span class="sd">increment of the field, so the value of the field at a point is its value at the update</span>
+<span class="sd">(:meth:`ContactPointsOnParticleFaces.valuesOfAFieldAtTheOriginsOfLocatedPoints`) plus the increment interpolated with</span>
+<span class="sd">the point's vector. A particle knows its fields only by the value and the gradient at its center, the state of its</span>
+<span class="sd">material point, and moves its points with its interpolation linearized about the center:</span>
+<span class="sd">the field at a point of the particle is the value at the center plus the gradient times the offset of the point from</span>
+<span class="sd">the center,</span>
+
+<span class="sd">.. math::</span>
+<span class="sd">    \\bar{N}(\\boldsymbol{X}_q) = \\bar{N}_c + \\nabla_X \\bar{N}_c \\cdot (\\boldsymbol{X}_q - \\boldsymbol{X}_c) ,</span>
+
+<span class="sd">with the gradient in the undeformed configuration and the offset in the configuration the points are made in (the</span>
+<span class="sd">reference, as for their areas). That is exactly the value the increments interpolated with :math:`G` have added up to,</span>
+<span class="sd">increment after increment.</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span>
@@ -335,10 +352,15 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">nPoints</span> <span class="o">=</span> <span class="n">nFaces</span> <span class="o">*</span> <span class="n">nQuadraturePoints</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_faceOfPoint</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">repeat</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">nFaces</span><span class="p">),</span> <span class="n">nQuadraturePoints</span><span class="p">)</span>
         <span class="n">faceVertices</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_coordinatesOfFaceVertices</span><span class="p">(</span><span class="n">vertices</span><span class="p">)</span>
+        <span class="n">coordinates</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_coordinatesOfPointsOnFaces</span><span class="p">(</span><span class="n">faceVertices</span><span class="p">)</span>
         <span class="n">measures</span> <span class="o">=</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_jacobians</span><span class="p">(</span><span class="n">faceVertices</span><span class="p">)</span> <span class="o">*</span> <span class="n">weights</span><span class="p">)</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span>
-        <span class="n">extents</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_outOfPlaneExtentAt</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_coordinatesOfPointsOnFaces</span><span class="p">(</span><span class="n">faceVertices</span><span class="p">),</span> <span class="n">vertices</span><span class="p">,</span> <span class="n">model</span><span class="p">)</span>
+        <span class="n">extents</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_outOfPlaneExtentAt</span><span class="p">(</span><span class="n">coordinates</span><span class="p">,</span> <span class="n">vertices</span><span class="p">,</span> <span class="n">model</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">areas</span> <span class="o">=</span> <span class="n">measures</span> <span class="o">*</span> <span class="n">extents</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">axisymmetric</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">axisymmetric</span>
+        <span class="c1">#: The offset of every point from the center of its particle, in the configuration the points are made in, the</span>
+        <span class="c1">#: reference: where a particle's field is taken at the point (:meth:`valuesOfAFieldAtTheOriginsOfLocatedPoints`).</span>
+        <span class="n">centers</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">particle</span><span class="o">.</span><span class="n">getCenterCoordinates</span><span class="p">()</span> <span class="k">for</span> <span class="n">particle</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_particles</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_offsetsFromTheCenters</span> <span class="o">=</span> <span class="n">coordinates</span> <span class="o">-</span> <span class="n">centers</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_particleOfFace</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_faceOfPoint</span><span class="p">]]</span>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">locatePoints</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">int</span><span class="p">))</span>
 
@@ -464,6 +486,7 @@
 <span class="sd">        """</span>
 
         <span class="n">particleOfPoint</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_particleOfFace</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_faceOfPoint</span><span class="p">[</span><span class="n">points</span><span class="p">]]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_locatedPoints</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_particleOfLocated</span> <span class="o">=</span> <span class="n">points</span><span class="p">,</span> <span class="n">particleOfPoint</span>
         <span class="n">particles</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">particleOfPoint</span><span class="p">)</span>
         <span class="n">localIndexOfNode</span> <span class="o">=</span> <span class="p">{}</span>
         <span class="n">localNodesOfParticle</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span>
@@ -508,26 +531,63 @@
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_originsOfLocated</span></div>
 
 
-<div class="viewcode-block" id="ContactPointsOnParticleFaces.displacementsOfLocatedPoints">
-<a class="viewcode-back" href="../../../../documentation/constraints.html#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.displacementsOfLocatedPoints">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">displacementsOfLocatedPoints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">U</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">dU</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">""":math:`C\\, \\Delta\\boldsymbol{U}`, the displacement the points move with, the increment since the update.</span>
+<div class="viewcode-block" id="ContactPointsOnParticleFaces.changesFromTheOriginsOfLocatedPoints">
+<a class="viewcode-back" href="../../../../documentation/constraints.html#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.changesFromTheOriginsOfLocatedPoints">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">changesFromTheOriginsOfLocatedPoints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">U</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">dU</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">nComponents</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">""":math:`C\\, \\Delta\\boldsymbol{u}`, the increment of a field since the update, which the nodes of the kernel</span>
+<span class="sd">        functions carry.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
 <span class="sd">        U</span>
-<span class="sd">            The total displacement of the slave part of the block; unused: the nodes of the kernel functions carry the</span>
-<span class="sd">            increment.</span>
+<span class="sd">            The field's total solution of the slave part of the block; unused: the nodes of the kernel functions carry</span>
+<span class="sd">            the increment.</span>
 <span class="sd">        dU</span>
-<span class="sd">            The increment of the slave part of the block.</span>
+<span class="sd">            Its increment, node by node.</span>
+<span class="sd">        nComponents</span>
+<span class="sd">            The number of components of the field per node.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
 <span class="sd">        numpy.ndarray</span>
-<span class="sd">            The displacements, of shape (nLocated, nDim).</span>
+<span class="sd">            The changes, of shape (nLocated, number of components of the field).</span>
 <span class="sd">        """</span>
 
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_interpolationMatrix</span> <span class="o">@</span> <span class="n">dU</span><span class="o">.</span><span class="n">reshape</span><span class="p">((</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nDim</span><span class="p">))</span></div>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_interpolationMatrix</span> <span class="o">@</span> <span class="n">dU</span><span class="o">.</span><span class="n">reshape</span><span class="p">((</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">nComponents</span><span class="p">))</span></div>
+
+
+<div class="viewcode-block" id="ContactPointsOnParticleFaces.valuesOfAFieldAtTheOriginsOfLocatedPoints">
+<a class="viewcode-back" href="../../../../documentation/constraints.html#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.valuesOfAFieldAtTheOriginsOfLocatedPoints">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">valuesOfAFieldAtTheOriginsOfLocatedPoints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">field</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The values of a scalar field of the particles at the located points, at the update: the value at the center</span>
+<span class="sd">        of each point's particle plus its gradient times the offset of the point from the center (see the module</span>
+<span class="sd">        documentation), from the states ``&lt;field&gt;`` and ``&lt;field&gt; gradient`` of the particle (the nonlocal field</span>
+<span class="sd">        ``nonlocal damage`` of gradient-enhanced particles).</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        field</span>
+<span class="sd">            The name of the field.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        numpy.ndarray</span>
+<span class="sd">            The values, of shape (nLocated,).</span>
+<span class="sd">        """</span>
+
+        <span class="n">values</span><span class="p">,</span> <span class="n">gradients</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_particles</span><span class="p">)),</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_particles</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">nDim</span><span class="p">))</span>
+        <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_particleOfLocated</span><span class="p">):</span>
+            <span class="n">particle</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_particles</span><span class="p">[</span><span class="n">p</span><span class="p">]</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">values</span><span class="p">[</span><span class="n">p</span><span class="p">]</span> <span class="o">=</span> <span class="n">particle</span><span class="o">.</span><span class="n">getResultArray</span><span class="p">(</span><span class="n">field</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+                <span class="n">gradients</span><span class="p">[</span><span class="n">p</span><span class="p">]</span> <span class="o">=</span> <span class="n">particle</span><span class="o">.</span><span class="n">getResultArray</span><span class="p">(</span><span class="n">field</span> <span class="o">+</span> <span class="s2">" gradient"</span><span class="p">)[:</span> <span class="bp">self</span><span class="o">.</span><span class="n">nDim</span><span class="p">]</span>
+            <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"Particle </span><span class="si">{</span><span class="n">particle</span><span class="o">.</span><span class="n">number</span><span class="si">}</span><span class="s2"> has no state '</span><span class="si">{</span><span class="n">field</span><span class="si">}</span><span class="s2">' and '</span><span class="si">{</span><span class="n">field</span><span class="si">}</span><span class="s2"> gradient', the value and the "</span>
+                    <span class="sa">f</span><span class="s2">"gradient of the field at its center, at which a tie takes the field at its points."</span>
+                <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">error</span>
+        <span class="n">offsets</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_offsetsFromTheCenters</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_locatedPoints</span><span class="p">]</span>
+        <span class="k">return</span> <span class="n">values</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_particleOfLocated</span><span class="p">]</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s2">"ad,ad-&gt;a"</span><span class="p">,</span> <span class="n">gradients</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_particleOfLocated</span><span class="p">],</span> <span class="n">offsets</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="ContactPointsOnParticleFaces.addForceResidual">
@@ -548,9 +608,9 @@
 <span class="sd">            The unit directions of their springs.</span>
 <span class="sd">        """</span>
 
-        <span class="n">forcesOnPoints</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="bp">self</span><span class="o">.</span><span class="n">_interpolationMatrix</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">nDim</span><span class="p">))</span>
+        <span class="n">forcesOnPoints</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="bp">self</span><span class="o">.</span><span class="n">_interpolationMatrix</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">directions</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]))</span>
         <span class="n">forcesOnPoints</span><span class="p">[</span><span class="n">points</span><span class="p">]</span> <span class="o">=</span> <span class="n">forces</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">*</span> <span class="n">directions</span>
-        <span class="n">P</span><span class="o">.</span><span class="n">reshape</span><span class="p">((</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nDim</span><span class="p">))[:]</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_interpolationMatrix</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">forcesOnPoints</span></div>
+        <span class="n">P</span><span class="o">.</span><span class="n">reshape</span><span class="p">((</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">directions</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]))[:]</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_interpolationMatrix</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">forcesOnPoints</span></div>
 
 
 <div class="viewcode-block" id="ContactPointsOnParticleFaces.interpolationMatrixOfLocatedPoints">
@@ -572,8 +632,8 @@
 <div class="viewcode-block" id="ContactPointsOnParticleFaces.interpolationOfLocatedPoint">
 <a class="viewcode-back" href="../../../../documentation/constraints.html#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.interpolationOfLocatedPoint">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">interpolationOfLocatedPoint</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">k</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""The degrees of freedom of the nodes of the kernel functions of a located point's particle, and its</span>
-<span class="sd">        interpolation vector over them.</span>
+<span class="w">        </span><span class="sd">"""The positions of the nodes of the kernel functions of a located point's particle in the slave part of the</span>
+<span class="sd">        block, and its interpolation vector over them.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
@@ -583,12 +643,11 @@
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
 <span class="sd">        tuple[numpy.ndarray, numpy.ndarray]</span>
-<span class="sd">            The degrees of freedom and the interpolation vector.</span>
+<span class="sd">            The positions of the nodes and the interpolation vector.</span>
 <span class="sd">        """</span>
 
         <span class="n">C</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_interpolationMatrix</span>
-        <span class="n">nodes</span> <span class="o">=</span> <span class="n">C</span><span class="o">.</span><span class="n">indices</span><span class="p">[</span><span class="n">C</span><span class="o">.</span><span class="n">indptr</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="p">:</span> <span class="n">C</span><span class="o">.</span><span class="n">indptr</span><span class="p">[</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]]</span>
-        <span class="k">return</span> <span class="p">(</span><span class="n">nodes</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">nDim</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">nDim</span><span class="p">))</span><span class="o">.</span><span class="n">ravel</span><span class="p">(),</span> <span class="n">C</span><span class="o">.</span><span class="n">data</span><span class="p">[</span><span class="n">C</span><span class="o">.</span><span class="n">indptr</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="p">:</span> <span class="n">C</span><span class="o">.</span><span class="n">indptr</span><span class="p">[</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]]</span></div>
+        <span class="k">return</span> <span class="n">C</span><span class="o">.</span><span class="n">indices</span><span class="p">[</span><span class="n">C</span><span class="o">.</span><span class="n">indptr</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="p">:</span> <span class="n">C</span><span class="o">.</span><span class="n">indptr</span><span class="p">[</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]],</span> <span class="n">C</span><span class="o">.</span><span class="n">data</span><span class="p">[</span><span class="n">C</span><span class="o">.</span><span class="n">indptr</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="p">:</span> <span class="n">C</span><span class="o">.</span><span class="n">indptr</span><span class="p">[</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]]</span></div>
 
 
 <div class="viewcode-block" id="ContactPointsOnParticleFaces.searchLayout">
