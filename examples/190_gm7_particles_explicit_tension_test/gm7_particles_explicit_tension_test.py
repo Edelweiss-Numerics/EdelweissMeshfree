@@ -229,8 +229,12 @@ def test_sim(unlimitedRun, assert_gold):
     # no external work: the kinetic energy at the end does not exceed the energy at the start of the step
     assert solver.kineticEnergy(solver._V) <= solver._energyAtStepStart
 
+    # The crack amplifies rounding: one bit more or less of the initial velocity moves the displacements by up to 5e-8
+    # and the nonlocal strain by up to 2e-9, and so does any change of the order of the operations. The tolerances lie
+    # well above that, and well below the values compared.
     gold = np.loadtxt("gold.csv")
-    assert_gold(np.c_[r["displacement"], r["nonlocal strain"]], gold)
+    assert_gold(r["displacement"], gold[:, :3], atol=1e-6)
+    assert_gold(r["nonlocal strain"], gold[:, 3:], atol=1e-7)
 
 
 def test_a_limit_on_the_condition_of_the_moment_matrix_leaves_the_bar_bit_for_bit(unlimitedRun):
