@@ -6,6 +6,9 @@ from edelweissfe.surfaces.entitybasedsurface import EntityBasedSurface
 from edelweissfe.timesteppers.timestep import TimeStep
 from edelweissfe.variables.scalarvariable import ScalarVariable
 
+from edelweissmeshfree.constraints.base.movingcartesianboundary import (
+    MovingCartesianBoundary,
+)
 from edelweissmeshfree.constraints.base.mpmconstraintbase import MPMConstraintBase
 from edelweissmeshfree.constraints.base.pointsofparticles import (
     pointsOfParticleAtLocation,
@@ -48,7 +51,8 @@ class ParticlePenaltyContactCartesianBoundaryConstraint(MPMConstraintBase):
         The component (0 for x, 1 for y, 2 for z) of
         the displacement field that is constrained.
     boundaryPosition : float
-        The position of the boundary along the specified component.
+        The position of the boundary along the specified component at the time 0, also for a constraint that is created
+        later; a moving boundary has moved on since.
     model
         The simulation model.
     location : str
@@ -58,13 +62,16 @@ class ParticlePenaltyContactCartesianBoundaryConstraint(MPMConstraintBase):
     vertexIDs : list[int]
         The vertex IDs if location is "vertex".
     velocity : float
-        The velocity of the boundary along the constrained component.
+        The velocity of the boundary along the constrained component: at the total time ``t`` the boundary is at
+        ``boundaryPosition + velocity * t``. It moves through every step
+        (:class:`~edelweissmeshfree.constraints.base.movingcartesianboundary.MovingCartesianBoundary`).
     penaltyParameter : float
         The penalty parameter for the constraint.
     doProximityCheck : bool
         Whether to perform a proximity check before applying the constraint.
     proximityFactor : float
-        The factor to multiply the particle characteristic length for proximity checking.
+        The factor to multiply the particle characteristic length for proximity checking. The reach this gives is
+        checked once per increment, so the particle and the boundary must not approach by more within one.
     interpolationLinearizedAboutCenter : bool
         False (default): measure the field at the point and distribute the force there with the shape functions at
         the point, N. True: with the particle's interpolation linearized about its center, G, with which the particle
@@ -105,8 +112,7 @@ class ParticlePenaltyContactCartesianBoundaryConstraint(MPMConstraintBase):
         self._component = component
         self.reactionForce = 0.0
 
-        # determine normal direction:
-        self._boundaryPosition = boundaryPosition
+        self._boundary = MovingCartesianBoundary(boundaryPosition, velocity)
 
         def _getConstraintLocations():
             """
@@ -128,17 +134,19 @@ class ParticlePenaltyContactCartesianBoundaryConstraint(MPMConstraintBase):
         if component < 0 or component >= domainSize:
             raise ValueError(f"Component {component} is out of bounds for domain size {domainSize}.")
 
+        # the side of the boundary the particle is on now, when the constraint is created
+        positionNow = self._boundary.positionAt(model.time)
+
         # do a sanity check that all constrained points are on the same side of the boundary
         for constrained_point in self._constrained_points:
             constrained_point_j = constrained_point[self._component]
-            if (constrained_point_j - boundaryPosition) * (
-                self._constrained_points[0][self._component] - boundaryPosition
+            if (constrained_point_j - positionNow) * (
+                self._constrained_points[0][self._component] - positionNow
             ) < -1e-15:
                 raise ValueError("All constrained points must be on the same side of the boundary.")
 
-        self._orientation = 1.0 if boundaryPosition > self._constrained_points[0][component] else -1.0
+        self._orientation = 1.0 if positionNow > self._constrained_points[0][component] else -1.0
 
-        self._velocity = velocity
         self._penaltyParameter = penaltyParameter
         self._doProximityCheck = doProximityCheck
 
@@ -194,9 +202,11 @@ class ParticlePenaltyContactCartesianBoundaryConstraint(MPMConstraintBase):
         # get the current constrained points, as the particle may have moved
         self._constrained_points = self._getConstraintLocations()
 
-        # within reach if one of the constrained points is close enough to the boundary
+        # within reach if one of the constrained points is close enough to the boundary, both where they are now, at the
+        # last accepted time
+        positionNow = self._boundary.positionAt(model.time)
         self.withinReach = not self._doProximityCheck or any(
-            abs(constrained_point[self._component] - self._boundaryPosition)
+            abs(constrained_point[self._component] - positionNow)
             <= self._particleCharacteristicLength_x_proximityFactor
             for constrained_point in self._constrained_points
         )
@@ -218,6 +228,8 @@ class ParticlePenaltyContactCartesianBoundaryConstraint(MPMConstraintBase):
 
         penaltyForce = 0.0
 
+        boundaryPosition = self._boundary.positionAt(timeStep.totalTime)
+
         for constrained_point in self._constrained_points:
 
             constrained_point_j = constrained_point[self._component]
@@ -228,9 +240,7 @@ class ParticlePenaltyContactCartesianBoundaryConstraint(MPMConstraintBase):
 
             deltaU_j = interpolation @ dU_U_j[nodeIdcs]
 
-            g = self._orientation * (
-                deltaU_j - (-constrained_point_j + self._boundaryPosition + self._velocity * timeStep.stepProgress)
-            )
+            g = self._orientation * (deltaU_j - (-constrained_point_j + boundaryPosition))
 
             if g < 0:
                 # no penetration for this point, but other points may still penetrate
@@ -259,6 +269,7 @@ def ParticlePenaltyContactCartesianBoundaryConstraintFactory(
     doProximityCheck: bool = True,
     proximityFactor: float = 2.0,
     interpolationLinearizedAboutCenter: bool = False,
+    velocity: float = 0.0,
 ):
     """
     Factory function to create ParticlePenaltyWeakDirichlet constraints on a collection of particles.
@@ -268,7 +279,8 @@ def ParticlePenaltyContactCartesianBoundaryConstraintFactory(
     baseName
         The base name for the constraints.
     boundaryPosition
-        The position of the boundary along the specified component.
+        The position of the boundary along the specified component at the time 0, also for constraints that are created
+        later; a moving boundary has moved on since.
     component
         The component (0 for x, 1 for y, 2 for z) of the boundary normal.
     particleCollection
@@ -292,6 +304,9 @@ def ParticlePenaltyContactCartesianBoundaryConstraintFactory(
     interpolationLinearizedAboutCenter
         Passed to every constraint: False (default) the shape functions at the point, N; True the particle's
         interpolation linearized about its center, G.
+    velocity
+        The velocity of the boundary along the component, with which it moves through every step: at the total time
+        ``t`` it is at ``boundaryPosition + velocity * t``.
 
     Returns
     -------
@@ -317,6 +332,7 @@ def ParticlePenaltyContactCartesianBoundaryConstraintFactory(
                     doProximityCheck=doProximityCheck,
                     proximityFactor=proximityFactor,
                     interpolationLinearizedAboutCenter=interpolationLinearizedAboutCenter,
+                    velocity=velocity,
                 )
                 constraints[name] = constraint
         return constraints
@@ -338,6 +354,7 @@ def ParticlePenaltyContactCartesianBoundaryConstraintFactory(
                 doProximityCheck=doProximityCheck,
                 proximityFactor=proximityFactor,
                 interpolationLinearizedAboutCenter=interpolationLinearizedAboutCenter,
+                velocity=velocity,
             )
             constraints[name] = constraint
 

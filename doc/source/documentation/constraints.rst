@@ -114,6 +114,9 @@ The base classes
 .. automodule:: edelweissmeshfree.constraints.base.pointsofparticles
    :members:
 
+.. automodule:: edelweissmeshfree.constraints.base.movingcartesianboundary
+   :members:
+
 .. automodule:: edelweissmeshfree.constraints.base.penaltyspringsexplicit
    :members:
    :private-members:

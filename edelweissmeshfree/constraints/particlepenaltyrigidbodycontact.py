@@ -7,6 +7,9 @@ from edelweissfe.timesteppers.timestep import TimeStep
 from edelweissfe.variables.scalarvariable import ScalarVariable
 
 from edelweissmeshfree.constraints.base.mpmconstraintbase import MPMConstraintBase
+from edelweissmeshfree.constraints.base.penaltyspringsexplicit import (
+    GRADIENT_WITHOUT_DIRECTION,
+)
 from edelweissmeshfree.constraints.base.pointsofparticles import (
     pointsOfParticleAtLocation,
 )
@@ -147,6 +150,9 @@ class ParticlePenaltyContactImplicitSurfaceConstraint(MPMConstraintBase):
     def computeKernels(self, U_np: np.ndarray, dU: np.ndarray, P: np.ndarray, K: np.ndarray, timeStep: TimeStep):
         K_UU = K.reshape((self.nDof, self.nDof))
 
+        # the force of this evaluation, summed over the points in contact
+        self.reactionForce = 0.0
+
         for constrained_point in self._constrained_points:
 
             # 1. Geometry at t_n
@@ -154,13 +160,12 @@ class ParticlePenaltyContactImplicitSurfaceConstraint(MPMConstraintBase):
             grad = self._gradient_function(constrained_point)
 
             grad_norm = np.linalg.norm(grad)
-            if grad_norm < 1e-14:
-                # Fallback for singularity
-                normal = np.zeros(self._fieldSize)
-                if self._fieldSize > 0:
-                    normal[0] = 1.0
-            else:
-                normal = grad / grad_norm
+            if not grad_norm > GRADIENT_WITHOUT_DIRECTION:
+                # no normal, no direction to push the point: no spring, as in the explicit variant. Asked this way
+                # round, it also holds for a gradient that is not a number, e.g. (x - c) / |x - c| at the center c of a
+                # sphere.
+                continue
+            normal = grad / grad_norm
 
             # 2. Kinematics (Displacement Increment)
             interpolation = self.interpolationVectorAtPointOf(self._particle, constrained_point).flatten()
@@ -179,13 +184,9 @@ class ParticlePenaltyContactImplicitSurfaceConstraint(MPMConstraintBase):
                 start_idx = i * self._fieldSize
                 dg_dU[start_idx : start_idx + self._fieldSize] = interpolation[i] * constraint_vec
 
-            # Update Force (Using += just like original)
+            # the penalty spring of this point: its force and its stiffness
             P += self._penaltyParameter * dg_dU * g
-
-            # Update Stiffness (Using += just like original)
-            K_update = self._penaltyParameter * np.outer(dg_dU, dg_dU)
-
-            K_UU += K_update
+            K_UU += self._penaltyParameter * np.outer(dg_dU, dg_dU)
 
             self.reactionForce += self._penaltyParameter * g
 
