@@ -10,6 +10,9 @@ from edelweissmeshfree.constraints.base.movingcartesianboundary import (
     MovingCartesianBoundary,
 )
 from edelweissmeshfree.constraints.base.mpmconstraintbase import MPMConstraintBase
+from edelweissmeshfree.constraints.base.pointsofparticles import (
+    pointsOfParticleAtLocation,
+)
 from edelweissmeshfree.models.mpmmodel import MPMModel
 from edelweissmeshfree.particles.base.baseparticle import (
     BaseParticle,
@@ -111,9 +114,6 @@ class ParticlePenaltyContactCartesianBoundaryConstraint(MPMConstraintBase):
 
         self._boundary = MovingCartesianBoundary(boundaryPosition, velocity)
 
-        self._vertexIDs = vertexIDs
-        self._faceIDs = faceIDs
-
         def _getConstraintLocations():
             """
             Get the coordinates of the constraint locations on the particle.
@@ -124,21 +124,7 @@ class ParticlePenaltyContactCartesianBoundaryConstraint(MPMConstraintBase):
                 The coordinates of the constraint locations.
             """
 
-            if location == "center":
-                constraintLocation = [particle.getCenterCoordinates()]
-            elif location == "face":
-                if self._faceIDs is None:
-                    raise ValueError("faceID must be specified when location is 'face'.")
-                if isinstance(self._faceIDs, int):
-                    self._faceIDs = [self._faceIDs]
-                constraintLocation = [particle.getFaceCoordinates(idx) for idx in self._faceIDs]
-            elif location == "vertex":
-                if self._vertexIDs is None:
-                    raise ValueError("vertexID must be specified when location is 'vertex'.")
-                if isinstance(self._vertexIDs, int):
-                    self._vertexIDs = [self._vertexIDs]
-                constraintLocation = [particle.getVertexCoordinates()[idx] for idx in self._vertexIDs]
-            return constraintLocation
+            return pointsOfParticleAtLocation(particle, location, faceIDs, vertexIDs)
 
         self._getConstraintLocations = _getConstraintLocations
         domainSize = model.domainSize

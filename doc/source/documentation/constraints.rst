@@ -81,14 +81,15 @@ option, ``interpolationLinearizedAboutCenter``
   can feed energy into softened material next to a support.
 - ``True``: they use :math:`\mathbf{G}` for both, for every field: the stiffness
   :math:`k\,\mathbf{G}\mathbf{G}^\mathsf{T}` is symmetric and the constraint conservative;
-  ``edelweissmeshfree/constraints/test/vertexpenaltywork_test.py`` checks that a support on the vertices then does no
-  work over a closed cycle, nor does a contact on a face of a real particle, whose contact points always use
-  :math:`\mathbf{G}`.
+  ``edelweissmeshfree/constraints/test/vertexpenaltywork_test.py`` checks that a support on the vertices or on the
+  center of a face then does no work over a closed cycle, nor does a contact on a face of a real particle, whose contact
+  points always use :math:`\mathbf{G}`.
   The FE-particle impact (:doc:`fe_projectile_on_rkpm_slab`) opts in for its supports.
-  The two operations such a constraint needs besides its own physics -- locating the nodes of its particles in its
-  block, and distributing a force on a point -- are in :mod:`edelweissmeshfree.constraints.base.pointsofparticles`,
-  which the explicit constraints and the support use, with the penalty springs on points of a particle that give a
-  constraint's force and the bound of its stiffness for the critical time step of ``NED`` from the same code. A penalty
+  What such a constraint needs besides its own physics -- the points at the location a user names (center, faces or
+  vertices), where the nodes of its particles sit in its block, and the distribution of a force on a point -- is in
+  :mod:`edelweissmeshfree.constraints.base.pointsofparticles`, with the penalty springs on points of a particle that
+  give a constraint's force and the bound of its stiffness for the critical time step of ``NED`` from the same code. A
+  penalty
   contact of points of one particle with an obstacle in an explicit analysis derives from
   :class:`~edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfOneParticleExplicit`, as
   the Cartesian boundary and the contact with an analytical surface do: the base keeps the points, the nodes and the

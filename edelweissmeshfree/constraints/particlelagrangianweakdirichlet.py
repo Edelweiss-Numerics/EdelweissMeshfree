@@ -7,6 +7,9 @@ from edelweissfe.timesteppers.timestep import TimeStep
 from edelweissfe.variables.scalarvariable import ScalarVariable
 
 from edelweissmeshfree.constraints.base.mpmconstraintbase import MPMConstraintBase
+from edelweissmeshfree.constraints.base.pointsofparticles import (
+    pointsOfParticleAtLocation,
+)
 from edelweissmeshfree.models.mpmmodel import MPMModel
 from edelweissmeshfree.particles.base.baseparticle import BaseParticle
 
@@ -96,17 +99,11 @@ class ParticleLagrangianWeakDirichlet(MPMConstraintBase):
         self._fieldSize = getFieldSize(self._field, model.domainSize)
         self._nodes = dict()
 
-        if location not in ("center", "face", "vertex"):
-            raise ValueError("Constraint '{:}': location must be 'center', 'face' or 'vertex'.".format(name))
-        if location == "face" and faceID is None:
-            raise ValueError("Constraint '{:}': faceID must be specified when location is 'face'.".format(name))
-        if location == "vertex" and not isinstance(vertexID, int):
-            raise ValueError(
-                "Constraint '{:}': vertexID must be one vertex index when location is 'vertex'.".format(name)
-            )
         self._location = location
         self._faceID = faceID
         self._vertexID = vertexID
+        # a location that does not name one point of the particle is refused here, not in the first evaluation
+        self._constrainedPointCoordinates()
 
         self._nLagrangianMultipliers = len(self._prescribedStepDelta)
         if self._nLagrangianMultipliers == 0:
@@ -170,12 +167,10 @@ class ParticleLagrangianWeakDirichlet(MPMConstraintBase):
             The coordinates of the center, of the center of the face, or of the vertex.
         """
 
-        particle = self._constrainedParticle
-        if self._location == "center":
-            return particle.getCenterCoordinates()
-        if self._location == "face":
-            return particle.getFaceCoordinates(self._faceID)
-        return particle.getVertexCoordinates()[self._vertexID]
+        [coordinates] = pointsOfParticleAtLocation(
+            self._constrainedParticle, self._location, self._faceID, self._vertexID
+        )
+        return coordinates
 
     def computeKernels(self, U_np: np.ndarray, dU: np.ndarray, P: np.ndarray, K: np.ndarray, timeStep: TimeStep):
         # the nodal field values come first, the multipliers last; the nodal values are increments, the multipliers

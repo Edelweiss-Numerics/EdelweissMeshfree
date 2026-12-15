@@ -24,18 +24,110 @@
 #  The full text of the license can be found in the file LICENSE.md at
 #  the top level directory of EdelweissMeshfree.
 #  ---------------------------------------------------------------------
-"""Tests of the two operations the constraints on points of particles share
-(:mod:`edelweissmeshfree.constraints.base.pointsofparticles`): where the nodes of the particles sit in the block of a
-constraint, and how the forces on points of a particle reach them."""
+"""Tests of what the constraints on points of particles share
+(:mod:`edelweissmeshfree.constraints.base.pointsofparticles`): the points at a location of a particle, where the nodes
+of the particles sit in the block of a constraint, and how the forces on points of a particle reach them."""
 
 import numpy as np
+import pytest
+from edelweissfe.journal.journal import Journal
 from edelweissfe.points.node import Node
 
 from edelweissmeshfree.constraints.base.pointsofparticles import (
     addForcesOnPointsOfParticle,
     locateTheNodesOfParticles,
+    pointsOfParticleAtLocation,
 )
-from edelweissmeshfree.constraints.test._residualtangent import KernelFunctionStandIn
+from edelweissmeshfree.constraints.test._residualtangent import (
+    KernelFunctionStandIn,
+    ParticleStandIn,
+)
+from edelweissmeshfree.generators.boxhexaparticlegridgenerator import (
+    generateBoxHexaParticleGrid,
+)
+from edelweissmeshfree.models.mpmmodel import MPMModel
+from edelweissmeshfree.models.test._particleplate import MATERIALS
+
+RECTANGLE = np.array([[0.0, 0.0], [2.0, 0.0], [2.0, 1.0], [0.0, 1.0]])
+
+
+@pytest.mark.parametrize(
+    "location, ids, expected",
+    [
+        ("center", {}, [[1.0, 0.5]]),
+        ("face", {"faceIDs": 2}, [[2.0, 0.5]]),
+        ("face", {"faceIDs": [4, 1]}, [[0.0, 0.5], [1.0, 0.0]]),
+        ("vertex", {"vertexIDs": 0}, [[0.0, 0.0]]),
+        ("vertex", {"vertexIDs": np.array([2, 1])}, [[2.0, 1.0], [2.0, 0.0]]),
+    ],
+)
+def test_the_points_of_a_particle_at_a_location(location, ids, expected):
+    particle = ParticleStandIn([], RECTANGLE.mean(axis=0), RECTANGLE)
+
+    np.testing.assert_array_equal(pointsOfParticleAtLocation(particle, location, **ids), expected)
+
+
+@pytest.mark.parametrize(
+    "location, ids, message",
+    [
+        ("faces", {"faceIDs": [1]}, "must be 'center', 'face' or 'vertex'"),
+        ("face", {}, "needs faceIDs"),
+        ("face", {"vertexIDs": [1]}, "needs faceIDs"),
+        ("face", {"faceIDs": []}, "needs faceIDs"),
+        ("face", {"faceIDs": 0}, "needs faceIDs"),
+        ("vertex", {}, "needs vertexIDs"),
+        ("vertex", {"vertexIDs": []}, "needs vertexIDs"),
+        ("vertex", {"vertexIDs": [0.5]}, "needs vertexIDs"),
+    ],
+)
+def test_a_location_that_names_no_point_is_refused(location, ids, message):
+    particle = ParticleStandIn([], RECTANGLE.mean(axis=0), RECTANGLE)
+
+    with pytest.raises(ValueError, match=message):
+        pointsOfParticleAtLocation(particle, location, **ids)
+
+
+@pytest.mark.parametrize(
+    "faceID, centerOfTheFace",
+    [
+        (1, [11.0, 22.0, 30.0]),  # z min
+        (2, [11.0, 22.0, 36.0]),  # z max
+        (3, [11.0, 20.0, 33.0]),  # y min, a symmetry plane of example 191
+        (4, [12.0, 22.0, 33.0]),  # x max
+        (5, [11.0, 24.0, 33.0]),  # y max
+        (6, [10.0, 22.0, 33.0]),  # x min, a symmetry plane of example 191
+    ],
+)
+def test_the_faces_of_a_hexahedral_particle_are_numbered_as_in_abaqus(faceID, centerOfTheFace):
+    """A real particle of a box grid, 2 x 4 x 6 with its first vertex at (10, 20, 30): a face ID names the face on the
+    plane it is meant to hold. Skipped where Marmot is not built."""
+
+    from edelweissmeshfree.particles.marmot import marmotparticlewrapper
+
+    if marmotparticlewrapper.__file__.endswith(".py"):
+        pytest.skip("Marmot is not built")
+    from edelweissmeshfree.meshfree.approximations.marmot.marmotmeshfreeapproximation import (
+        MarmotMeshfreeApproximationWrapper,
+    )
+
+    approximation = MarmotMeshfreeApproximationWrapper("ReproducingKernel", 3, completenessOrder=1)
+
+    def particleFactory(number, vertexCoordinates, volume):
+        return marmotparticlewrapper.MarmotParticleWrapper(
+            "DisplacementSQCNIxNSNI/3D/Hexa",
+            number,
+            vertexCoordinates,
+            0.0,
+            approximation,
+            MATERIALS["DisplacementSQCNIxNSNI/PlaneStrain/Quad"],
+        )
+
+    model = generateBoxHexaParticleGrid(
+        MPMModel(3), Journal(), particleFactory, x0=10.0, y0=20.0, z0=30.0, l=2.0, h=4.0, t=6.0, nX=1, nY=1, nZ=1
+    )
+    [particle] = model.particles.values()
+
+    np.testing.assert_allclose(pointsOfParticleAtLocation(particle, "face", faceID), [centerOfTheFace], rtol=1e-14)
 
 
 def test_the_nodes_are_located_once_in_the_order_the_particles_name_them():

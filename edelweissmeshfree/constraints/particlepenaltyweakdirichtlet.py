@@ -10,6 +10,7 @@ from edelweissmeshfree.constraints.base.pointsofparticles import (
     addBoundOfAbsoluteStiffnessOfPointsOfParticle,
     addForcesOfSpringsOnPointsOfParticle,
     locateTheNodesOfParticles,
+    pointsOfParticleAtLocation,
 )
 from edelweissmeshfree.models.mpmmodel import MPMModel
 from edelweissmeshfree.particles.base.baseparticle import BaseParticle
@@ -37,9 +38,10 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
         f_i = -k \left( x_i - X_i \right)
 
     for every constrained component :math:`i`, with :math:`\boldsymbol{X}` the position of the point when the
-    constraint was created. The point (the center or a vertex of the particle) is where the particle has put it: it
-    moves with the particle, in an increment by :math:`\boldsymbol{G} \cdot \Delta\boldsymbol{U}`. By default the
-    force is distributed over the nodes of the kernel functions with the shape functions at the point,
+    constraint was created. The point (the center, a vertex or the center of a face of the particle) is where the
+    particle has put it: it moves with the particle, in an increment by :math:`\boldsymbol{G} \cdot
+    \Delta\boldsymbol{U}`. By default the force is distributed over the nodes of the kernel functions with the shape
+    functions at the point,
     :math:`\boldsymbol{N}`, which away from the center is not :math:`\boldsymbol{G}`: the penalty stiffness
     :math:`k\,\boldsymbol{N}\boldsymbol{G}^\mathsf{T}` is unsymmetric, does work over a closed cycle of motion, and can
     feed energy into the material next to the support once that has softened. With
@@ -57,6 +59,25 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
     the particles sets the critical time step, about :math:`2 \sqrt{m / k}` with :math:`m` the mass a constrained point
     carries; see example 186.
 
+    **Which points to hold.** Hold a symmetry plane at the centers of the particles' faces on it, one point per face,
+    with the interpolation that moves them: ``constrain="faces"`` and ``interpolationLinearizedAboutCenter=True``.
+
+    - *The centers of the faces, not their vertices.* The particle moves a point of its own by its displacement and its
+      gradient at its center, :math:`\boldsymbol{u}_c + \nabla\boldsymbol{u}_c \cdot (\boldsymbol{X} -
+      \boldsymbol{X}_c)`. With :math:`n` the normal of the plane, the center of a face holds one combination of the two,
+      the normal displacement :math:`u_n` of the face. The vertices of the face hold more: their differences hold the
+      derivative of :math:`u_n` along the face. On the plane itself this derivative vanishes, but the particle has only
+      the one at its center, half a particle off the plane, where it does not. The particles along the plane are then
+      too stiff, carry stresses the material next to them does not, and fail early. This holds where the point is
+      measured as the particle moves it, which is always so in an explicit analysis, and in an implicit one with
+      ``interpolationLinearizedAboutCenter``. The default of an implicit analysis measures the field of the kernel
+      functions at the vertices instead, which are on the plane.
+    - *With the linearized interpolation.* In an explicit analysis the center of a face, like a vertex, is where the
+      particle has moved it with :math:`\boldsymbol{G}`. The default distributes the force with :math:`\boldsymbol{N}`,
+      which is not conservative (see above).
+
+    At a clamped edge, hold the vertices: there the face is meant to be held as a whole, its rotation included.
+
     Parameters
     ----------
     name
@@ -70,11 +91,15 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
     prescribedStepDelta
         The dictionary containing the prescribed bc components for the field in the present load step.
     penaltyParameter
-        The penalty parameter value.
+        The stiffness of the spring at each constrained point. It is per point: a face held at its center resists a
+        normal translation with one spring, a face held at its vertices with two (2D) or four (3D). To hold it as
+        stiffly, the one at its center needs two or four times the penalty.
     constrain
-        Either constrain the center of the particle or a list of vertex indices for particles with multiple vertices.
-        If "center", the center of the particle is constrained. If a list, the vertices at the given indices are
-        constrained; it must name at least one vertex.
+        The points of each particle that are held: "center", its center; "faces", the centers of the faces
+        ``faceIDs``; a list of vertex indices, those vertices (at least one).
+    faceIDs
+        With ``constrain="faces"``, the faces whose centers are held, numbered as the particle numbers them (Abaqus
+        convention, from 1); at least one. Not given otherwise.
     interpolationLinearizedAboutCenter
         False (default): measure the field at the point and distribute the force there with the shape functions at
         the point, N. True: with the particle's interpolation linearized about its center, G, with which the particle
@@ -95,6 +120,7 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
         prescribedStepDelta: dict,
         penaltyParameter: float,
         constrain: str | list[int] = "center",
+        faceIDs: list[int] | None = None,
         interpolationLinearizedAboutCenter: bool = False,
         **kwargs,
     ):
@@ -112,13 +138,17 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
         self._localNodesOfParticle = []
         #: Per constrained particle, its kernel functions as of the last :meth:`updateConnectivity`.
         self._kernelFunctionsOfParticle = []
-        if constrain == "center":
-            self._constrainVertices = None
-        else:
-            # an empty list would constrain nothing, and is not taken for "center" either
-            if not isinstance(constrain, list) or not constrain or not all(isinstance(i, int) for i in constrain):
-                raise ValueError("Constrain must be 'center' or a list of vertex indices that is not empty.")
-            self._constrainVertices = constrain
+        if constrain != "faces" and faceIDs is not None:
+            raise ValueError("faceIDs are given only with constrain 'faces'.")
+        #: The constrained points of each particle, as
+        #: :func:`~edelweissmeshfree.constraints.base.pointsofparticles.pointsOfParticleAtLocation` names them.
+        self._location, self._faceIDs, self._vertexIDs = "center", faceIDs, None
+        if constrain == "faces":
+            self._location = "face"
+        elif isinstance(constrain, list):
+            self._location, self._vertexIDs = "vertex", constrain
+        elif constrain != "center":
+            raise ValueError("Constrain must be 'center', 'faces' or a list of vertex indices.")
 
         self.penaltyForce = np.zeros(self._fieldSize)
 
@@ -342,7 +372,8 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
         return springsOfEachParticle
 
     def _constrainedCoordinatesOf(self, particle: BaseParticle) -> np.ndarray:
-        """The current coordinates of the constrained points of a particle: its center, or the constrained vertices.
+        """The current coordinates of the constrained points of a particle: its center, the centers of the constrained
+        faces, or the constrained vertices.
 
         Parameters
         ----------
@@ -355,6 +386,5 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
             The coordinates, one row per point.
         """
 
-        if self._constrainVertices:
-            return particle.getVertexCoordinates()[self._constrainVertices]
-        return particle.getCenterCoordinates().copy()[np.newaxis, :]
+        # an array of its own: the points may be views of the coordinates the particle holds, which move with it
+        return np.array(pointsOfParticleAtLocation(particle, self._location, self._faceIDs, self._vertexIDs))

@@ -55,6 +55,7 @@ from edelweissmeshfree.constraints.base.pointsofparticles import (
     addBoundOfAbsoluteStiffnessOfPointsOfParticle,
     addForcesOfSpringsOnPointsOfParticle,
     locateTheNodesOfParticles,
+    pointsOfParticleAtLocation,
 )
 from edelweissmeshfree.particles.base.baseparticle import characteristicLength
 
@@ -107,7 +108,8 @@ class PenaltySpringsOnPointsOfOneParticleExplicit(MPMExplicitConstraintBase):
     Raises
     ------
     ValueError
-        If ``location`` is none of the three, if the ids its points need are missing, or if it gives no point.
+        If ``location`` is none of the three, or if its points are not named by at least one valid ID
+        (:func:`~edelweissmeshfree.constraints.base.pointsofparticles.pointsOfParticleAtLocation`).
     """
 
     #: Carries nothing from one increment to the next.
@@ -142,21 +144,11 @@ class PenaltySpringsOnPointsOfOneParticleExplicit(MPMExplicitConstraintBase):
         #: The sum of the forces of the springs in the last evaluation, :math:`\\sum_p f_p`.
         self.reactionForce = 0.0
 
-        if location not in ("center", "face", "vertex"):
-            raise ValueError(
-                "Constraint '{:}': location must be 'center', 'face' or 'vertex', not '{:}'.".format(name, location)
-            )
-        if location == "face" and faceIDs is None:
-            raise ValueError("faceID must be specified when location is 'face'.")
-        if location == "vertex" and vertexIDs is None:
-            raise ValueError("vertexID must be specified when location is 'vertex'.")
         self._location = location
-        self._faceIDs = [faceIDs] if isinstance(faceIDs, int) else faceIDs
-        self._vertexIDs = [vertexIDs] if isinstance(vertexIDs, int) else vertexIDs
+        self._faceIDs = faceIDs
+        self._vertexIDs = vertexIDs
         #: The points of the particle the springs act on, where they are now.
         self._constrained_points = self._pointsWhereTheyAreNow()
-        if not self._constrained_points:
-            raise ValueError("Constraint '{:}': no point of the particle at the location '{:}'.".format(name, location))
 
         self._doProximityCheck = doProximityCheck
         if self._doProximityCheck:
@@ -172,13 +164,7 @@ class PenaltySpringsOnPointsOfOneParticleExplicit(MPMExplicitConstraintBase):
             The coordinates of each point.
         """
 
-        particle = self._particle
-        if self._location == "center":
-            return [particle.getCenterCoordinates()]
-        if self._location == "face":
-            return [particle.getFaceCoordinates(idx) for idx in self._faceIDs]
-        vertices = particle.getVertexCoordinates()
-        return [vertices[idx] for idx in self._vertexIDs]
+        return pointsOfParticleAtLocation(self._particle, self._location, self._faceIDs, self._vertexIDs)
 
     @property
     def name(self) -> str:
