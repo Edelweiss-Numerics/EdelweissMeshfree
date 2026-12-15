@@ -96,9 +96,10 @@ Loads, supports, contact and ties
   stretch of the face.
 - **Supports at points**
   (:class:`~edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet`)
-  hold a component at the vertices of particles with a spring each. The value held needs no ring weight, but the
-  stiffness of a spring competes with the ring stiffness of the particles, which grows with the radius as
-  :math:`2 \pi r`: a fixed penalty holds less well far from the axis. A
+  hold a component at points of particles, the centers of their faces (a symmetry plane) or their vertices (a clamped
+  edge), with a spring each. The value held needs no ring weight, but the stiffness of a spring competes with the ring
+  stiffness of the particles, which grows with the radius as :math:`2 \pi r`: a fixed penalty holds less well far from
+  the axis. A
   component held at every node of the kernel functions, as :math:`u_z = 0` of a slice in plane strain, is held
   everywhere: the reproducing kernels interpolate zero nodal values as zero.
 - **Contact and ties with finite elements** are EdelweissFE's one contact constraint

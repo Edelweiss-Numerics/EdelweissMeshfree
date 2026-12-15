@@ -107,13 +107,14 @@
 <span class="c1">#</span>
 <span class="c1">#  The full text of the license can be found in the file LICENSE.md at</span>
 <span class="c1">#  the top level directory of EdelweissMeshfree.</span>
-<span class="sd">"""The two operations every constraint on points of particles needs besides its own physics: where the nodes of its</span>
+<span class="sd">"""What every constraint on points of particles needs besides its own physics: the points, where the nodes of its</span>
 <span class="sd">particles sit in its block, and how a force on a point of a particle reaches those nodes.</span>
 
-<span class="sd">A constraint that measures a point of a particle -- a vertex held by a support, a vertex in contact -- acts on the nodes</span>
-<span class="sd">of the particle's kernel functions, which change as the particle moves. Its block holds each of these nodes once</span>
-<span class="sd">(:func:`locateTheNodesOfParticles`). A force on the point reaches the nodes with the vector the constraint chose for</span>
-<span class="sd">the point (:func:`addForcesOnPointsOfParticle`;</span>
+<span class="sd">The points a user names on a particle are its center, the centers of its faces or its vertices</span>
+<span class="sd">(:func:`pointsOfParticleAtLocation`). A constraint that measures a point of a particle -- the center of a face held by</span>
+<span class="sd">a support, a vertex in contact -- acts on the nodes of the particle's kernel functions, which change as the particle</span>
+<span class="sd">moves. Its block holds each of these nodes once (:func:`locateTheNodesOfParticles`). A force on the point reaches the</span>
+<span class="sd">nodes with the vector the constraint chose for the point (:func:`addForcesOnPointsOfParticle`;</span>
 <span class="sd">:meth:`~edelweissmeshfree.constraints.base.mpmconstraintbase.MPMConstraintBase.interpolationVectorAtPointOf`): the</span>
 <span class="sd">shape functions at the point, or the particle's interpolation linearized about its center, with which it moves the</span>
 <span class="sd">point, the transpose of the point's motion, so that a penalty on the point has a symmetric stiffness and does no work</span>
@@ -131,12 +132,79 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">numbers</span><span class="w"> </span><span class="kn">import</span> <span class="n">Integral</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.constraints.base.penaltysprings</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">SpringGradientOnSharedNodes</span><span class="p">,</span>
     <span class="n">addBoundOfAbsoluteStiffnessOfSprings</span><span class="p">,</span>
 <span class="p">)</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.particles.base.baseparticle</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseParticle</span>
+
+
+<div class="viewcode-block" id="pointsOfParticleAtLocation">
+<a class="viewcode-back" href="../../../../documentation/constraints.html#edelweissmeshfree.constraints.base.pointsofparticles.pointsOfParticleAtLocation">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">pointsOfParticleAtLocation</span><span class="p">(</span>
+    <span class="n">particle</span><span class="p">:</span> <span class="n">BaseParticle</span><span class="p">,</span>
+    <span class="n">location</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">faceIDs</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">vertexIDs</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The points of a particle a constraint acts on, where the particle is now: its center, the centers of some of its</span>
+<span class="sd">    faces, or some of its vertices.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    particle</span>
+<span class="sd">        The particle.</span>
+<span class="sd">    location</span>
+<span class="sd">        ``"center"``, ``"face"`` (the centers of the faces ``faceIDs``) or ``"vertex"`` (the vertices ``vertexIDs``).</span>
+<span class="sd">    faceIDs</span>
+<span class="sd">        The faces, one or a list, if ``location`` is ``"face"``, numbered from 1 as the particle numbers them (the</span>
+<span class="sd">        Abaqus convention); not used otherwise.</span>
+<span class="sd">    vertexIDs</span>
+<span class="sd">        The indices of the vertices, one or a list, if ``location`` is ``"vertex"``; not used otherwise.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    list[numpy.ndarray]</span>
+<span class="sd">        The coordinates of each point. They may be views of the coordinates the particle holds, which move with it.</span>
+
+<span class="sd">    Raises</span>
+<span class="sd">    ------</span>
+<span class="sd">    ValueError</span>
+<span class="sd">        If ``location`` is none of the three, or if its points are not named by at least one valid ID.</span>
+<span class="sd">    """</span>
+
+    <span class="k">if</span> <span class="n">location</span> <span class="o">==</span> <span class="s2">"center"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">particle</span><span class="o">.</span><span class="n">getCenterCoordinates</span><span class="p">()]</span>
+
+    <span class="k">if</span> <span class="n">location</span> <span class="o">==</span> <span class="s2">"face"</span><span class="p">:</span>
+        <span class="n">faceIDs</span> <span class="o">=</span> <span class="p">[</span><span class="n">faceIDs</span><span class="p">]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">faceIDs</span><span class="p">,</span> <span class="n">Integral</span><span class="p">)</span> <span class="k">else</span> <span class="n">faceIDs</span>
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="n">faceIDs</span> <span class="ow">is</span> <span class="kc">None</span>
+            <span class="ow">or</span> <span class="nb">len</span><span class="p">(</span><span class="n">faceIDs</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span>
+            <span class="ow">or</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">faceID</span><span class="p">,</span> <span class="n">Integral</span><span class="p">)</span> <span class="ow">and</span> <span class="n">faceID</span> <span class="o">&gt;=</span> <span class="mi">1</span> <span class="k">for</span> <span class="n">faceID</span> <span class="ow">in</span> <span class="n">faceIDs</span><span class="p">)</span>
+        <span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"The location 'face' needs faceIDs, one face ID (from 1) or a list that is not empty."</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">particle</span><span class="o">.</span><span class="n">getFaceCoordinates</span><span class="p">(</span><span class="n">faceID</span><span class="p">)</span> <span class="k">for</span> <span class="n">faceID</span> <span class="ow">in</span> <span class="n">faceIDs</span><span class="p">]</span>
+
+    <span class="k">if</span> <span class="n">location</span> <span class="o">==</span> <span class="s2">"vertex"</span><span class="p">:</span>
+        <span class="n">vertexIDs</span> <span class="o">=</span> <span class="p">[</span><span class="n">vertexIDs</span><span class="p">]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">vertexIDs</span><span class="p">,</span> <span class="n">Integral</span><span class="p">)</span> <span class="k">else</span> <span class="n">vertexIDs</span>
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="n">vertexIDs</span> <span class="ow">is</span> <span class="kc">None</span>
+            <span class="ow">or</span> <span class="nb">len</span><span class="p">(</span><span class="n">vertexIDs</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span>
+            <span class="ow">or</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">vertexID</span><span class="p">,</span> <span class="n">Integral</span><span class="p">)</span> <span class="k">for</span> <span class="n">vertexID</span> <span class="ow">in</span> <span class="n">vertexIDs</span><span class="p">)</span>
+        <span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="s2">"The location 'vertex' needs vertexIDs, one vertex index or a list of vertex indices that is not empty."</span>
+            <span class="p">)</span>
+        <span class="n">vertices</span> <span class="o">=</span> <span class="n">particle</span><span class="o">.</span><span class="n">getVertexCoordinates</span><span class="p">()</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">vertices</span><span class="p">[</span><span class="n">vertexID</span><span class="p">]</span> <span class="k">for</span> <span class="n">vertexID</span> <span class="ow">in</span> <span class="n">vertexIDs</span><span class="p">]</span>
+
+    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"The location on a particle must be 'center', 'face' or 'vertex', not </span><span class="si">{!r}</span><span class="s2">."</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">location</span><span class="p">))</span></div>
+
 
 
 <div class="viewcode-block" id="locateTheNodesOfParticles">

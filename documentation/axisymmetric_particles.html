@@ -203,9 +203,10 @@ integrates it over the ring of each face at the face’s radius after the increm
 stretch of the face.</p></li>
 <li><p><strong>Supports at points</strong>
 (<a class="reference internal" href="constraints.html#edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet" title="edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet"><code class="xref py py-class docutils literal notranslate"><span class="pre">ParticlePenaltyWeakDirichlet</span></code></a>)
-hold a component at the vertices of particles with a spring each. The value held needs no ring weight, but the
-stiffness of a spring competes with the ring stiffness of the particles, which grows with the radius as
-<span class="math notranslate nohighlight">\(2 \pi r\)</span>: a fixed penalty holds less well far from the axis. A
+hold a component at points of particles, the centers of their faces (a symmetry plane) or their vertices (a clamped
+edge), with a spring each. The value held needs no ring weight, but the stiffness of a spring competes with the ring
+stiffness of the particles, which grows with the radius as <span class="math notranslate nohighlight">\(2 \pi r\)</span>: a fixed penalty holds less well far from
+the axis. A
 component held at every node of the kernel functions, as <span class="math notranslate nohighlight">\(u_z = 0\)</span> of a slice in plane strain, is held
 everywhere: the reproducing kernels interpolate zero nodal values as zero.</p></li>
 <li><p><strong>Contact and ties with finite elements</strong> are EdelweissFE’s one contact constraint

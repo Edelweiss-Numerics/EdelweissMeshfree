@@ -85,6 +85,7 @@
     <span class="n">addBoundOfAbsoluteStiffnessOfPointsOfParticle</span><span class="p">,</span>
     <span class="n">addForcesOfSpringsOnPointsOfParticle</span><span class="p">,</span>
     <span class="n">locateTheNodesOfParticles</span><span class="p">,</span>
+    <span class="n">pointsOfParticleAtLocation</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.models.mpmmodel</span><span class="w"> </span><span class="kn">import</span> <span class="n">MPMModel</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.particles.base.baseparticle</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseParticle</span>
@@ -114,9 +115,10 @@
 <span class="sd">        f_i = -k \left( x_i - X_i \right)</span>
 
 <span class="sd">    for every constrained component :math:`i`, with :math:`\boldsymbol{X}` the position of the point when the</span>
-<span class="sd">    constraint was created. The point (the center or a vertex of the particle) is where the particle has put it: it</span>
-<span class="sd">    moves with the particle, in an increment by :math:`\boldsymbol{G} \cdot \Delta\boldsymbol{U}`. By default the</span>
-<span class="sd">    force is distributed over the nodes of the kernel functions with the shape functions at the point,</span>
+<span class="sd">    constraint was created. The point (the center, a vertex or the center of a face of the particle) is where the</span>
+<span class="sd">    particle has put it: it moves with the particle, in an increment by :math:`\boldsymbol{G} \cdot</span>
+<span class="sd">    \Delta\boldsymbol{U}`. By default the force is distributed over the nodes of the kernel functions with the shape</span>
+<span class="sd">    functions at the point,</span>
 <span class="sd">    :math:`\boldsymbol{N}`, which away from the center is not :math:`\boldsymbol{G}`: the penalty stiffness</span>
 <span class="sd">    :math:`k\,\boldsymbol{N}\boldsymbol{G}^\mathsf{T}` is unsymmetric, does work over a closed cycle of motion, and can</span>
 <span class="sd">    feed energy into the material next to the support once that has softened. With</span>
@@ -134,6 +136,25 @@
 <span class="sd">    the particles sets the critical time step, about :math:`2 \sqrt{m / k}` with :math:`m` the mass a constrained point</span>
 <span class="sd">    carries; see example 186.</span>
 
+<span class="sd">    **Which points to hold.** Hold a symmetry plane at the centers of the particles' faces on it, one point per face,</span>
+<span class="sd">    with the interpolation that moves them: ``constrain="faces"`` and ``interpolationLinearizedAboutCenter=True``.</span>
+
+<span class="sd">    - *The centers of the faces, not their vertices.* The particle moves a point of its own by its displacement and its</span>
+<span class="sd">      gradient at its center, :math:`\boldsymbol{u}_c + \nabla\boldsymbol{u}_c \cdot (\boldsymbol{X} -</span>
+<span class="sd">      \boldsymbol{X}_c)`. With :math:`n` the normal of the plane, the center of a face holds one combination of the two,</span>
+<span class="sd">      the normal displacement :math:`u_n` of the face. The vertices of the face hold more: their differences hold the</span>
+<span class="sd">      derivative of :math:`u_n` along the face. On the plane itself this derivative vanishes, but the particle has only</span>
+<span class="sd">      the one at its center, half a particle off the plane, where it does not. The particles along the plane are then</span>
+<span class="sd">      too stiff, carry stresses the material next to them does not, and fail early. This holds where the point is</span>
+<span class="sd">      measured as the particle moves it, which is always so in an explicit analysis, and in an implicit one with</span>
+<span class="sd">      ``interpolationLinearizedAboutCenter``. The default of an implicit analysis measures the field of the kernel</span>
+<span class="sd">      functions at the vertices instead, which are on the plane.</span>
+<span class="sd">    - *With the linearized interpolation.* In an explicit analysis the center of a face, like a vertex, is where the</span>
+<span class="sd">      particle has moved it with :math:`\boldsymbol{G}`. The default distributes the force with :math:`\boldsymbol{N}`,</span>
+<span class="sd">      which is not conservative (see above).</span>
+
+<span class="sd">    At a clamped edge, hold the vertices: there the face is meant to be held as a whole, its rotation included.</span>
+
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
 <span class="sd">    name</span>
@@ -147,11 +168,15 @@
 <span class="sd">    prescribedStepDelta</span>
 <span class="sd">        The dictionary containing the prescribed bc components for the field in the present load step.</span>
 <span class="sd">    penaltyParameter</span>
-<span class="sd">        The penalty parameter value.</span>
+<span class="sd">        The stiffness of the spring at each constrained point. It is per point: a face held at its center resists a</span>
+<span class="sd">        normal translation with one spring, a face held at its vertices with two (2D) or four (3D). To hold it as</span>
+<span class="sd">        stiffly, the one at its center needs two or four times the penalty.</span>
 <span class="sd">    constrain</span>
-<span class="sd">        Either constrain the center of the particle or a list of vertex indices for particles with multiple vertices.</span>
-<span class="sd">        If "center", the center of the particle is constrained. If a list, the vertices at the given indices are</span>
-<span class="sd">        constrained; it must name at least one vertex.</span>
+<span class="sd">        The points of each particle that are held: "center", its center; "faces", the centers of the faces</span>
+<span class="sd">        ``faceIDs``; a list of vertex indices, those vertices (at least one).</span>
+<span class="sd">    faceIDs</span>
+<span class="sd">        With ``constrain="faces"``, the faces whose centers are held, numbered as the particle numbers them (Abaqus</span>
+<span class="sd">        convention, from 1); at least one. Not given otherwise.</span>
 <span class="sd">    interpolationLinearizedAboutCenter</span>
 <span class="sd">        False (default): measure the field at the point and distribute the force there with the shape functions at</span>
 <span class="sd">        the point, N. True: with the particle's interpolation linearized about its center, G, with which the particle</span>
@@ -172,6 +197,7 @@
         <span class="n">prescribedStepDelta</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span>
         <span class="n">penaltyParameter</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
         <span class="n">constrain</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"center"</span><span class="p">,</span>
+        <span class="n">faceIDs</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">interpolationLinearizedAboutCenter</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
         <span class="o">**</span><span class="n">kwargs</span><span class="p">,</span>
     <span class="p">):</span>
@@ -189,13 +215,17 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_localNodesOfParticle</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="c1">#: Per constrained particle, its kernel functions as of the last :meth:`updateConnectivity`.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_kernelFunctionsOfParticle</span> <span class="o">=</span> <span class="p">[]</span>
-        <span class="k">if</span> <span class="n">constrain</span> <span class="o">==</span> <span class="s2">"center"</span><span class="p">:</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_constrainVertices</span> <span class="o">=</span> <span class="kc">None</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="c1"># an empty list would constrain nothing, and is not taken for "center" either</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">constrain</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">constrain</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="nb">int</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">constrain</span><span class="p">):</span>
-                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Constrain must be 'center' or a list of vertex indices that is not empty."</span><span class="p">)</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_constrainVertices</span> <span class="o">=</span> <span class="n">constrain</span>
+        <span class="k">if</span> <span class="n">constrain</span> <span class="o">!=</span> <span class="s2">"faces"</span> <span class="ow">and</span> <span class="n">faceIDs</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"faceIDs are given only with constrain 'faces'."</span><span class="p">)</span>
+        <span class="c1">#: The constrained points of each particle, as</span>
+        <span class="c1">#: :func:`~edelweissmeshfree.constraints.base.pointsofparticles.pointsOfParticleAtLocation` names them.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_location</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_faceIDs</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_vertexIDs</span> <span class="o">=</span> <span class="s2">"center"</span><span class="p">,</span> <span class="n">faceIDs</span><span class="p">,</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">constrain</span> <span class="o">==</span> <span class="s2">"faces"</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_location</span> <span class="o">=</span> <span class="s2">"face"</span>
+        <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">constrain</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_location</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_vertexIDs</span> <span class="o">=</span> <span class="s2">"vertex"</span><span class="p">,</span> <span class="n">constrain</span>
+        <span class="k">elif</span> <span class="n">constrain</span> <span class="o">!=</span> <span class="s2">"center"</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Constrain must be 'center', 'faces' or a list of vertex indices."</span><span class="p">)</span>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">penaltyForce</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span><span class="p">)</span>
 
@@ -442,7 +472,8 @@
 <div class="viewcode-block" id="ParticlePenaltyWeakDirichlet._constrainedCoordinatesOf">
 <a class="viewcode-back" href="../../../documentation/constraints.html#edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet._constrainedCoordinatesOf">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">_constrainedCoordinatesOf</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">particle</span><span class="p">:</span> <span class="n">BaseParticle</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""The current coordinates of the constrained points of a particle: its center, or the constrained vertices.</span>
+<span class="w">        </span><span class="sd">"""The current coordinates of the constrained points of a particle: its center, the centers of the constrained</span>
+<span class="sd">        faces, or the constrained vertices.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
@@ -455,9 +486,8 @@
 <span class="sd">            The coordinates, one row per point.</span>
 <span class="sd">        """</span>
 
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_constrainVertices</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">particle</span><span class="o">.</span><span class="n">getVertexCoordinates</span><span class="p">()[</span><span class="bp">self</span><span class="o">.</span><span class="n">_constrainVertices</span><span class="p">]</span>
-        <span class="k">return</span> <span class="n">particle</span><span class="o">.</span><span class="n">getCenterCoordinates</span><span class="p">()</span><span class="o">.</span><span class="n">copy</span><span class="p">()[</span><span class="n">np</span><span class="o">.</span><span class="n">newaxis</span><span class="p">,</span> <span class="p">:]</span></div>
+        <span class="c1"># an array of its own: the points may be views of the coordinates the particle holds, which move with it</span>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">pointsOfParticleAtLocation</span><span class="p">(</span><span class="n">particle</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_location</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_faceIDs</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_vertexIDs</span><span class="p">))</span></div>
 </div>
 
 </pre></div>

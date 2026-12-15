@@ -264,18 +264,19 @@ short against the rise of the contact force.</p>
 </section>
 <section id="supports-and-symmetry-planes">
 <h2>Supports and symmetry planes<a class="headerlink" href="#supports-and-symmetry-planes" title="Link to this heading"></a></h2>
-<p>The particles have no nodes on their boundary, so they are held by penalty constraints at points: the vertices of the
-particles on a face.
+<p>The particles have no nodes on their boundary, so they are held by penalty constraints at points of their own: the
+centres of their faces on a symmetry plane, the vertices on a supported edge.
 <a class="reference internal" href="constraints.html#edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet" title="edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet"><code class="xref py py-class docutils literal notranslate"><span class="pre">ParticlePenaltyWeakDirichlet</span></code></a> acts in an explicit
 analysis as a support: it holds the given displacement components of its points at their initial positions. It does
 so only for the displacement with every prescribed value zero (<code class="docutils literal notranslate"><span class="pre">{0:</span> <span class="pre">0.0}</span></code>); <code class="docutils literal notranslate"><span class="pre">NED</span></code> refuses any other, since an
-explicit analysis prescribes motion through velocities. The
-vertices of a hexahedral particle on its faces are <code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">3,</span> <span class="pre">4,</span> <span class="pre">7]</span></code> (x min), <code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">2,</span> <span class="pre">5,</span> <span class="pre">6]</span></code> (x max), <code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">1,</span> <span class="pre">4,</span> <span class="pre">5]</span></code>
-(y min) and <code class="docutils literal notranslate"><span class="pre">[2,</span> <span class="pre">3,</span> <span class="pre">6,</span> <span class="pre">7]</span></code> (y max):</p>
+explicit analysis prescribes motion through velocities. The faces of a hexahedral particle are numbered as those of an
+element in Abaqus: the symmetry planes hold face 6 (x min) and face 3 (y min). The supported edges hold the vertices
+<code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">2,</span> <span class="pre">5,</span> <span class="pre">6]</span></code> (x max) and <code class="docutils literal notranslate"><span class="pre">[2,</span> <span class="pre">3,</span> <span class="pre">6,</span> <span class="pre">7]</span></code> (y max):</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">holdTheSlab</span><span class="p">(</span><span class="n">model</span><span class="p">:</span> <span class="n">MPMModel</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""The supported edges (z and the normal component of the vertices on the edge faces) and the symmetry planes (the</span>
-<span class="sd">    normal component of the vertices on them). Created before a checkpoint is restored: they hold the positions of the</span>
-<span class="sd">    model they are created with."""</span>
+<span class="sd">    normal component of the centers of the faces on them). The penalty is per point: one at the center of a face stands</span>
+<span class="sd">    for the four at its vertices. Created before a checkpoint is restored: they hold the positions of the model they are</span>
+<span class="sd">    created with."""</span>
 
     <span class="k">for</span> <span class="n">setName</span><span class="p">,</span> <span class="n">face</span><span class="p">,</span> <span class="n">normal</span> <span class="ow">in</span> <span class="p">[(</span><span class="s2">"slab_right"</span><span class="p">,</span> <span class="s2">"xMax"</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="s2">"slab_back"</span><span class="p">,</span> <span class="s2">"yMax"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)]:</span>
         <span class="n">model</span><span class="o">.</span><span class="n">constraints</span><span class="p">[</span><span class="sa">f</span><span class="s2">"support_</span><span class="si">{</span><span class="n">setName</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="o">=</span> <span class="n">ParticlePenaltyWeakDirichlet</span><span class="p">(</span>
@@ -295,26 +296,39 @@ vertices of a hexahedral particle on its faces are <code class="docutils literal
             <span class="nb">list</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">particleSets</span><span class="p">[</span><span class="n">setName</span><span class="p">]),</span>
             <span class="s2">"displacement"</span><span class="p">,</span>
             <span class="p">{</span><span class="n">normal</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">},</span>
-            <span class="n">SUPPORT_PENALTY</span><span class="p">,</span>
-            <span class="n">constrain</span><span class="o">=</span><span class="n">VERTICES_ON_FACE</span><span class="p">[</span><span class="n">face</span><span class="p">],</span>
+            <span class="mi">4</span> <span class="o">*</span> <span class="n">SUPPORT_PENALTY</span><span class="p">,</span>
+            <span class="n">constrain</span><span class="o">=</span><span class="s2">"faces"</span><span class="p">,</span>
+            <span class="n">faceIDs</span><span class="o">=</span><span class="p">[</span><span class="n">FACE_ON_SYMMETRY_PLANE</span><span class="p">[</span><span class="n">face</span><span class="p">]],</span>
             <span class="n">interpolationLinearizedAboutCenter</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
         <span class="p">)</span>
 </pre></div>
 </div>
-<p>A vertex moves with the particle’s own deformation, its centre displacement and its smoothed deformation gradient:
-by <span class="math notranslate nohighlight">\(\sum_I G_I \Delta\boldsymbol{U}_I\)</span> in an increment, with the particle’s shape functions linearized about its
-centre <span class="math notranslate nohighlight">\(G_I\)</span>
+<p>A vertex, or the centre of a face, moves with the particle’s own deformation, its centre displacement and its smoothed
+deformation gradient: by <span class="math notranslate nohighlight">\(\sum_I G_I \Delta\boldsymbol{U}_I\)</span> in an increment, with the particle’s shape functions
+linearized about its centre <span class="math notranslate nohighlight">\(G_I\)</span>
 (<a class="reference internal" href="particles.html#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getInterpolationVectorLinearizedAboutCenter" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getInterpolationVectorLinearizedAboutCenter"><code class="xref py py-meth docutils literal notranslate"><span class="pre">getInterpolationVectorLinearizedAboutCenter()</span></code></a>),
-not with the shape functions at the vertex. With <code class="docutils literal notranslate"><span class="pre">interpolationLinearizedAboutCenter=True</span></code> the support (and the
-contact below, always) distributes its force with the same <span class="math notranslate nohighlight">\(G_I\)</span>, the transpose of the vertex motion: its penalty
-stiffness is symmetric and it does no work over a closed cycle of motion
+not with the shape functions at the point. With <code class="docutils literal notranslate"><span class="pre">interpolationLinearizedAboutCenter=True</span></code> the support (and the
+contact below, always) distributes its force with the same <span class="math notranslate nohighlight">\(G_I\)</span>, the transpose of the motion of the point: its
+penalty stiffness is symmetric and it does no work over a closed cycle of motion
 (<code class="docutils literal notranslate"><span class="pre">edelweissmeshfree/constraints/test/vertexpenaltywork_test.py</span></code>). The default distributes the force with the shape
-functions at the vertex, which is not conservative: it feeds energy into the particles at the supports, and a crushed,
+functions at the point, which is not conservative: it feeds energy into the particles at the supports, and a crushed,
 soft particle there blows up, whatever the time increment. This model therefore opts in for every support.</p>
-<p>Constrain the vertices, not the centres: the centres lie half a particle off the plane and move with Poisson’s
-effect. The support penalty must be stiff against the material next to it, or the plane gives way and springs back
-(example 186), and below the limit <span class="math notranslate nohighlight">\(2\sqrt{m/k}\)</span> of the time increment. The projectile’s nodes on the symmetry
-planes are held by ordinary Dirichlet conditions (<code class="docutils literal notranslate"><span class="pre">edelweissfe.stepactions.dirichlet</span></code>), which <code class="docutils literal notranslate"><span class="pre">NED</span></code> enforces.</p>
+<p>Which points to hold matters on a symmetry plane:</p>
+<ul class="simple">
+<li><p>Not the centres of the particles: they lie half a particle off the plane and move with Poisson’s effect.</p></li>
+<li><p>Not the vertices on the plane: they hold more than the plane does. Their differences hold the derivative of the normal
+displacement along the plane, which the particle has only at its centre, half a particle off the plane, where it does
+not vanish. The particles along the plane are then too stiff: they carry stresses the concrete next to them does not,
+and are damaged early, far from the impact.</p></li>
+<li><p>The centres of the faces on the plane (<code class="docutils literal notranslate"><span class="pre">constrain=&quot;faces&quot;</span></code>): one point per face holds the normal displacement of the
+face, and leaves its derivative along the plane free.</p></li>
+</ul>
+<p>At the supported edges the face is meant to be held as a whole, so the vertices are held there.</p>
+<p>The support penalty is per point: the one at the centre of a face is four times that of a vertex, so that a face
+resists a normal displacement with the same stiffness either way. It must be stiff against the material next to it, or
+the plane gives way and springs back (example 186), and below the limit <span class="math notranslate nohighlight">\(2\sqrt{m/k}\)</span> of the time increment. The
+projectile’s nodes on the symmetry planes are held by ordinary Dirichlet conditions
+(<code class="docutils literal notranslate"><span class="pre">edelweissfe.stepactions.dirichlet</span></code>), which <code class="docutils literal notranslate"><span class="pre">NED</span></code> enforces.</p>
 </section>
 <section id="the-contact">
 <h2>The contact<a class="headerlink" href="#the-contact" title="Link to this heading"></a></h2>
@@ -481,7 +495,8 @@ the projectile’s momentum followed the contact impulse to round-off; halving t
 by about a hundredth of a millimetre, a tenfold larger or smaller penalty by a few tenths of a millimetre, of the order
 of the change of the overlap; the deepest overlap was about a tenth of the search distance and no point was found
 inside; the quarter model followed the whole one to a few tenths of a millimetre. A run resumed from a checkpoint after
-an interruption followed the uninterrupted one.</p>
+an interruption followed the uninterrupted one. These checks, and the run below, still held the symmetry planes at the
+vertices of the particles.</p>
 <p>The critical time step of the particles costs a small share of an increment: the particles bound the row
 sums of their absolute stiffness node by node, and only when the margin policy asks for it.</p>
 <p>One finding matters more than any of these: the response depends on the particle size more than on the time

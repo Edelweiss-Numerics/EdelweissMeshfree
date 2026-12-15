@@ -80,6 +80,7 @@
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.addForcesOfSpringsOnPointsOfParticle"><code class="docutils literal notranslate"><span class="pre">addForcesOfSpringsOnPointsOfParticle()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.addForcesOnPointsOfParticle"><code class="docutils literal notranslate"><span class="pre">addForcesOnPointsOfParticle()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.locateTheNodesOfParticles"><code class="docutils literal notranslate"><span class="pre">locateTheNodesOfParticles()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.pointsOfParticleAtLocation"><code class="docutils literal notranslate"><span class="pre">pointsOfParticleAtLocation()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfOneParticleExplicit"><code class="docutils literal notranslate"><span class="pre">PenaltySpringsOnPointsOfOneParticleExplicit</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.penaltyspringsexplicit.GRADIENT_WITHOUT_DIRECTION"><code class="docutils literal notranslate"><span class="pre">GRADIENT_WITHOUT_DIRECTION</span></code></a></li>
 </ul>
@@ -256,14 +257,15 @@ stiffness <span class="math notranslate nohighlight">\(k\,\mathbf{N}\mathbf{G}^\
 can feed energy into softened material next to a support.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">True</span></code>: they use <span class="math notranslate nohighlight">\(\mathbf{G}\)</span> for both, for every field: the stiffness
 <span class="math notranslate nohighlight">\(k\,\mathbf{G}\mathbf{G}^\mathsf{T}\)</span> is symmetric and the constraint conservative;
-<code class="docutils literal notranslate"><span class="pre">edelweissmeshfree/constraints/test/vertexpenaltywork_test.py</span></code> checks that a support on the vertices then does no
-work over a closed cycle, nor does a contact on a face of a real particle, whose contact points always use
-<span class="math notranslate nohighlight">\(\mathbf{G}\)</span>.
+<code class="docutils literal notranslate"><span class="pre">edelweissmeshfree/constraints/test/vertexpenaltywork_test.py</span></code> checks that a support on the vertices or on the
+center of a face then does no work over a closed cycle, nor does a contact on a face of a real particle, whose contact
+points always use <span class="math notranslate nohighlight">\(\mathbf{G}\)</span>.
 The FE-particle impact (<a class="reference internal" href="fe_projectile_on_rkpm_slab.html"><span class="doc">FE projectile on an RKPM slab</span></a>) opts in for its supports.
-The two operations such a constraint needs besides its own physics – locating the nodes of its particles in its
-block, and distributing a force on a point – are in <a class="reference internal" href="#module-edelweissmeshfree.constraints.base.pointsofparticles" title="edelweissmeshfree.constraints.base.pointsofparticles"><code class="xref py py-mod docutils literal notranslate"><span class="pre">edelweissmeshfree.constraints.base.pointsofparticles</span></code></a>,
-which the explicit constraints and the support use, with the penalty springs on points of a particle that give a
-constraint’s force and the bound of its stiffness for the critical time step of <code class="docutils literal notranslate"><span class="pre">NED</span></code> from the same code. A penalty
+What such a constraint needs besides its own physics – the points at the location a user names (center, faces or
+vertices), where the nodes of its particles sit in its block, and the distribution of a force on a point – is in
+<a class="reference internal" href="#module-edelweissmeshfree.constraints.base.pointsofparticles" title="edelweissmeshfree.constraints.base.pointsofparticles"><code class="xref py py-mod docutils literal notranslate"><span class="pre">edelweissmeshfree.constraints.base.pointsofparticles</span></code></a>, with the penalty springs on points of a particle that
+give a constraint’s force and the bound of its stiffness for the critical time step of <code class="docutils literal notranslate"><span class="pre">NED</span></code> from the same code. A
+penalty
 contact of points of one particle with an obstacle in an explicit analysis derives from
 <a class="reference internal" href="#edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfOneParticleExplicit" title="edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfOneParticleExplicit"><code class="xref py py-class docutils literal notranslate"><span class="pre">PenaltySpringsOnPointsOfOneParticleExplicit</span></code></a>, as
 the Cartesian boundary and the contact with an analytical surface do: the base keeps the points, the nodes and the
@@ -690,12 +692,13 @@ which does both;</p></li>
 
 </dd></dl>
 
-<p id="module-edelweissmeshfree.constraints.base.pointsofparticles">The two operations every constraint on points of particles needs besides its own physics: where the nodes of its
+<p id="module-edelweissmeshfree.constraints.base.pointsofparticles">What every constraint on points of particles needs besides its own physics: the points, where the nodes of its
 particles sit in its block, and how a force on a point of a particle reaches those nodes.</p>
-<p>A constraint that measures a point of a particle – a vertex held by a support, a vertex in contact – acts on the nodes
-of the particle’s kernel functions, which change as the particle moves. Its block holds each of these nodes once
-(<a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.locateTheNodesOfParticles" title="edelweissmeshfree.constraints.base.pointsofparticles.locateTheNodesOfParticles"><code class="xref py py-func docutils literal notranslate"><span class="pre">locateTheNodesOfParticles()</span></code></a>). A force on the point reaches the nodes with the vector the constraint chose for
-the point (<a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.addForcesOnPointsOfParticle" title="edelweissmeshfree.constraints.base.pointsofparticles.addForcesOnPointsOfParticle"><code class="xref py py-func docutils literal notranslate"><span class="pre">addForcesOnPointsOfParticle()</span></code></a>;
+<p>The points a user names on a particle are its center, the centers of its faces or its vertices
+(<a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.pointsOfParticleAtLocation" title="edelweissmeshfree.constraints.base.pointsofparticles.pointsOfParticleAtLocation"><code class="xref py py-func docutils literal notranslate"><span class="pre">pointsOfParticleAtLocation()</span></code></a>). A constraint that measures a point of a particle – the center of a face held by
+a support, a vertex in contact – acts on the nodes of the particle’s kernel functions, which change as the particle
+moves. Its block holds each of these nodes once (<a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.locateTheNodesOfParticles" title="edelweissmeshfree.constraints.base.pointsofparticles.locateTheNodesOfParticles"><code class="xref py py-func docutils literal notranslate"><span class="pre">locateTheNodesOfParticles()</span></code></a>). A force on the point reaches the
+nodes with the vector the constraint chose for the point (<a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.addForcesOnPointsOfParticle" title="edelweissmeshfree.constraints.base.pointsofparticles.addForcesOnPointsOfParticle"><code class="xref py py-func docutils literal notranslate"><span class="pre">addForcesOnPointsOfParticle()</span></code></a>;
 <a class="reference internal" href="#edelweissmeshfree.constraints.base.mpmconstraintbase.MPMConstraintBase.interpolationVectorAtPointOf" title="edelweissmeshfree.constraints.base.mpmconstraintbase.MPMConstraintBase.interpolationVectorAtPointOf"><code class="xref py py-meth docutils literal notranslate"><span class="pre">interpolationVectorAtPointOf()</span></code></a>): the
 shape functions at the point, or the particle’s interpolation linearized about its center, with which it moves the
 point, the transpose of the point’s motion, so that a penalty on the point has a symmetric stiffness and does no work
@@ -858,6 +861,33 @@ are the nodes of the constraint.</p></li>
 </dl>
 </dd></dl>
 
+<dl class="py function">
+<dt class="sig sig-object py" id="edelweissmeshfree.constraints.base.pointsofparticles.pointsOfParticleAtLocation">
+<span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.constraints.base.pointsofparticles.</span></span><span class="sig-name descname"><span class="pre">pointsOfParticleAtLocation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">particle</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">location</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">faceIDs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vertexIDs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/base/pointsofparticles.html#pointsOfParticleAtLocation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.base.pointsofparticles.pointsOfParticleAtLocation" title="Link to this definition"></a></dt>
+<dd><p>The points of a particle a constraint acts on, where the particle is now: its center, the centers of some of its
+faces, or some of its vertices.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>particle</strong> (<a class="reference internal" href="particles.html#edelweissmeshfree.particles.base.baseparticle.BaseParticle" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle"><em>BaseParticle</em></a>) – The particle.</p></li>
+<li><p><strong>location</strong> (<em>str</em>) – <code class="docutils literal notranslate"><span class="pre">&quot;center&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;face&quot;</span></code> (the centers of the faces <code class="docutils literal notranslate"><span class="pre">faceIDs</span></code>) or <code class="docutils literal notranslate"><span class="pre">&quot;vertex&quot;</span></code> (the vertices <code class="docutils literal notranslate"><span class="pre">vertexIDs</span></code>).</p></li>
+<li><p><strong>faceIDs</strong> (<em>int</em><em> | </em><em>list</em><em>[</em><em>int</em><em>] </em><em>| </em><em>None</em>) – The faces, one or a list, if <code class="docutils literal notranslate"><span class="pre">location</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;face&quot;</span></code>, numbered from 1 as the particle numbers them (the
+Abaqus convention); not used otherwise.</p></li>
+<li><p><strong>vertexIDs</strong> (<em>int</em><em> | </em><em>list</em><em>[</em><em>int</em><em>] </em><em>| </em><em>None</em>) – The indices of the vertices, one or a list, if <code class="docutils literal notranslate"><span class="pre">location</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;vertex&quot;</span></code>; not used otherwise.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The coordinates of each point. They may be views of the coordinates the particle holds, which move with it.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>list[numpy.ndarray]</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>ValueError</strong> – If <code class="docutils literal notranslate"><span class="pre">location</span></code> is none of the three, or if its points are not named by at least one valid ID.</p>
+</dd>
+</dl>
+</dd></dl>
+
 <p id="module-edelweissmeshfree.constraints.base.penaltyspringsexplicit">The penalty contact of points of one particle with an obstacle, in an explicit analysis: the force, the bound of the
 stiffness for the critical time step and the gaps over the next increment, the points and the connectivity, written
 once; a derived class gives the physics, the gap of a point, its gradient and the reach of the obstacle.</p>
@@ -896,7 +926,8 @@ its center, G (True); see
 </ul>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
-<dd class="field-even"><p><strong>ValueError</strong> – If <code class="docutils literal notranslate"><span class="pre">location</span></code> is none of the three, if the ids its points need are missing, or if it gives no point.</p>
+<dd class="field-even"><p><strong>ValueError</strong> – If <code class="docutils literal notranslate"><span class="pre">location</span></code> is none of the three, or if its points are not named by at least one valid ID
+(<a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.pointsOfParticleAtLocation" title="edelweissmeshfree.constraints.base.pointsofparticles.pointsOfParticleAtLocation"><code class="xref py py-func docutils literal notranslate"><span class="pre">pointsOfParticleAtLocation()</span></code></a>).</p>
 </dd>
 <dt class="field-odd">Attributes<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
@@ -1966,7 +1997,7 @@ not override this method).</p>
 <span id="particlepenaltyweakdirichlet-constraint-class"></span><h2><code class="docutils literal notranslate"><span class="pre">ParticlePenaltyWeakDirichlet</span></code> constraint class<a class="headerlink" href="#module-edelweissmeshfree.constraints.particlepenaltyweakdirichtlet" title="Link to this heading"></a></h2>
 <dl class="py class">
 <dt class="sig sig-object py" id="edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.</span></span><span class="sig-name descname"><span class="pre">ParticlePenaltyWeakDirichlet</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">constrainedParticles</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">field</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">prescribedStepDelta</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">penaltyParameter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">constrain</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'center'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">interpolationLinearizedAboutCenter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/particlepenaltyweakdirichtlet.html#ParticlePenaltyWeakDirichlet"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.</span></span><span class="sig-name descname"><span class="pre">ParticlePenaltyWeakDirichlet</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">constrainedParticles</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">field</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">prescribedStepDelta</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">penaltyParameter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">constrain</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'center'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">faceIDs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">interpolationLinearizedAboutCenter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/particlepenaltyweakdirichtlet.html#ParticlePenaltyWeakDirichlet"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet" title="Link to this definition"></a></dt>
 <dd><p>This is an implementation of weak Dirichlet boundary conditions using a penalty formulation.
 It constrains a material point field increment.</p>
 <p><strong>In an implicit analysis</strong>, it penalizes the difference between the increment of the field at the constrained
@@ -1982,9 +2013,10 @@ the force on a constrained point is</p>
 <div class="math notranslate nohighlight">
 \[f_i = -k \left( x_i - X_i \right)\]</div>
 <p>for every constrained component <span class="math notranslate nohighlight">\(i\)</span>, with <span class="math notranslate nohighlight">\(\boldsymbol{X}\)</span> the position of the point when the
-constraint was created. The point (the center or a vertex of the particle) is where the particle has put it: it
-moves with the particle, in an increment by <span class="math notranslate nohighlight">\(\boldsymbol{G} \cdot \Delta\boldsymbol{U}\)</span>. By default the
-force is distributed over the nodes of the kernel functions with the shape functions at the point,
+constraint was created. The point (the center, a vertex or the center of a face of the particle) is where the
+particle has put it: it moves with the particle, in an increment by <span class="math notranslate nohighlight">\(\boldsymbol{G} \cdot
+\Delta\boldsymbol{U}\)</span>. By default the force is distributed over the nodes of the kernel functions with the shape
+functions at the point,
 <span class="math notranslate nohighlight">\(\boldsymbol{N}\)</span>, which away from the center is not <span class="math notranslate nohighlight">\(\boldsymbol{G}\)</span>: the penalty stiffness
 <span class="math notranslate nohighlight">\(k\,\boldsymbol{N}\boldsymbol{G}^\mathsf{T}\)</span> is unsymmetric, does work over a closed cycle of motion, and can
 feed energy into the material next to the support once that has softened. With
@@ -2000,6 +2032,24 @@ with the particle size. A stiffer one costs time increments: the explicit solver
 frequencies of the nodes they hold (<a class="reference internal" href="#edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet.addBoundOfAbsoluteStiffnessTimes" title="edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet.addBoundOfAbsoluteStiffnessTimes"><code class="xref py py-meth docutils literal notranslate"><span class="pre">addBoundOfAbsoluteStiffnessTimes()</span></code></a>), and a support far stiffer than
 the particles sets the critical time step, about <span class="math notranslate nohighlight">\(2 \sqrt{m / k}\)</span> with <span class="math notranslate nohighlight">\(m\)</span> the mass a constrained point
 carries; see example 186.</p>
+<p><strong>Which points to hold.</strong> Hold a symmetry plane at the centers of the particles’ faces on it, one point per face,
+with the interpolation that moves them: <code class="docutils literal notranslate"><span class="pre">constrain=&quot;faces&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">interpolationLinearizedAboutCenter=True</span></code>.</p>
+<ul class="simple">
+<li><p><em>The centers of the faces, not their vertices.</em> The particle moves a point of its own by its displacement and its
+gradient at its center, <span class="math notranslate nohighlight">\(\boldsymbol{u}_c + \nabla\boldsymbol{u}_c \cdot (\boldsymbol{X} -
+\boldsymbol{X}_c)\)</span>. With <span class="math notranslate nohighlight">\(n\)</span> the normal of the plane, the center of a face holds one combination of the two,
+the normal displacement <span class="math notranslate nohighlight">\(u_n\)</span> of the face. The vertices of the face hold more: their differences hold the
+derivative of <span class="math notranslate nohighlight">\(u_n\)</span> along the face. On the plane itself this derivative vanishes, but the particle has only
+the one at its center, half a particle off the plane, where it does not. The particles along the plane are then
+too stiff, carry stresses the material next to them does not, and fail early. This holds where the point is
+measured as the particle moves it, which is always so in an explicit analysis, and in an implicit one with
+<code class="docutils literal notranslate"><span class="pre">interpolationLinearizedAboutCenter</span></code>. The default of an implicit analysis measures the field of the kernel
+functions at the vertices instead, which are on the plane.</p></li>
+<li><p><em>With the linearized interpolation.</em> In an explicit analysis the center of a face, like a vertex, is where the
+particle has moved it with <span class="math notranslate nohighlight">\(\boldsymbol{G}\)</span>. The default distributes the force with <span class="math notranslate nohighlight">\(\boldsymbol{N}\)</span>,
+which is not conservative (see above).</p></li>
+</ul>
+<p>At a clamped edge, hold the vertices: there the face is meant to be held as a whole, its rotation included.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -2008,10 +2058,13 @@ carries; see example 186.</p>
 <li><p><strong>constrainedParticles</strong> (<em>list</em><em>[</em><a class="reference internal" href="particles.html#edelweissmeshfree.particles.base.baseparticle.BaseParticle" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle"><em>BaseParticle</em></a><em>]</em>) – The list of particles to be constrained.</p></li>
 <li><p><strong>field</strong> (<em>str</em>) – The field this constraint is acting on.</p></li>
 <li><p><strong>prescribedStepDelta</strong> (<em>dict</em>) – The dictionary containing the prescribed bc components for the field in the present load step.</p></li>
-<li><p><strong>penaltyParameter</strong> (<em>float</em>) – The penalty parameter value.</p></li>
-<li><p><strong>constrain</strong> (<em>str</em><em> | </em><em>list</em><em>[</em><em>int</em><em>]</em>) – Either constrain the center of the particle or a list of vertex indices for particles with multiple vertices.
-If “center”, the center of the particle is constrained. If a list, the vertices at the given indices are
-constrained; it must name at least one vertex.</p></li>
+<li><p><strong>penaltyParameter</strong> (<em>float</em>) – The stiffness of the spring at each constrained point. It is per point: a face held at its center resists a
+normal translation with one spring, a face held at its vertices with two (2D) or four (3D). To hold it as
+stiffly, the one at its center needs two or four times the penalty.</p></li>
+<li><p><strong>constrain</strong> (<em>str</em><em> | </em><em>list</em><em>[</em><em>int</em><em>]</em>) – The points of each particle that are held: “center”, its center; “faces”, the centers of the faces
+<code class="docutils literal notranslate"><span class="pre">faceIDs</span></code>; a list of vertex indices, those vertices (at least one).</p></li>
+<li><p><strong>faceIDs</strong> (<em>list</em><em>[</em><em>int</em><em>] </em><em>| </em><em>None</em>) – With <code class="docutils literal notranslate"><span class="pre">constrain=&quot;faces&quot;</span></code>, the faces whose centers are held, numbered as the particle numbers them (Abaqus
+convention, from 1); at least one. Not given otherwise.</p></li>
 <li><p><strong>interpolationLinearizedAboutCenter</strong> (<em>bool</em>) – False (default): measure the field at the point and distribute the force there with the shape functions at
 the point, N. True: with the particle’s interpolation linearized about its center, G, with which the particle
 moves its own points (symmetric and conservative). See
@@ -2099,7 +2152,8 @@ moves its own points (symmetric and conservative). See
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet._constrainedCoordinatesOf">
 <span class="sig-name descname"><span class="pre">_constrainedCoordinatesOf</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">particle</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/particlepenaltyweakdirichtlet.html#ParticlePenaltyWeakDirichlet._constrainedCoordinatesOf"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet._constrainedCoordinatesOf" title="Link to this definition"></a></dt>
-<dd><p>The current coordinates of the constrained points of a particle: its center, or the constrained vertices.</p>
+<dd><p>The current coordinates of the constrained points of a particle: its center, the centers of the constrained
+faces, or the constrained vertices.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>particle</strong> (<a class="reference internal" href="particles.html#edelweissmeshfree.particles.base.baseparticle.BaseParticle" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle"><em>BaseParticle</em></a>) – The particle.</p>
@@ -2261,6 +2315,13 @@ comparison holds whether or not the constraint was updated after every search.</
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet._faceIDs">
+<span class="sig-name descname"><span class="pre">_faceIDs</span></span><a class="headerlink" href="#edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet._faceIDs" title="Link to this definition"></a></dt>
+<dd><p>The constrained points of each particle, as
+<a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.pointsOfParticleAtLocation" title="edelweissmeshfree.constraints.base.pointsofparticles.pointsOfParticleAtLocation"><code class="xref py py-func docutils literal notranslate"><span class="pre">pointsOfParticleAtLocation()</span></code></a> names them.</p>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet._initialCoordinatesOfConstrainedPoints">
 <span class="sig-name descname"><span class="pre">_initialCoordinatesOfConstrainedPoints</span></span><a class="headerlink" href="#edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet._initialCoordinatesOfConstrainedPoints" title="Link to this definition"></a></dt>
 <dd><p>Where the constrained points of each particle are when the constraint is created, the positions an explicit
@@ -2278,6 +2339,20 @@ analysis holds them at.</p>
 <span class="sig-name descname"><span class="pre">_localNodesOfParticle</span></span><a class="headerlink" href="#edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet._localNodesOfParticle" title="Link to this definition"></a></dt>
 <dd><p>Per constrained particle, where the nodes of its kernel functions sit in the constraint’s block (see
 <a class="reference internal" href="#edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet.updateConnectivity" title="edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet.updateConnectivity"><code class="xref py py-meth docutils literal notranslate"><span class="pre">updateConnectivity()</span></code></a>).</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet._location">
+<span class="sig-name descname"><span class="pre">_location</span></span><a class="headerlink" href="#edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet._location" title="Link to this definition"></a></dt>
+<dd><p>The constrained points of each particle, as
+<a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.pointsOfParticleAtLocation" title="edelweissmeshfree.constraints.base.pointsofparticles.pointsOfParticleAtLocation"><code class="xref py py-func docutils literal notranslate"><span class="pre">pointsOfParticleAtLocation()</span></code></a> names them.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet._vertexIDs">
+<span class="sig-name descname"><span class="pre">_vertexIDs</span></span><a class="headerlink" href="#edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet._vertexIDs" title="Link to this definition"></a></dt>
+<dd><p>The constrained points of each particle, as
+<a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.pointsOfParticleAtLocation" title="edelweissmeshfree.constraints.base.pointsofparticles.pointsOfParticleAtLocation"><code class="xref py py-func docutils literal notranslate"><span class="pre">pointsOfParticleAtLocation()</span></code></a> names them.</p>
 </dd></dl>
 
 <dl class="py property">
