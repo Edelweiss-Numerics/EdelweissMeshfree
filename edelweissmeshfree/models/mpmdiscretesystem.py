@@ -42,6 +42,7 @@ from collections.abc import Callable
 
 import numpy as np
 from edelweissfe.models.discretesystem import DiscreteSystem
+from edelweissfe.numerics.chunkwiseassembly import assembleChunkByChunk
 from edelweissfe.numerics.dofvector import DofVector
 from edelweissfe.sets.nodeset import NodeSet
 from edelweissfe.solvers.base.criticaltimestep import CriticalTimeStepEstimateOfTheDofs
@@ -350,7 +351,7 @@ class MPMDiscreteSystem(DiscreteSystem):
         """The internal force of the particles at the state they accepted (``computePhysicsKernelsExplicit``) and their
         lumped momentum (``computeLumpedMomentum``), at the nodes of their current kernel functions; see
         :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleInternalForceAndMomentumOfEntitiesWithOwnInertia`.
-        Each particle adds into its own part of a scatter vector, in the solver's loop over chunks.
+        They are summed chunk by chunk (:func:`~edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk`).
 
         Parameters
         ----------
@@ -366,22 +367,11 @@ class MPMDiscreteSystem(DiscreteSystem):
         if not self.particles:
             return None
 
-        internalForce = self.locations.constructDofVector()
-        momentum = self.locations.constructDofVector()
-        internalForce[:] = momentum[:] = 0.0
+        def evaluate(particle, internalForce, momentum):
+            particle.computePhysicsKernelsExplicit(internalForce)
+            particle.computeLumpedMomentum(momentum)
 
-        scatterInternalForce = internalForce.createScatterVector()
-        scatterMomentum = momentum.createScatterVector()
-
-        def evaluate(particles):
-            for particle in particles:
-                particle.computePhysicsKernelsExplicit(scatterInternalForce[particle])
-                particle.computeLumpedMomentum(scatterMomentum[particle])
-
-        forEachChunk(self.particles, evaluate)
-
-        scatterInternalForce.assembleInto(internalForce)
-        scatterMomentum.assembleInto(momentum)
+        internalForce, momentum = assembleChunkByChunk(self.particles, self.locations, 2, evaluate, forEachChunk)
 
         return internalForce, momentum
 
@@ -527,8 +517,7 @@ class MPMDiscreteSystem(DiscreteSystem):
         Parameters
         ----------
         forEachChunk
-            The solver's loop over chunks of independent entities: the particles are evaluated in it, each into its own
-            part of a scatter vector.
+            The solver's loop over chunks of independent entities: the particles are evaluated and summed in it.
 
         Returns
         -------
@@ -567,15 +556,15 @@ class MPMDiscreteSystem(DiscreteSystem):
     def _assembleLumpedCoefficientOfParticles(
         self, computeCoefficient: Callable, forEachChunk: Callable[[list, Callable], None]
     ) -> DofVector | None:
-        """Assemble a lumped coefficient of the particles (their mass or their damping): each particle adds its own
-        into its part of a scatter vector, in the solver's loop over chunks. A coefficient of a node at or below
+        """Assemble a lumped coefficient of the particles (their mass or their damping), chunk by chunk
+        (:func:`~edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk`). A coefficient of a node at or below
         :data:`~edelweissmeshfree.models.mpmdiscretesystem.COEFFICIENT_AT_ROUND_OFF` of the largest one of its field is
         zero: field by field, since the coefficients of two fields (a mass and a micro-inertia) are of other units.
 
         Parameters
         ----------
         computeCoefficient
-            ``computeCoefficient(particle, coefficient)`` adds the particle's coefficient to its part.
+            ``computeCoefficient(particle, coefficient)`` adds the particle's coefficient to an array of zeros.
         forEachChunk
             The solver's loop over chunks of independent entities.
 
@@ -588,16 +577,7 @@ class MPMDiscreteSystem(DiscreteSystem):
         if not self.particles:
             return None
 
-        coefficient = self.locations.constructDofVector()
-        coefficient[:] = 0.0
-        scatterCoefficient = coefficient.createScatterVector()
-
-        def assemble(particles):
-            for particle in particles:
-                computeCoefficient(particle, scatterCoefficient[particle])
-
-        forEachChunk(self.particles, assemble)
-        scatterCoefficient.assembleInto(coefficient)
+        (coefficient,) = assembleChunkByChunk(self.particles, self.locations, 1, computeCoefficient, forEachChunk)
 
         values = coefficient.asPlainArray()
         for indices in self.numbering.idcsOfFieldsInDofVector.values():
@@ -780,30 +760,24 @@ class MPMDiscreteSystem(DiscreteSystem):
         inAGroup = np.flatnonzero(groupOfDof >= 0)
         scaledWeightsOfTheColumns = np.zeros((nGroups, nDof))
         scaledWeightsOfTheColumns[groupOfDof[inAGroup], inAGroup] = (scaling * weights)[inAGroup]
+        ofEntity = self.locations.ofEntity
+
         # the row sums of the stiffness over the blocks of fields, then those of the damping
-        rowSums = [self.locations.constructDofVector() for _ in range(2 * nGroups)]
-        for rowSum in rowSums:
-            rowSum[:] = 0.0
-        scatterRowSums = [rowSum.createScatterVector() for rowSum in rowSums]
+        def addAbsoluteStiffnessRowSums(particle, *rowSumsOfTheParticle):
+            indices = ofEntity[particle]
+            scaledWeights = np.take(scaledWeightsOfTheColumns, indices, axis=1).T
+            absoluteRowSums = np.zeros((len(indices), 2 * nGroups), order="F")
+            particle.addBoundOfAbsoluteStiffnessTimes(
+                scaledWeights, absoluteRowSums[:, :nGroups], absoluteRowSums[:, nGroups:]
+            )
+            for column, rowSum in enumerate(rowSumsOfTheParticle):
+                rowSum += absoluteRowSums[:, column]
 
-        def addAbsoluteStiffnessRowSums(particles):
-            for particle in particles:
-                indices = self.locations.ofEntity[particle]
-                scaledWeights = np.take(scaledWeightsOfTheColumns, indices, axis=1).T
-                rowSumsOfTheParticle = np.zeros((len(indices), 2 * nGroups), order="F")
-                particle.addBoundOfAbsoluteStiffnessTimes(
-                    scaledWeights, rowSumsOfTheParticle[:, :nGroups], rowSumsOfTheParticle[:, nGroups:]
-                )
-                for column, scatterRowSum in enumerate(scatterRowSums):
-                    ofTheParticle = scatterRowSum[particle]
-                    ofTheParticle += rowSumsOfTheParticle[:, column]
-
-        forEachChunk(self.particles, addAbsoluteStiffnessRowSums)
+        rowSums = assembleChunkByChunk(
+            self.particles, self.locations, 2 * nGroups, addAbsoluteStiffnessRowSums, forEachChunk
+        )
         # the row sums of the weighted matrix W^-1 |S| W
-        rowSumsPerWeight = np.zeros((nDof, 2 * nGroups))
-        for column, (rowSum, scatterRowSum) in enumerate(zip(rowSums, scatterRowSums)):
-            scatterRowSum.assembleInto(rowSum)
-            rowSumsPerWeight[:, column] = scaling * np.asarray(rowSum) / weights
+        rowSumsPerWeight = (scaling / weights)[:, None] * np.column_stack(rowSums)
 
         estimate = CriticalTimeStepEstimateFromTheFieldMatrix(
             rowSumsPerWeight[:, :nGroups], rowSumsPerWeight[:, nGroups:], orderOfGroup, groupOfDof, weights
