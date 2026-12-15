@@ -95,6 +95,10 @@ class MPMModel(FEModel):
         #: The variationally consistent integration managers, which correct the particles' test functions after every
         #: update of the connectivity, see :meth:`updateConnectivity`.
         self.vciManagers = []
+        #: The deactivations of particles (:class:`~edelweissmeshfree.particles.deactivation.ParticleDeactivation`),
+        #: which deactivate the particles that meet their criterion whenever the particles have accepted their state,
+        #: see :meth:`acceptTheStateOfTheEntities`.
+        self.particleDeactivations = []
 
         super().__init__(dimension, axisymmetric)
 
@@ -249,7 +253,8 @@ class MPMModel(FEModel):
         """Let the entities accept their state, and set the new time; see
         :meth:`~edelweissfe.models.femodel.FEModel.acceptTheStateOfTheEntities`. The material points and the particles
         accept theirs, and their positions, across the available threads, as the elements do: each touches only its own
-        state.
+        state. Then the particles that meet the criterion of a deactivation (:attr:`particleDeactivations`) at the
+        state they have accepted are deactivated.
 
         Parameters
         ----------
@@ -259,6 +264,8 @@ class MPMModel(FEModel):
 
         mapChunksInParallel(list(self.materialPoints.values()), self._acceptStatesAndPositions)
         mapChunksInParallel(list(self.particles.values()), self._acceptStatesAndPositions)
+        for particleDeactivation in self.particleDeactivations:
+            particleDeactivation.deactivateTheParticlesThatMeetTheCriterion()
 
         self.previousTime = self.time
 
