@@ -53,6 +53,9 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
     The force acts on both sides of :math:`X_i`. It acts in an explicit analysis
     (:attr:`actsInExplicitAnalysis`) only if it constrains the displacement and every prescribed change is zero: an
     explicit analysis prescribes motion through velocities, not through penalized displacements.
+    The vectors :math:`\boldsymbol{N}` or :math:`\boldsymbol{G}` are those of the last :meth:`updateConnectivity`, which
+    the solver calls whenever the particles have moved, before it evaluates the constraints; the positions are always
+    the current ones.
 
     A support holds only as well as its penalty is stiff against the material next to it: a penalty that is merely
     comparable to the stiffness of a particle lets the support give way and spring back, an error that does not shrink
