@@ -77,13 +77,15 @@ class ParticlePenaltyContactImplicitSurfaceConstraintExplicit(PenaltySpringsOnPo
             interpolationLinearizedAboutCenter,
         )
 
-    def _isWithinReach(self, points: list) -> bool:
+    def _isWithinReach(self, points: list, time: float) -> bool:
         """Whether the signed distance of one of the points to the surface is below the reach.
 
         Parameters
         ----------
         points
             The coordinates of each point.
+        time
+            The total time; unused, the surface does not move.
 
         Returns
         -------

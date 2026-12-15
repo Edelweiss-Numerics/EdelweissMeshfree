@@ -49,6 +49,7 @@ import numpy as np
 import pytest
 from edelweissfe.points.node import Node
 from edelweissfe.solvers.base.criticaltimestep import NextIncrement
+from edelweissfe.surfaces.entitybasedsurface import EntityBasedSurface
 from edelweissfe.timesteppers.timestep import TimeStep
 from edelweissfe.utils.residualtangentcheck import (
     finiteDifferenceTangent,
@@ -57,6 +58,7 @@ from edelweissfe.utils.residualtangentcheck import (
 from edelweissfe.variables.scalarvariable import ScalarVariable
 
 from edelweissmeshfree.constraints.explicit.particlepenaltycartesianboundaryexplicit import (
+    ParticleExplicitPenaltyCartesianBoundaryConstraintFactory,
     ParticlePenaltyCartesianBoundaryConstraintExplicit,
 )
 from edelweissmeshfree.constraints.explicit.particlepenaltyrigidbodycontactexplicit import (
@@ -64,6 +66,7 @@ from edelweissmeshfree.constraints.explicit.particlepenaltyrigidbodycontactexpli
 )
 from edelweissmeshfree.constraints.particlelagrangiancartesianboundary import (
     ParticleLagrangianContactCartesianBoundaryConstraint,
+    ParticleLagrangianContactCartesianBoundaryConstraintFactory,
 )
 from edelweissmeshfree.constraints.particlelagrangianequalvalue import (
     ParticleLagrangianEqualValueConstraint,
@@ -76,6 +79,7 @@ from edelweissmeshfree.constraints.particlemortarweakdirichlet import (
 )
 from edelweissmeshfree.constraints.particlepenaltycartesianboundary import (
     ParticlePenaltyContactCartesianBoundaryConstraint,
+    ParticlePenaltyContactCartesianBoundaryConstraintFactory,
 )
 from edelweissmeshfree.constraints.particlepenaltyequalvalue import (
     ParticlePenaltyEqualValue,
@@ -132,8 +136,10 @@ def _withMultipliers(constraint):
     return constraint
 
 
-def _connected(constraint):
-    constraint.updateConnectivity(None)
+def _connected(constraint, model):
+    """The constraint, connected at the model's time."""
+
+    constraint.updateConnectivity(model)
     return constraint
 
 
@@ -290,7 +296,7 @@ def _build(name, model):
     """The connected constraint, and ``U_np`` and ``dU`` of its state."""
 
     build, state = CONSTRAINTS[name]
-    constraint = _connected(_withMultipliers(build(model)))
+    constraint = _connected(_withMultipliers(build(model)), model)
     seed = len(name)
     incrementsAndMultipliers = (
         state(constraint) if state else 0.02 * np.random.default_rng(seed).standard_normal(constraint.nDof)
@@ -334,7 +340,8 @@ def test_lagrangian_weak_dirichlet_at_a_vertex_is_met_by_a_translation_by_the_pr
     constraint = _connected(
         _withMultipliers(
             ParticleLagrangianWeakDirichlet("c", PARTICLES[1], FIELD, prescribedStepDelta, model, "vertex", vertexID=2)
-        )
+        ),
+        model,
     )
 
     nU = 2 * len(constraint.nodes)
@@ -361,7 +368,8 @@ def test_lagrangian_weak_dirichlet_at_a_vertex_measures_the_field_at_the_vertex(
 
     particle = PARTICLES[1]
     constraint = _connected(
-        _withMultipliers(ParticleLagrangianWeakDirichlet("c", particle, FIELD, {0: 0.1}, model, "vertex", vertexID=2))
+        _withMultipliers(ParticleLagrangianWeakDirichlet("c", particle, FIELD, {0: 0.1}, model, "vertex", vertexID=2)),
+        model,
     )
 
     nodes = list(constraint.nodes)
@@ -392,7 +400,8 @@ def test_lagrangian_cartesian_boundary_at_a_vertex_measures_the_gap_at_the_verte
             ParticleLagrangianContactCartesianBoundaryConstraint(
                 "c", PARTICLES[0], 0, 0.05, model, location="vertex", vertexID=0
             )
-        )
+        ),
+        model,
     )
     U_np, dU = stateInAnIncrement(constraint, _gapState(constraint, 0, -0.08, 2.0), 1)
 
@@ -412,7 +421,8 @@ def test_penalty_surface_contact_at_the_center_measures_the_penetration_at_the_c
     constraint = _connected(
         ParticlePenaltyContactImplicitSurfaceConstraint(
             "c", particle, *_circle(circleCenter, radius), model, location="center", penaltyParameter=PENALTY
-        )
+        ),
+        model,
     )
 
     zero = np.zeros(constraint.nDof)
@@ -462,7 +472,7 @@ def test_explicit_cartesian_boundary_acts_like_the_implicit_one(model):
     )
     for particle, constraint in ((explicitParticle, explicit), (implicitParticle, implicit)):
         particle.center[:] = (0.8, 0.8)
-        _connected(constraint)
+        _connected(constraint, model)
 
     zero = np.zeros(implicit.nDof)
     PImplicit, _ = residualContributionAndTangent(implicit, zero, zero, TIMESTEP)
@@ -496,7 +506,8 @@ def test_explicit_surface_contact_acts_like_the_implicit_one(model):
                     vertexIDs=[2],
                     penaltyParameter=PENALTY,
                     doProximityCheck=False,
-                )
+                ),
+                model,
             )
         )
     explicit, implicit = constraints
@@ -520,7 +531,7 @@ def test_an_explicit_constraint_refuses_an_implicit_analysis(constraintType, mod
         constraint = constraintType("c", _movedParticle((0.8, 0.65)), 1, 0.75, model)
     else:
         constraint = constraintType("c", _movedParticle((0.8, 0.65)), *_circle((0.95, 0.8), 0.2), model)
-    _connected(constraint)
+    _connected(constraint, model)
 
     zero = np.zeros(constraint.nDof)
     with pytest.raises(TypeError, match="explicit"):
@@ -542,20 +553,31 @@ def test_an_explicit_contact_refuses_a_location_without_points(location, ids, mo
         )
 
 
-def test_a_penetrating_point_whose_gap_has_no_gradient_gets_no_spring(model):
-    """A point inside the obstacle where the gradient of its gap vanishes, e.g. at the center of a circular obstacle,
-    has no direction to be pushed in: it gets no spring, so no force, no reaction and no stiffness."""
+#: Obstacles, as a signed distance and its gradient, that the point (0.8, 0.65) has penetrated and that push it in no
+#: direction there: one whose gradient vanishes, and a circle around the point, whose gradient, (x - c) / |x - c|, is
+#: not a number at its center.
+OBSTACLES_WITHOUT_A_DIRECTION = {
+    "a gradient of zero": (lambda x: -0.01, lambda x: np.zeros(2)),
+    "the center of a circle": _circle((0.8, 0.65), 0.2),
+}
+
+
+@pytest.mark.filterwarnings("ignore:invalid value encountered")
+@pytest.mark.parametrize("obstacle", OBSTACLES_WITHOUT_A_DIRECTION)
+def test_a_penetrating_point_whose_gap_has_no_gradient_gets_no_spring(obstacle, model):
+    """A point inside the obstacle where the gradient of its gap has no direction, e.g. at the center of a circular
+    obstacle, has no direction to be pushed in: it gets no spring, so no force, no reaction and no stiffness."""
 
     constraint = _connected(
         ParticlePenaltyContactImplicitSurfaceConstraintExplicit(
             "c",
             _movedParticle((0.8, 0.65)),
-            lambda x: -0.01,
-            lambda x: np.zeros(2),
+            *OBSTACLES_WITHOUT_A_DIRECTION[obstacle],
             model,
             penaltyParameter=PENALTY,
             doProximityCheck=False,
-        )
+        ),
+        model,
     )
 
     zero = np.zeros(constraint.nDof)
@@ -583,7 +605,7 @@ def test_over_the_next_increment_an_explicit_contact_bounds_a_point_that_could_c
         constraint = constraintType(
             "c", particle, *_circle((0.8, 0.95), 0.2), model, penaltyParameter=PENALTY, doProximityCheck=False
         )
-    _connected(constraint)
+    _connected(constraint, model)
 
     zero = np.zeros(constraint.nDof)
     weights = np.random.default_rng(3).uniform(0.5, 2.0, constraint.nDof)
@@ -611,13 +633,15 @@ def test_over_the_next_increment_an_explicit_contact_bounds_a_point_that_could_c
 
 
 def test_over_the_next_increment_a_moving_cartesian_boundary_reaches_a_point_at_rest(model):
-    """The boundary moves down by 0.2 over the step; the particle's center lies 0.1 below it and stays where it is. Over
-    a next increment at the end of which the boundary has passed the center, the bound holds its spring."""
+    """The boundary moves down with the velocity 0.2; the particle's center lies 0.1 below it and stays where it is.
+    Over a next increment at the end of which, at the total time 0.75, the boundary has passed the center, the bound
+    holds its spring."""
 
     constraint = _connected(
         ParticlePenaltyCartesianBoundaryConstraintExplicit(
             "c", _movedParticle((0.8, 0.65)), 1, 0.75, model, velocity=-0.2, penaltyParameter=PENALTY
-        )
+        ),
+        model,
     )
     zero = np.zeros(constraint.nDof)
     weights = np.ones(constraint.nDof)
@@ -648,7 +672,8 @@ def test_over_the_next_increment_a_point_that_passes_inside_a_curved_surface_has
     constraint = _connected(
         ParticlePenaltyContactImplicitSurfaceConstraintExplicit(
             "c", particle, *circle, model, penaltyParameter=PENALTY, doProximityCheck=False
-        )
+        ),
+        model,
     )
     motion = np.array((1.0, 0.0))
     assert distance(center) > 0.0 and distance(center + motion) == pytest.approx(distance(center), rel=1e-12)
@@ -679,7 +704,8 @@ def test_the_reaction_force_of_a_surface_contact_is_the_one_of_this_evaluation(m
     constraint = _connected(
         ParticlePenaltyContactImplicitSurfaceConstraint(
             "c", particle, *_circle(circleCenter, radius), model, location="center", penaltyParameter=PENALTY
-        )
+        ),
+        model,
     )
     depth = radius - np.linalg.norm(particle.center - circleCenter)
 
@@ -689,7 +715,9 @@ def test_the_reaction_force_of_a_surface_contact_is_the_one_of_this_evaluation(m
         assert constraint.reactionForce == pytest.approx(PENALTY * depth, rel=1e-12)
 
 
-def test_an_implicit_surface_contact_gives_a_point_whose_gap_has_no_gradient_no_spring(model):
+@pytest.mark.filterwarnings("ignore:invalid value encountered")
+@pytest.mark.parametrize("obstacle", OBSTACLES_WITHOUT_A_DIRECTION)
+def test_an_implicit_surface_contact_gives_a_point_whose_gap_has_no_gradient_no_spring(obstacle, model):
     """As its explicit twin: a penetrating point without a direction to be pushed in gets no force and no stiffness,
     instead of a push along x."""
 
@@ -697,12 +725,12 @@ def test_an_implicit_surface_contact_gives_a_point_whose_gap_has_no_gradient_no_
         ParticlePenaltyContactImplicitSurfaceConstraint(
             "c",
             _movedParticle((0.8, 0.65)),
-            lambda x: -0.01,
-            lambda x: np.zeros(2),
+            *OBSTACLES_WITHOUT_A_DIRECTION[obstacle],
             model,
             penaltyParameter=PENALTY,
             doProximityCheck=False,
-        )
+        ),
+        model,
     )
 
     zero = np.zeros(constraint.nDof)
@@ -722,7 +750,10 @@ def test_a_moving_cartesian_boundary_moves_with_its_velocity_over_the_total_time
 
     def constraintOf(constraintType, **options):
         return _connected(
-            _withMultipliers(constraintType("c", _movedParticle((0.8, 0.65)), 1, 0.75, model, velocity=-0.1, **options))
+            _withMultipliers(
+                constraintType("c", _movedParticle((0.8, 0.65)), 1, 0.75, model, velocity=-0.1, **options)
+            ),
+            model,
         )
 
     penalty = dict(penaltyParameter=PENALTY, doProximityCheck=False)
@@ -743,3 +774,106 @@ def test_a_moving_cartesian_boundary_moves_with_its_velocity_over_the_total_time
         lagrangian, zeroWithMultiplier, zeroWithMultiplier, IN_THE_SECOND_STEP
     )
     assert PLagrangian[-1] == pytest.approx(0.05, rel=1e-12)
+
+
+PENALTY_BOUNDARIES = [
+    ParticlePenaltyContactCartesianBoundaryConstraint,
+    ParticlePenaltyCartesianBoundaryConstraintExplicit,
+]
+
+
+def _forceOfTheBoundaryAt(constraint, time: float) -> float:
+    """The residual contribution of a penalty boundary at a total time, at zero increments, summed over the nodes: its
+    component in the direction of y. The implicit boundary acts in an explicit analysis as well, so both are evaluated
+    in the same way."""
+
+    zero = np.zeros(constraint.nDof)
+    P = np.zeros(constraint.nDof)
+    constraint.computeKernelsExplicit(zero, zero, P, TimeStep(5, 0.1, 0.5, 0.1, 0.5, time))
+    return P.reshape(-1, 2).sum(axis=0)[1]
+
+
+@pytest.mark.parametrize("constraintType", PENALTY_BOUNDARIES)
+def test_a_moving_cartesian_boundary_takes_its_reach_along(constraintType, model):
+    """The boundary starts at y = 3.75 and moves down with the velocity 1; the reach is twice the size of the particle,
+    2. The particle's center at y = 0.65 is out of reach at first. At the time 3.15 the boundary has caught it, 0.05
+    beyond its center, and at the time 4.65 it still pushes it, 4.65 away from where it started. Measured from there,
+    the particle would never come within reach, and the boundary would pass it without a force."""
+
+    particle = _movedParticle((0.8, 0.65))
+    constraint = _connected(
+        constraintType("c", particle, 1, 3.75, model, velocity=-1.0, penaltyParameter=PENALTY), model
+    )
+    assert not constraint.withinReach
+
+    for time, y in ((3.15, 0.65), (4.65, -0.85)):
+        particle.center[:] = (0.8, y)
+        model.time = time
+        constraint.updateConnectivity(model)
+        assert constraint.withinReach
+        assert _forceOfTheBoundaryAt(constraint, time) == pytest.approx(PENALTY * 0.05, rel=1e-10)
+
+
+@pytest.mark.parametrize("constraintType", PENALTY_BOUNDARIES)
+def test_a_moving_cartesian_boundary_that_moves_away_is_out_of_reach(constraintType, model):
+    """The boundary starts 0.1 above the particle's center, within reach, and moves up with the velocity 1: at the
+    time 3 it is out of reach, and the constraint takes no part."""
+
+    constraint = _connected(constraintType("c", _movedParticle((0.8, 0.65)), 1, 0.75, model, velocity=1.0), model)
+    assert constraint.withinReach
+
+    model.time = 3.0
+    constraint.updateConnectivity(model)
+    assert not constraint.withinReach
+
+
+def test_a_moving_cartesian_boundary_created_later_holds_the_particle_on_the_side_it_is_on_then(model):
+    """The boundary is at y = 0.25 at the time 0 and moves up with the velocity 0.2. The constraint is created at the
+    time 2.5, when the boundary is at 0.75, above the particle's center at 0.65: it keeps the particle below. Moved to
+    0.85, the center has penetrated the boundary by 0.1, in every variant."""
+
+    model.time = 2.5
+    for constraintType in PENALTY_BOUNDARIES:
+        particle = _movedParticle((0.8, 0.65))
+        constraint = constraintType("c", particle, 1, 0.25, model, velocity=0.2, penaltyParameter=PENALTY)
+        particle.center[:] = (0.8, 0.85)
+        _connected(constraint, model)
+        assert _forceOfTheBoundaryAt(constraint, 2.5) == pytest.approx(PENALTY * 0.1, rel=1e-10)
+
+    particle = _movedParticle((0.8, 0.65))
+    lagrangian = _withMultipliers(
+        ParticleLagrangianContactCartesianBoundaryConstraint("c", particle, 1, 0.25, model, velocity=0.2)
+    )
+    particle.center[:] = (0.8, 0.85)
+    _connected(lagrangian, model)
+    zero = np.zeros(lagrangian.nDof)
+    P, _ = residualContributionAndTangent(lagrangian, zero, zero, TimeStep(5, 0.1, 0.5, 0.1, 0.5, 2.5))
+    assert P[-1] == pytest.approx(0.1, rel=1e-10)
+
+
+@pytest.mark.parametrize("onASurface", [False, True], ids=["particles", "a surface"])
+@pytest.mark.parametrize(
+    "factory",
+    [
+        ParticlePenaltyContactCartesianBoundaryConstraintFactory,
+        ParticleExplicitPenaltyCartesianBoundaryConstraintFactory,
+        ParticleLagrangianContactCartesianBoundaryConstraintFactory,
+    ],
+)
+def test_a_factory_makes_moving_cartesian_boundaries(factory, onASurface, model):
+    """The boundary starts at y = 0.85, above the particle's center (0.65) and its upper face (0.75), and moves down
+    with the velocity 1. At the time 0.4 it is at 0.45, beyond both: by 0.2 and by 0.3. At rest it would touch
+    neither."""
+
+    particle = _movedParticle((0.8, 0.65))
+    particles = EntityBasedSurface("top", {3: [particle]}) if onASurface else [particle]
+    [constraint] = factory("wall", 0.85, 1, particles, FIELD, model, velocity=-1.0).values()
+    _connected(_withMultipliers(constraint), model)
+
+    penetration = 0.3 if onASurface else 0.2
+    if factory is ParticleLagrangianContactCartesianBoundaryConstraintFactory:
+        zero = np.zeros(constraint.nDof)
+        P, _ = residualContributionAndTangent(constraint, zero, zero, TimeStep(5, 0.1, 0.4, 0.1, 0.4, 0.4))
+        assert P[-1] == pytest.approx(penetration, rel=1e-10)
+    else:
+        assert _forceOfTheBoundaryAt(constraint, 0.4) == pytest.approx(1e5 * penetration, rel=1e-10)

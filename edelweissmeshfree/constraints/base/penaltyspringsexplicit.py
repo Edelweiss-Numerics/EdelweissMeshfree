@@ -58,7 +58,7 @@ from edelweissmeshfree.constraints.base.pointsofparticles import (
 )
 from edelweissmeshfree.particles.base.baseparticle import characteristicLength
 
-#: Below this norm, the gradient of a gap has no direction: the point gets no spring.
+#: A gradient of a gap whose norm is not above this, or not a number, has no direction: the point gets no spring.
 GRADIENT_WITHOUT_DIRECTION = 1e-14
 
 
@@ -214,7 +214,7 @@ class PenaltySpringsOnPointsOfOneParticleExplicit(MPMExplicitConstraintBase):
         Parameters
         ----------
         model
-            The model.
+            The model, at the time the particle has moved to.
 
         Returns
         -------
@@ -231,7 +231,7 @@ class PenaltySpringsOnPointsOfOneParticleExplicit(MPMExplicitConstraintBase):
         hasChanged = nodes != self._nodes
         self._nodes = nodes
 
-        self.withinReach = not self._doProximityCheck or self._isWithinReach(self._constrained_points)
+        self.withinReach = not self._doProximityCheck or self._isWithinReach(self._constrained_points, model.time)
 
         if not self.active:
             self.reactionForce = 0.0
@@ -239,7 +239,7 @@ class PenaltySpringsOnPointsOfOneParticleExplicit(MPMExplicitConstraintBase):
         return hasChanged
 
     @abstractmethod
-    def _isWithinReach(self, points: list) -> bool:
+    def _isWithinReach(self, points: list, time: float) -> bool:
         """Whether one of the points is close enough to the obstacle to take part, within the reach the constructor
         took from its ``proximityFactor``.
 
@@ -247,6 +247,8 @@ class PenaltySpringsOnPointsOfOneParticleExplicit(MPMExplicitConstraintBase):
         ----------
         points
             The coordinates of each point, where it is now.
+        time
+            The total time now, for an obstacle that moves.
 
         Returns
         -------

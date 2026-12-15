@@ -169,8 +169,10 @@ class ParticlePenaltyContactImplicitSurfaceConstraint(MPMConstraintBase):
             grad = self._gradient_function(constrained_point)
 
             grad_norm = np.linalg.norm(grad)
-            if grad_norm <= GRADIENT_WITHOUT_DIRECTION:
-                # no normal, no direction to push the point: no spring, as in the explicit variant
+            if not grad_norm > GRADIENT_WITHOUT_DIRECTION:
+                # no normal, no direction to push the point: no spring, as in the explicit variant. Asked this way
+                # round, it also holds for a gradient that is not a number, e.g. (x - c) / |x - c| at the center c of a
+                # sphere.
                 continue
             normal = grad / grad_norm
 

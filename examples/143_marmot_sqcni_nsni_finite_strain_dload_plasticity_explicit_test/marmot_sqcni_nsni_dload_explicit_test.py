@@ -184,8 +184,8 @@ def run_sim():
             vec = p - center
             norm = np.linalg.norm(vec)
             if norm < 1e-14:
-                # Fallback for center of sphere
-                return np.array([1.0, 0.0, 0.0])[: len(p)]
+                # no direction at the center of the sphere: the constraint gives such a point no spring
+                return np.zeros(len(p))
             return vec / norm
 
         return implicit_function, gradient_function
