@@ -72,6 +72,10 @@
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper"><code class="docutils literal notranslate"><span class="pre">MarmotParticleWrapper</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l3"><a class="reference internal" href="#module-edelweissmeshfree.particles.deactivation">Deactivated particles</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.particles.deactivation.ParticleDeactivation"><code class="docutils literal notranslate"><span class="pre">ParticleDeactivation</span></code></a></li>
+</ul>
+</li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="axisymmetric_particles.html">Axisymmetric particles</a></li>
@@ -128,6 +132,10 @@ accept is idempotent, and the material’s tangent is required. The estimate of 
 that order: the particle describes its stiffness to Marmot’s bound and is left as it was found, wherever it is asked;
 the stiffness is that of an accepted state after the accept, where <code class="docutils literal notranslate"><span class="pre">NED</span></code> asks for it. The calls, in their
 order, and these contracts are written down once, in Marmot’s documentation: <a class="reference external" href="https://materialmodelingtoolbox.github.io/Marmot/pages/features/meshfreeparticles.html#explicit-life-cycle-of-a-particle">the explicit life cycle of a particle</a>.</p>
+<p>A particle can be <strong>deactivated</strong> in an explicit analysis, e.g. once its material is fully damaged: it keeps its mass
+and moves with the nodes, rigidly, but it computes no stress, adds no internal force and takes no part in the critical
+time step; a support or a contact on its vertices or faces still acts on it. A <code class="docutils literal notranslate"><span class="pre">ParticleDeactivation</span></code> in the model’s
+<code class="docutils literal notranslate"><span class="pre">particleDeactivations</span></code> decides when, with a criterion on a state of the particles, see below.</p>
 <section id="module-edelweissmeshfree.particles.base.baseparticle">
 <span id="baseparticle-class"></span><h2><code class="docutils literal notranslate"><span class="pre">BaseParticle</span></code> class<a class="headerlink" href="#module-edelweissmeshfree.particles.base.baseparticle" title="Link to this heading"></a></h2>
 <p>Together with meshfree kernel functions (<code class="xref py py-class docutils literal notranslate"><span class="pre">BaseMeshfreeKernelFunction</span></code>), particles represent the basic building blocks of a particle based method. They
@@ -156,6 +164,8 @@ For particles generally a node-wise layout is assumed.</p>
 <dt><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.axisymmetric" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.axisymmetric"><code class="xref py py-obj docutils literal notranslate"><span class="pre">axisymmetric</span></code></a></dt><dd><p>True if the particle lives in the section r-z of an axisymmetric model, the first coordinate the radius: its volume, its mass and its forces are those of the ring it sweeps about the axis.</p>
 </dd>
 <dt><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.baseFields" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.baseFields"><code class="xref py py-obj docutils literal notranslate"><span class="pre">baseFields</span></code></a></dt><dd><p>Defines which fields are attached to the particle.</p>
+</dd>
+<dt><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivated" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivated"><code class="xref py py-obj docutils literal notranslate"><span class="pre">deactivated</span></code></a></dt><dd><p>True if the particle is deactivated (<a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate"><code class="xref py py-meth docutils literal notranslate"><span class="pre">deactivate()</span></code></a>).</p>
 </dd>
 <dt><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.dimension" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.dimension"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dimension</span></code></a></dt><dd><p>Defines the dimension of the particle, e.g., 1, 2 or 3.</p>
 </dd>
@@ -214,73 +224,76 @@ For particles generally a node-wise layout is assumed.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.computePhysicsKernelsExplicit" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.computePhysicsKernelsExplicit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">computePhysicsKernelsExplicit</span></code></a>(P)</p></td>
 <td><p>Explicit dynamics: add the internal force of the current state, on the kernel functions currently assigned, to the residual contribution; no tangent.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getCenterCoordinates" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getCenterCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getCenterCoordinates</span></code></a>()</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">deactivate</span></code></a>()</p></td>
+<td><p>Explicit dynamics: deactivate the particle, for good, at the state it has accepted: from now on it is a mass that moves with the nodes, without a stress (see <a class="reference internal" href="#module-edelweissmeshfree.particles.deactivation" title="edelweissmeshfree.particles.deactivation"><code class="xref py py-mod docutils literal notranslate"><span class="pre">deactivation</span></code></a>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getCenterCoordinates" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getCenterCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getCenterCoordinates</span></code></a>()</p></td>
 <td><p>Get the center coordinates of the particle.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getEvaluationCoordinates" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getEvaluationCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getEvaluationCoordinates</span></code></a>()</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getEvaluationCoordinates" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getEvaluationCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getEvaluationCoordinates</span></code></a>()</p></td>
 <td><p>Get the evaluation coordinates of the particle.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getFaceCoordinates" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getFaceCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getFaceCoordinates</span></code></a>(faceID)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getFaceCoordinates" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getFaceCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getFaceCoordinates</span></code></a>(faceID)</p></td>
 <td><p>The vertices defining the shape of the particle.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getInterpolationVector" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getInterpolationVector"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getInterpolationVector</span></code></a>(coordinate)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getInterpolationVector" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getInterpolationVector"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getInterpolationVector</span></code></a>(coordinate)</p></td>
 <td><p>The shape functions of the assigned kernel functions, evaluated exactly at an arbitrary location, <span class="math notranslate nohighlight">\(N_B(\boldsymbol{x})\)</span>: e.g. where a field of the kernel functions is wanted somewhere in the body.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getInterpolationVectorLinearizedAboutCenter" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getInterpolationVectorLinearizedAboutCenter"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getInterpolationVectorLinearizedAboutCenter</span></code></a>(...)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getInterpolationVectorLinearizedAboutCenter" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getInterpolationVectorLinearizedAboutCenter"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getInterpolationVectorLinearizedAboutCenter</span></code></a>(...)</p></td>
 <td><p>The shape functions linearized about the center of the particle, <span class="math notranslate nohighlight">\(G_B(\boldsymbol{x}) = N_B(\boldsymbol{x}_c) + \nabla N_B(\boldsymbol{x}_c) \cdot (\boldsymbol{x} - \boldsymbol{x}_c)\)</span>: the particle's own interpolation at its own points.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getRestartData" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getRestartData"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getRestartData</span></code></a>()</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getRestartData" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getRestartData"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getRestartData</span></code></a>()</p></td>
 <td><p>The state of the last accepted increment, for a restart checkpoint.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getResultArray" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getResultArray"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getResultArray</span></code></a>(result[, getPersistentView, qp])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getResultArray" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getResultArray"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getResultArray</span></code></a>(result[, getPersistentView, qp])</p></td>
 <td><p>Get the array of a result, possibly as a persistent view which is continiously updated by a MaterialPoint.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getVertexCoordinates" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getVertexCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getVertexCoordinates</span></code></a>()</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getVertexCoordinates" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getVertexCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getVertexCoordinates</span></code></a>()</p></td>
 <td><p>The vertices defining the shape of the particle.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getVolumeUndeformed" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getVolumeUndeformed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getVolumeUndeformed</span></code></a>()</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getVolumeUndeformed" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getVolumeUndeformed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getVolumeUndeformed</span></code></a>()</p></td>
 <td><p>Get the undeformed volume of the particle.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.initializeYourself" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.initializeYourself"><code class="xref py py-obj docutils literal notranslate"><span class="pre">initializeYourself</span></code></a>()</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.initializeYourself" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.initializeYourself"><code class="xref py py-obj docutils literal notranslate"><span class="pre">initializeYourself</span></code></a>()</p></td>
 <td><p>Initalize the particle to be ready for computing.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.prepareYourself" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.prepareYourself"><code class="xref py py-obj docutils literal notranslate"><span class="pre">prepareYourself</span></code></a>(timeTotal, dTime)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.prepareYourself" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.prepareYourself"><code class="xref py py-obj docutils literal notranslate"><span class="pre">prepareYourself</span></code></a>(timeTotal, dTime)</p></td>
 <td><p>Prepare the particle to be ready for computing.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.readRestartData" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.readRestartData"><code class="xref py py-obj docutils literal notranslate"><span class="pre">readRestartData</span></code></a>(restartData)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.readRestartData" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.readRestartData"><code class="xref py py-obj docutils literal notranslate"><span class="pre">readRestartData</span></code></a>(restartData)</p></td>
 <td><p>Restore the state <a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getRestartData" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getRestartData"><code class="xref py py-meth docutils literal notranslate"><span class="pre">getRestartData()</span></code></a> returned, and with it the position and the shape.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.setInitialCondition" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.setInitialCondition"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setInitialCondition</span></code></a>(stateType, values)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.setInitialCondition" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.setInitialCondition"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setInitialCondition</span></code></a>(stateType, values)</p></td>
 <td><p>Assign initial conditions.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.setProperties" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.setProperties"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setProperties</span></code></a>(properties)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.setProperties" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.setProperties"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setProperties</span></code></a>(properties)</p></td>
 <td><p>Set all properties of the particle.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.setProperty" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.setProperty"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setProperty</span></code></a>(propertyName, propertyValue)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.setProperty" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.setProperty"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setProperty</span></code></a>(propertyName, propertyValue)</p></td>
 <td><p>Set a single property of the particle.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.updatePhysicsExplicit" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.updatePhysicsExplicit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">updatePhysicsExplicit</span></code></a>(dU, timeTotal, dTime)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.updatePhysicsExplicit" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.updatePhysicsExplicit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">updatePhysicsExplicit</span></code></a>(dU, timeTotal, dTime)</p></td>
 <td><p>Explicit dynamics: take the solution increment on the kernel functions currently assigned, i.e. update the state and the position of the particle, and its velocity and acceleration; see the explicit dynamic solver <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/analysis/solvers.html#edelweissfe.solvers.nonlinearexplicitdynamic.NED" title="(in EdelweissFE)"><code class="xref py py-class docutils literal notranslate"><span class="pre">NED</span></code></a>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.updateShapeFunctions" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.updateShapeFunctions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">updateShapeFunctions</span></code></a>()</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.updateShapeFunctions" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.updateShapeFunctions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">updateShapeFunctions</span></code></a>()</p></td>
 <td><p>Evaluate the shape functions anew at the particle's current position, with the kernel functions it has been assigned.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_assignTestFunctionCorrectionTerms" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_assignTestFunctionCorrectionTerms"><code class="xref py py-obj docutils literal notranslate"><span class="pre">vci_assignTestFunctionCorrectionTerms</span></code></a>(eta_AjC)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_assignTestFunctionCorrectionTerms" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_assignTestFunctionCorrectionTerms"><code class="xref py py-obj docutils literal notranslate"><span class="pre">vci_assignTestFunctionCorrectionTerms</span></code></a>(eta_AjC)</p></td>
 <td><p>Assign the shape function correction terms in for of a 3D numpy array.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_compute_MMatrix" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_compute_MMatrix"><code class="xref py py-obj docutils literal notranslate"><span class="pre">vci_compute_MMatrix</span></code></a>(M_ACD)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_compute_MMatrix" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_compute_MMatrix"><code class="xref py py-obj docutils literal notranslate"><span class="pre">vci_compute_MMatrix</span></code></a>(M_ACD)</p></td>
 <td><p>Compute the symmetric M-matrix.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_compute_TestGradient_P_Integral" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_compute_TestGradient_P_Integral"><code class="xref py py-obj docutils literal notranslate"><span class="pre">vci_compute_TestGradient_P_Integral</span></code></a>(R_AiC)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_compute_TestGradient_P_Integral" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_compute_TestGradient_P_Integral"><code class="xref py py-obj docutils literal notranslate"><span class="pre">vci_compute_TestGradient_P_Integral</span></code></a>(R_AiC)</p></td>
 <td><p>Compute the volume integral for the test function gradient.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_compute_Test_PGradient_Integral" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_compute_Test_PGradient_Integral"><code class="xref py py-obj docutils literal notranslate"><span class="pre">vci_compute_Test_PGradient_Integral</span></code></a>(R_AiC)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_compute_Test_PGradient_Integral" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_compute_Test_PGradient_Integral"><code class="xref py py-obj docutils literal notranslate"><span class="pre">vci_compute_Test_PGradient_Integral</span></code></a>(R_AiC)</p></td>
 <td><p>Compute the volume integral for the test function gradient.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_compute_Test_P_BoundaryIntegral" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_compute_Test_P_BoundaryIntegral"><code class="xref py py-obj docutils literal notranslate"><span class="pre">vci_compute_Test_P_BoundaryIntegral</span></code></a>(R_AiC, ...)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_compute_Test_P_BoundaryIntegral" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_compute_Test_P_BoundaryIntegral"><code class="xref py py-obj docutils literal notranslate"><span class="pre">vci_compute_Test_P_BoundaryIntegral</span></code></a>(R_AiC, ...)</p></td>
 <td><p>Compute the boundary integral for the test function.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_getNumberOfConstraints" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_getNumberOfConstraints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">vci_getNumberOfConstraints</span></code></a>()</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_getNumberOfConstraints" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.vci_getNumberOfConstraints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">vci_getNumberOfConstraints</span></code></a>()</p></td>
 <td><p>Get the number of constraints if a variationally consistent integration is used.</p></td>
 </tr>
 </tbody>
@@ -453,6 +466,18 @@ assigned, to the residual contribution; no tangent.</p>
 <dd class="field-odd"><p><strong>P</strong> (<em>ndarray</em>) – The residual contribution to augment.</p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate">
+<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">deactivate</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/particles/base/baseparticle.html#BaseParticle.deactivate"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate" title="Link to this definition"></a></dt>
+<dd><p>Explicit dynamics: deactivate the particle, for good, at the state it has accepted: from now on it is a mass
+that moves with the nodes, without a stress (see <a class="reference internal" href="#module-edelweissmeshfree.particles.deactivation" title="edelweissmeshfree.particles.deactivation"><code class="xref py py-mod docutils literal notranslate"><span class="pre">deactivation</span></code></a>). It keeps its
+lumped inertia, damping and momentum, adds no internal force, does not take part in the critical time step,
+moves rigidly with its center, keeping its shape, and moves its own points with its center, so that a support or
+a contact on its vertices or faces still acts on it. It refuses an implicit increment (<a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.computeKernels" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.computeKernels"><code class="xref py py-meth docutils literal notranslate"><span class="pre">computeKernels()</span></code></a>).
+The deactivation is part of its accepted state, so it is restored with the state, e.g. from a checkpoint
+(<a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getRestartData" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getRestartData"><code class="xref py py-meth docutils literal notranslate"><span class="pre">getRestartData()</span></code></a>), and a result <code class="docutils literal notranslate"><span class="pre">deactivated</span></code> (1 or 0) of the particle (<a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getResultArray" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getResultArray"><code class="xref py py-meth docutils literal notranslate"><span class="pre">getResultArray()</span></code></a>).</p>
 </dd></dl>
 
 <dl class="py method">
@@ -819,6 +844,12 @@ see <a class="reference external" href="https://edelweiss-numerics.github.io/Ede
 </dd></dl>
 
 <dl class="py property">
+<dt class="sig sig-object py" id="edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivated">
+<span class="property"><span class="k"><span class="pre">abstract</span></span><span class="w"> </span><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">deactivated</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></span><a class="headerlink" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivated" title="Link to this definition"></a></dt>
+<dd><p>True if the particle is deactivated (<a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate"><code class="xref py py-meth docutils literal notranslate"><span class="pre">deactivate()</span></code></a>).</p>
+</dd></dl>
+
+<dl class="py property">
 <dt class="sig sig-object py" id="edelweissmeshfree.particles.base.baseparticle.BaseParticle.dimension">
 <span class="property"><span class="k"><span class="pre">abstract</span></span><span class="w"> </span><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">dimension</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></span><a class="headerlink" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.dimension" title="Link to this definition"></a></dt>
 <dd><p>Defines the dimension of the particle, e.g., 1, 2 or 3.</p>
@@ -889,6 +920,8 @@ axisymmetric one.</p>
 </dd>
 <dt><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.couplesAllItsDofs" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.couplesAllItsDofs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">couplesAllItsDofs</span></code></a></dt><dd><p><code class="docutils literal notranslate"><span class="pre">True</span></code>: the block is the dense <code class="docutils literal notranslate"><span class="pre">nDof</span> <span class="pre">x</span> <span class="pre">nDof</span></code> matrix, column-major.</p>
 </dd>
+<dt><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.deactivated" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.deactivated"><code class="xref py py-obj docutils literal notranslate"><span class="pre">deactivated</span></code></a></dt><dd><p>True if the particle is deactivated; see <a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivated" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivated"><code class="xref py py-meth docutils literal notranslate"><span class="pre">edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivated()</span></code></a>.</p>
+</dd>
 <dt><strong>dimension</strong></dt><dd></dd>
 <dt><strong>dofIndicesPermutation</strong></dt><dd></dd>
 <dt><strong>ensightType</strong></dt><dd></dd>
@@ -935,64 +968,67 @@ axisymmetric one.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.computePhysicsKernelsExplicit" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.computePhysicsKernelsExplicit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">computePhysicsKernelsExplicit</span></code></a>(Pc)</p></td>
 <td><p>Add the internal force of the current state; see <a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.computePhysicsKernelsExplicit" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.computePhysicsKernelsExplicit"><code class="xref py py-meth docutils literal notranslate"><span class="pre">edelweissmeshfree.particles.base.baseparticle.BaseParticle.computePhysicsKernelsExplicit()</span></code></a>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getCenterCoordinates" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getCenterCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getCenterCoordinates</span></code></a>()</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.deactivate" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.deactivate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">deactivate</span></code></a>()</p></td>
+<td><p>Deactivate the particle at its accepted state; see <a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate"><code class="xref py py-meth docutils literal notranslate"><span class="pre">edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate()</span></code></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getCenterCoordinates" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getCenterCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getCenterCoordinates</span></code></a>()</p></td>
 <td><p>Get the underlying MarmotParticle center coordinates.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getFaceCoordinates" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getFaceCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getFaceCoordinates</span></code></a>(faceID)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getFaceCoordinates" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getFaceCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getFaceCoordinates</span></code></a>(faceID)</p></td>
 <td><p>Get the underlying coordinates of a given face of the MarmotParticle.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getInterpolationVector" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getInterpolationVector"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getInterpolationVector</span></code></a>(coordinates)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getInterpolationVector" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getInterpolationVector"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getInterpolationVector</span></code></a>(coordinates)</p></td>
 <td><p>The shape functions of the nodes at <code class="docutils literal notranslate"><span class="pre">coordinates</span></code>, which has <code class="docutils literal notranslate"><span class="pre">dimension</span></code> entries.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getInterpolationVectorLinearizedAboutCenter" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getInterpolationVectorLinearizedAboutCenter"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getInterpolationVectorLinearizedAboutCenter</span></code></a>(...)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getInterpolationVectorLinearizedAboutCenter" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getInterpolationVectorLinearizedAboutCenter"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getInterpolationVectorLinearizedAboutCenter</span></code></a>(...)</p></td>
 <td><p>The shape functions linearized about the center; see <a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getInterpolationVectorLinearizedAboutCenter" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getInterpolationVectorLinearizedAboutCenter"><code class="xref py py-meth docutils literal notranslate"><span class="pre">edelweissmeshfree.particles.base.baseparticle.BaseParticle.getInterpolationVectorLinearizedAboutCenter()</span></code></a>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getResultArray" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getResultArray"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getResultArray</span></code></a>(result[, getPersistentView, qp])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getResultArray" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getResultArray"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getResultArray</span></code></a>(result[, getPersistentView, qp])</p></td>
 <td><p>Get the array of a result, possibly as a persistent view which is continiously updated by the underlying MarmotParticle.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getVertexCoordinates" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getVertexCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getVertexCoordinates</span></code></a>()</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getVertexCoordinates" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getVertexCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getVertexCoordinates</span></code></a>()</p></td>
 <td><p>Get the underlying MarmotParticle vertex coordinates.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getVolumeUndeformed" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getVolumeUndeformed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getVolumeUndeformed</span></code></a>()</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getVolumeUndeformed" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.getVolumeUndeformed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getVolumeUndeformed</span></code></a>()</p></td>
 <td><p>Get the underlying MarmotParticle undeformed volume.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.localEntriesOfBlock" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.localEntriesOfBlock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">localEntriesOfBlock</span></code></a>()</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.localEntriesOfBlock" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.localEntriesOfBlock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">localEntriesOfBlock</span></code></a>()</p></td>
 <td><p>The entries of the dense block, see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/dofnumbering.html#edelweissfe.numerics.systemmatrixcontributor.denseBlockLocalEntries" title="(in EdelweissFE)"><code class="xref py py-func docutils literal notranslate"><span class="pre">denseBlockLocalEntries()</span></code></a>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.readRestartData" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.readRestartData"><code class="xref py py-obj docutils literal notranslate"><span class="pre">readRestartData</span></code></a>(data)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.readRestartData" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.readRestartData"><code class="xref py py-obj docutils literal notranslate"><span class="pre">readRestartData</span></code></a>(data)</p></td>
 <td><p>Restore the state <code class="xref py py-meth docutils literal notranslate"><span class="pre">getRestartData()</span></code> returned.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.setInitialCondition" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.setInitialCondition"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setInitialCondition</span></code></a>(stateType, value)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.setInitialCondition" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.setInitialCondition"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setInitialCondition</span></code></a>(stateType, value)</p></td>
 <td><p>Set initial condition of the particle.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.setProperties" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.setProperties"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setProperties</span></code></a>(properties)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.setProperties" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.setProperties"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setProperties</span></code></a>(properties)</p></td>
 <td><p>Set a list of properties of the particle.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.setProperty" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.setProperty"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setProperty</span></code></a>(propertyName, value)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.setProperty" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.setProperty"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setProperty</span></code></a>(propertyName, value)</p></td>
 <td><p>Set a property of the particle.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.shapeBlock" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.shapeBlock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">shapeBlock</span></code></a>(values)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.shapeBlock" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.shapeBlock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">shapeBlock</span></code></a>(values)</p></td>
 <td><p>Keep the view flat for Cython 1-D memoryview compatibility.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.updatePhysicsExplicit" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.updatePhysicsExplicit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">updatePhysicsExplicit</span></code></a>(dUc, timeNew, dTime)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.updatePhysicsExplicit" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.updatePhysicsExplicit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">updatePhysicsExplicit</span></code></a>(dUc, timeNew, dTime)</p></td>
 <td><p>Take the solution increment; see <a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.updatePhysicsExplicit" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.updatePhysicsExplicit"><code class="xref py py-meth docutils literal notranslate"><span class="pre">edelweissmeshfree.particles.base.baseparticle.BaseParticle.updatePhysicsExplicit()</span></code></a>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.updateShapeFunctions" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.updateShapeFunctions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">updateShapeFunctions</span></code></a>()</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.updateShapeFunctions" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.updateShapeFunctions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">updateShapeFunctions</span></code></a>()</p></td>
 <td><p>Evaluate the shape functions anew at the particle's current position, with the kernel functions it has.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.vci_assignTestFunctionCorrectionTerms" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.vci_assignTestFunctionCorrectionTerms"><code class="xref py py-obj docutils literal notranslate"><span class="pre">vci_assignTestFunctionCorrectionTerms</span></code></a>(eta_AjC)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.vci_assignTestFunctionCorrectionTerms" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.vci_assignTestFunctionCorrectionTerms"><code class="xref py py-obj docutils literal notranslate"><span class="pre">vci_assignTestFunctionCorrectionTerms</span></code></a>(eta_AjC)</p></td>
 <td><p>Assign the correction terms <code class="docutils literal notranslate"><span class="pre">eta_AjC</span></code> (nodes x dimension x constraints).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.vci_compute_MMatrix" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.vci_compute_MMatrix"><code class="xref py py-obj docutils literal notranslate"><span class="pre">vci_compute_MMatrix</span></code></a>(m_ACD)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.vci_compute_MMatrix" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.vci_compute_MMatrix"><code class="xref py py-obj docutils literal notranslate"><span class="pre">vci_compute_MMatrix</span></code></a>(m_ACD)</p></td>
 <td><p>Accumulate the moment matrix into <code class="docutils literal notranslate"><span class="pre">m_ACD</span></code> (nodes x constraints x constraints).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.vci_compute_TestGradient_P_Integral" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.vci_compute_TestGradient_P_Integral"><code class="xref py py-obj docutils literal notranslate"><span class="pre">vci_compute_TestGradient_P_Integral</span></code></a>(r_AiC)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.vci_compute_TestGradient_P_Integral" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.vci_compute_TestGradient_P_Integral"><code class="xref py py-obj docutils literal notranslate"><span class="pre">vci_compute_TestGradient_P_Integral</span></code></a>(r_AiC)</p></td>
 <td><p>Accumulate the volume integral of the test function gradients into <code class="docutils literal notranslate"><span class="pre">r_AiC</span></code> (nodes x dimension x constraints).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.vci_compute_Test_PGradient_Integral" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.vci_compute_Test_PGradient_Integral"><code class="xref py py-obj docutils literal notranslate"><span class="pre">vci_compute_Test_PGradient_Integral</span></code></a>(r_AiC)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.vci_compute_Test_PGradient_Integral" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.vci_compute_Test_PGradient_Integral"><code class="xref py py-obj docutils literal notranslate"><span class="pre">vci_compute_Test_PGradient_Integral</span></code></a>(r_AiC)</p></td>
 <td><p>Accumulate the volume integral of the basis gradients into <code class="docutils literal notranslate"><span class="pre">r_AiC</span></code> (nodes x dimension x constraints).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.vci_compute_Test_P_BoundaryIntegral" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.vci_compute_Test_P_BoundaryIntegral"><code class="xref py py-obj docutils literal notranslate"><span class="pre">vci_compute_Test_P_BoundaryIntegral</span></code></a>(r_AiC, ...)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.vci_compute_Test_P_BoundaryIntegral" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.vci_compute_Test_P_BoundaryIntegral"><code class="xref py py-obj docutils literal notranslate"><span class="pre">vci_compute_Test_P_BoundaryIntegral</span></code></a>(r_AiC, ...)</p></td>
 <td><p>Accumulate the boundary integral of a face into <code class="docutils literal notranslate"><span class="pre">r_AiC</span></code> (nodes x dimension x constraints); <code class="docutils literal notranslate"><span class="pre">boundarySurfaceVector</span></code> has <code class="docutils literal notranslate"><span class="pre">dimension</span></code> entries.</p></td>
 </tr>
 </tbody>
@@ -1098,6 +1134,15 @@ reassignment of the kernel functions. A buffer of another length raises a <code 
 <dd><p>Add the internal force of the current state; see
 <a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.computePhysicsKernelsExplicit" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.computePhysicsKernelsExplicit"><code class="xref py py-meth docutils literal notranslate"><span class="pre">edelweissmeshfree.particles.base.baseparticle.BaseParticle.computePhysicsKernelsExplicit()</span></code></a>. <code class="docutils literal notranslate"><span class="pre">Pc</span></code> has
 <code class="docutils literal notranslate"><span class="pre">nDof</span></code> entries.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.deactivate">
+<span class="sig-name descname"><span class="pre">deactivate</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.deactivate" title="Link to this definition"></a></dt>
+<dd><p>Deactivate the particle at its accepted state; see
+<a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate"><code class="xref py py-meth docutils literal notranslate"><span class="pre">edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate()</span></code></a>. Marmot writes the deactivation
+into the state variables, the working copy, which is the accepted state again before; the accepted state takes
+it from there. A Marmot particle that cannot be deactivated (an SDI particle) raises a <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code>.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1298,6 +1343,13 @@ about the axis (Marmot’s section of the particle).</p>
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.deactivated">
+<span class="sig-name descname"><span class="pre">deactivated</span></span><a class="headerlink" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.deactivated" title="Link to this definition"></a></dt>
+<dd><p>True if the particle is deactivated; see
+<a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivated" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivated"><code class="xref py py-meth docutils literal notranslate"><span class="pre">edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivated()</span></code></a>.</p>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.propertyNames">
 <span class="sig-name descname"><span class="pre">propertyNames</span></span><a class="headerlink" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.propertyNames" title="Link to this definition"></a></dt>
 <dd><p>Get the list of valid properties for this particle, as strings (the names <a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.setProperty" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.setProperty"><code class="xref py py-meth docutils literal notranslate"><span class="pre">setProperty()</span></code></a> takes).</p>
@@ -1308,6 +1360,96 @@ about the axis (Marmot’s section of the particle).</p>
 <span class="sig-name descname"><span class="pre">scalarVariables</span></span><a class="headerlink" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.scalarVariables" title="Link to this definition"></a></dt>
 <dd><p>No scalar variables, as for every particle; see
 <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/dofnumbering.html#edelweissfe.nodecouplingentity.base.nodecouplingentity.BaseNodeCouplingEntity.scalarVariables" title="(in EdelweissFE)"><code class="xref py py-attr docutils literal notranslate"><span class="pre">edelweissfe.nodecouplingentity.base.nodecouplingentity.BaseNodeCouplingEntity.scalarVariables</span></code></a>.</p>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+<section id="module-edelweissmeshfree.particles.deactivation">
+<span id="deactivated-particles"></span><h2>Deactivated particles<a class="headerlink" href="#module-edelweissmeshfree.particles.deactivation" title="Link to this heading"></a></h2>
+<p>In an explicit analysis of a fracture or a perforation, a particle whose material is fully damaged carries no stress any
+more, but it keeps its mass, which still resists what pushes it by inertia. Its material adds nothing to the solution
+but cost, and nothing resists its deformation any more: a crushed or stretched particle may turn inside out, or collapse
+the critical time step of the whole analysis. Such a particle is therefore <strong>deactivated</strong>
+(<a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate"><code class="xref py py-meth docutils literal notranslate"><span class="pre">deactivate()</span></code></a>): from then on it is a mass that moves
+with the nodes, without a stress. It</p>
+<ul class="simple">
+<li><p>keeps its mass (its lumped inertia, damping and momentum are those of an active particle);</p></li>
+<li><p>computes no stress and calls its material no more: it adds no internal force, and it does not take part in the
+critical time step;</p></li>
+<li><p>moves rigidly with the increment at its center, keeping its shape (its deformation gradient and every other field
+it carries stay as they were), so it cannot turn inside out;</p></li>
+<li><p>moves its own points (vertices, points on its faces) with its center, so that a support or a contact on them still
+acts on it, conservatively.</p></li>
+</ul>
+<p>What a deactivated particle does is Marmot’s: <a class="reference external" href="https://materialmodelingtoolbox.github.io/Marmot/pages/features/particledeactivation.html">Deactivated Particles</a>. When a particle is
+deactivated is the model’s: a <a class="reference internal" href="#edelweissmeshfree.particles.deactivation.ParticleDeactivation" title="edelweissmeshfree.particles.deactivation.ParticleDeactivation"><code class="xref py py-class docutils literal notranslate"><span class="pre">ParticleDeactivation</span></code></a> in <a class="reference internal" href="models.html#edelweissmeshfree.models.mpmmodel.MPMModel.particleDeactivations" title="edelweissmeshfree.models.mpmmodel.MPMModel.particleDeactivations"><code class="xref py py-attr docutils literal notranslate"><span class="pre">particleDeactivations</span></code></a>
+deactivates the particles of a set once a state of theirs reaches a threshold, e.g. the damage of their material,
+whenever the model accepts the state of its particles
+(<a class="reference internal" href="models.html#edelweissmeshfree.models.mpmmodel.MPMModel.acceptTheStateOfTheEntities" title="edelweissmeshfree.models.mpmmodel.MPMModel.acceptTheStateOfTheEntities"><code class="xref py py-meth docutils literal notranslate"><span class="pre">acceptTheStateOfTheEntities()</span></code></a>): once per increment, at the state
+the increment has reached. The deactivation is part of the particle’s state, so a restart restores it, and an output of
+the particle’s result <code class="docutils literal notranslate"><span class="pre">deactivated</span></code> (1 or 0) shows where it is.</p>
+<p>Deactivation is for explicit analyses (EdelweissFE’s <code class="docutils literal notranslate"><span class="pre">NED</span></code>): a deactivated particle refuses an implicit increment, since
+the nodes that only deactivated particles reach would have no stiffness.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">model</span><span class="o">.</span><span class="n">particleDeactivations</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+    <span class="n">ParticleDeactivation</span><span class="p">(</span><span class="s2">"fully damaged"</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">particleSets</span><span class="p">[</span><span class="s2">"slab_all"</span><span class="p">],</span> <span class="s2">"omega"</span><span class="p">,</span> <span class="mf">0.95</span><span class="p">)</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+<dl class="py class">
+<dt class="sig sig-object py" id="edelweissmeshfree.particles.deactivation.ParticleDeactivation">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.particles.deactivation.</span></span><span class="sig-name descname"><span class="pre">ParticleDeactivation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">particles</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stateName</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">threshold</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/particles/deactivation.html#ParticleDeactivation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.particles.deactivation.ParticleDeactivation" title="Link to this definition"></a></dt>
+<dd><p>Deactivate the particles of a set, for good, once a state of theirs reaches a threshold.</p>
+<p>The criterion is <span class="math notranslate nohighlight">\(\max_k s_k \ge s_\mathrm{threshold}\)</span> over the components <span class="math notranslate nohighlight">\(s_k\)</span> of the state
+<code class="docutils literal notranslate"><span class="pre">stateName</span></code> of the particle (of its material point, read through
+<a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getResultArray" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getResultArray"><code class="xref py py-meth docutils literal notranslate"><span class="pre">getResultArray()</span></code></a>), e.g. <code class="docutils literal notranslate"><span class="pre">&quot;omega&quot;</span></code>, the damage of
+a damage-plasticity material, at the value its material caps it at. It is checked for the particles that are still
+active whenever the model accepts the state of its particles; a particle once deactivated stays so.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>name</strong> (<em>str</em>) – The name of the deactivation.</p></li>
+<li><p><strong>particles</strong> (<em>list</em><em>[</em><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle"><em>BaseParticle</em></a><em>]</em>) – The particles it watches.</p></li>
+<li><p><strong>stateName</strong> (<em>str</em>) – The name of the state of the particles the criterion reads.</p></li>
+<li><p><strong>threshold</strong> (<em>float</em>) – The value of the state at which a particle is deactivated.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>ValueError</strong> – If there are no particles to watch.</p>
+</dd>
+<dt class="field-odd">Attributes<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><a class="reference internal" href="#edelweissmeshfree.particles.deactivation.ParticleDeactivation.numberOfDeactivatedParticles" title="edelweissmeshfree.particles.deactivation.ParticleDeactivation.numberOfDeactivatedParticles"><code class="xref py py-obj docutils literal notranslate"><span class="pre">numberOfDeactivatedParticles</span></code></a></dt><dd><p>The number of its particles that are deactivated, read from their state.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Methods</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.deactivation.ParticleDeactivation.deactivateTheParticlesThatMeetTheCriterion" title="edelweissmeshfree.particles.deactivation.ParticleDeactivation.deactivateTheParticlesThatMeetTheCriterion"><code class="xref py py-obj docutils literal notranslate"><span class="pre">deactivateTheParticlesThatMeetTheCriterion</span></code></a>()</p></td>
+<td><p>Deactivate the active particles whose state has reached the threshold, at the state they have accepted.</p></td>
+</tr>
+</tbody>
+</table>
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissmeshfree.particles.deactivation.ParticleDeactivation.deactivateTheParticlesThatMeetTheCriterion">
+<span class="sig-name descname"><span class="pre">deactivateTheParticlesThatMeetTheCriterion</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/particles/deactivation.html#ParticleDeactivation.deactivateTheParticlesThatMeetTheCriterion"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.particles.deactivation.ParticleDeactivation.deactivateTheParticlesThatMeetTheCriterion" title="Link to this definition"></a></dt>
+<dd><p>Deactivate the active particles whose state has reached the threshold, at the state they have accepted.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The number of particles deactivated now.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>int</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="edelweissmeshfree.particles.deactivation.ParticleDeactivation.numberOfDeactivatedParticles">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">numberOfDeactivatedParticles</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></span><a class="headerlink" href="#edelweissmeshfree.particles.deactivation.ParticleDeactivation.numberOfDeactivatedParticles" title="Link to this definition"></a></dt>
+<dd><p>The number of its particles that are deactivated, read from their state.</p>
 </dd></dl>
 
 </dd></dl>

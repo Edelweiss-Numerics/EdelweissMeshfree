@@ -515,7 +515,8 @@ frictional history of a contact switched off for a step.</p>
 <dd><p>Let the entities accept their state, and set the new time; see
 <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.femodel.FEModel.acceptTheStateOfTheEntities" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">acceptTheStateOfTheEntities()</span></code></a>. The material points and the particles
 accept theirs, and their positions, across the available threads, as the elements do: each touches only its own
-state.</p>
+state. Then the particles that meet the criterion of a deactivation (<a class="reference internal" href="#edelweissmeshfree.models.mpmmodel.MPMModel.particleDeactivations" title="edelweissmeshfree.models.mpmmodel.MPMModel.particleDeactivations"><code class="xref py py-attr docutils literal notranslate"><span class="pre">particleDeactivations</span></code></a>) at the
+state they have accepted are deactivated.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>time</strong> (<em>float</em>) – The new time.</p>
@@ -1031,6 +1032,14 @@ elements in an axisymmetric job make it too stiff by the same factor.</p>
 <dt class="sig sig-object py" id="edelweissmeshfree.models.mpmmodel.MPMModel.nodes">
 <span class="sig-name descname"><span class="pre">nodes</span></span><a class="headerlink" href="#edelweissmeshfree.models.mpmmodel.MPMModel.nodes" title="Link to this definition"></a></dt>
 <dd><p>Nodes in the model.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="edelweissmeshfree.models.mpmmodel.MPMModel.particleDeactivations">
+<span class="sig-name descname"><span class="pre">particleDeactivations</span></span><a class="headerlink" href="#edelweissmeshfree.models.mpmmodel.MPMModel.particleDeactivations" title="Link to this definition"></a></dt>
+<dd><p>The deactivations of particles (<a class="reference internal" href="particles.html#edelweissmeshfree.particles.deactivation.ParticleDeactivation" title="edelweissmeshfree.particles.deactivation.ParticleDeactivation"><code class="xref py py-class docutils literal notranslate"><span class="pre">ParticleDeactivation</span></code></a>),
+which deactivate the particles that meet their criterion whenever the particles have accepted their state,
+see <a class="reference internal" href="#edelweissmeshfree.models.mpmmodel.MPMModel.acceptTheStateOfTheEntities" title="edelweissmeshfree.models.mpmmodel.MPMModel.acceptTheStateOfTheEntities"><code class="xref py py-meth docutils literal notranslate"><span class="pre">acceptTheStateOfTheEntities()</span></code></a>.</p>
 </dd></dl>
 
 <dl class="py attribute">

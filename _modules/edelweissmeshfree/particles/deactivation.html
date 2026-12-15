@@ -1,0 +1,244 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>edelweissmeshfree.particles.deactivation &mdash; EdelweissMeshfree v26.11 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../../_static/css/custom.css?v=1d735308" />
+
+  
+      <script src="../../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../../_static/documentation_options.js?v=57c4c7c7"></script>
+      <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../../index.html" class="icon icon-home">
+            EdelweissMeshfree
+              <img src="../../../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../introduction.html">Introduction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../gallery.html">Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../publications.html">Publications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../documentation/index.html">Documentation</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../../index.html">EdelweissMeshfree</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../../index.html">Module code</a></li>
+      <li class="breadcrumb-item active">edelweissmeshfree.particles.deactivation</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <h1>Source code for edelweissmeshfree.particles.deactivation</h1><div class="highlight"><pre>
+<span></span><span class="c1"># -*- coding: utf-8 -*-</span>
+<span class="c1">#  ---------------------------------------------------------------------</span>
+<span class="c1">#</span>
+<span class="c1">#  _____    _      _              _</span>
+<span class="c1"># | ____|__| | ___| |_      _____(_)___ ___</span>
+<span class="c1"># |  _| / _` |/ _ \ \ \ /\ / / _ \ / __/ __|</span>
+<span class="c1"># | |__| (_| |  __/ |\ V  V /  __/ \__ \__ \</span>
+<span class="c1"># |_____\__,_|\___|_| \_/\_/_\___|_|___/___/</span>
+<span class="c1"># |  \/  | ___  ___| |__  / _|_ __ ___  ___</span>
+<span class="c1"># | |\/| |/ _ \/ __| '_ \| |_| '__/ _ \/ _ \</span>
+<span class="c1"># | |  | |  __/\__ \ | | |  _| | |  __/  __/</span>
+<span class="c1"># |_|  |_|\___||___/_| |_|_| |_|  \___|\___|</span>
+<span class="c1">#</span>
+<span class="c1">#</span>
+<span class="c1">#  Unit of Strength of Materials and Structural Analysis</span>
+<span class="c1">#  University of Innsbruck,</span>
+<span class="c1">#</span>
+<span class="c1">#  Research Group for Computational Mechanics of Materials</span>
+<span class="c1">#  Institute of Structural Engineering, BOKU University, Vienna</span>
+<span class="c1">#</span>
+<span class="c1">#  2023 - today</span>
+<span class="c1">#</span>
+<span class="c1">#  Matthias Neuner |  matthias.neuner@boku.ac.at</span>
+<span class="c1">#  Thomas Mader    |  thomas.mader@bokut.ac.at</span>
+<span class="c1">#</span>
+<span class="c1">#  This file is part of EdelweissMeshfree.</span>
+<span class="c1">#</span>
+<span class="c1">#  This library is free software; you can redistribute it and/or</span>
+<span class="c1">#  modify it under the terms of the GNU Lesser General Public</span>
+<span class="c1">#  License as published by the Free Software Foundation; either</span>
+<span class="c1">#  version 2.1 of the License, or (at your option) any later version.</span>
+<span class="c1">#</span>
+<span class="c1">#  The full text of the license can be found in the file LICENSE.md at</span>
+<span class="c1">#  the top level directory of EdelweissMeshfree.</span>
+<span class="c1">#  ---------------------------------------------------------------------</span>
+<span class="sd">"""</span>
+<span class="sd">In an explicit analysis of a fracture or a perforation, a particle whose material is fully damaged carries no stress any</span>
+<span class="sd">more, but it keeps its mass, which still resists what pushes it by inertia. Its material adds nothing to the solution</span>
+<span class="sd">but cost, and nothing resists its deformation any more: a crushed or stretched particle may turn inside out, or collapse</span>
+<span class="sd">the critical time step of the whole analysis. Such a particle is therefore **deactivated**</span>
+<span class="sd">(:meth:`~edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate`): from then on it is a mass that moves</span>
+<span class="sd">with the nodes, without a stress. It</span>
+
+<span class="sd">- keeps its mass (its lumped inertia, damping and momentum are those of an active particle);</span>
+<span class="sd">- computes no stress and calls its material no more: it adds no internal force, and it does not take part in the</span>
+<span class="sd">  critical time step;</span>
+<span class="sd">- moves rigidly with the increment at its center, keeping its shape (its deformation gradient and every other field</span>
+<span class="sd">  it carries stay as they were), so it cannot turn inside out;</span>
+<span class="sd">- moves its own points (vertices, points on its faces) with its center, so that a support or a contact on them still</span>
+<span class="sd">  acts on it, conservatively.</span>
+
+<span class="sd">What a deactivated particle does is Marmot's: `Deactivated Particles</span>
+<span class="sd">&lt;https://materialmodelingtoolbox.github.io/Marmot/pages/features/particledeactivation.html&gt;`_. When a particle is</span>
+<span class="sd">deactivated is the model's: a :class:`ParticleDeactivation` in :attr:`~edelweissmeshfree.models.mpmmodel.MPMModel.particleDeactivations`</span>
+<span class="sd">deactivates the particles of a set once a state of theirs reaches a threshold, e.g. the damage of their material,</span>
+<span class="sd">whenever the model accepts the state of its particles</span>
+<span class="sd">(:meth:`~edelweissmeshfree.models.mpmmodel.MPMModel.acceptTheStateOfTheEntities`): once per increment, at the state</span>
+<span class="sd">the increment has reached. The deactivation is part of the particle's state, so a restart restores it, and an output of</span>
+<span class="sd">the particle's result ``deactivated`` (1 or 0) shows where it is.</span>
+
+<span class="sd">Deactivation is for explicit analyses (EdelweissFE's ``NED``): a deactivated particle refuses an implicit increment, since</span>
+<span class="sd">the nodes that only deactivated particles reach would have no stiffness.</span>
+
+<span class="sd">.. code-block:: python</span>
+
+<span class="sd">    model.particleDeactivations.append(</span>
+<span class="sd">        ParticleDeactivation("fully damaged", model.particleSets["slab_all"], "omega", 0.95)</span>
+<span class="sd">    )</span>
+<span class="sd">"""</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.fieldoutput.mpresultcollector</span><span class="w"> </span><span class="kn">import</span> <span class="n">MaterialPointResultCollector</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.particles.base.baseparticle</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseParticle</span>
+
+
+<div class="viewcode-block" id="ParticleDeactivation">
+<a class="viewcode-back" href="../../../documentation/particles.html#edelweissmeshfree.particles.deactivation.ParticleDeactivation">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ParticleDeactivation</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Deactivate the particles of a set, for good, once a state of theirs reaches a threshold.</span>
+
+<span class="sd">    The criterion is :math:`\\max_k s_k \\ge s_\\mathrm{threshold}` over the components :math:`s_k` of the state</span>
+<span class="sd">    ``stateName`` of the particle (of its material point, read through</span>
+<span class="sd">    :meth:`~edelweissmeshfree.particles.base.baseparticle.BaseParticle.getResultArray`), e.g. ``"omega"``, the damage of</span>
+<span class="sd">    a damage-plasticity material, at the value its material caps it at. It is checked for the particles that are still</span>
+<span class="sd">    active whenever the model accepts the state of its particles; a particle once deactivated stays so.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    name</span>
+<span class="sd">        The name of the deactivation.</span>
+<span class="sd">    particles</span>
+<span class="sd">        The particles it watches.</span>
+<span class="sd">    stateName</span>
+<span class="sd">        The name of the state of the particles the criterion reads.</span>
+<span class="sd">    threshold</span>
+<span class="sd">        The value of the state at which a particle is deactivated.</span>
+
+<span class="sd">    Raises</span>
+<span class="sd">    ------</span>
+<span class="sd">    ValueError</span>
+<span class="sd">        If there are no particles to watch.</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">particles</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">BaseParticle</span><span class="p">],</span> <span class="n">stateName</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">threshold</span><span class="p">:</span> <span class="nb">float</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">particles</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"The particle deactivation </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> watches no particle."</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="n">name</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">stateName</span> <span class="o">=</span> <span class="n">stateName</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">threshold</span> <span class="o">=</span> <span class="n">threshold</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_particles</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">particles</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_states</span> <span class="o">=</span> <span class="n">MaterialPointResultCollector</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_particles</span><span class="p">,</span> <span class="n">stateName</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_deactivated</span> <span class="o">=</span> <span class="n">MaterialPointResultCollector</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_particles</span><span class="p">,</span> <span class="s2">"deactivated"</span><span class="p">)</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">numberOfDeactivatedParticles</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The number of its particles that are deactivated, read from their state."""</span>
+
+        <span class="k">return</span> <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">count_nonzero</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_deactivated</span><span class="o">.</span><span class="n">getCurrentResults</span><span class="p">()[:,</span> <span class="mi">0</span><span class="p">]))</span>
+
+<div class="viewcode-block" id="ParticleDeactivation.deactivateTheParticlesThatMeetTheCriterion">
+<a class="viewcode-back" href="../../../documentation/particles.html#edelweissmeshfree.particles.deactivation.ParticleDeactivation.deactivateTheParticlesThatMeetTheCriterion">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">deactivateTheParticlesThatMeetTheCriterion</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Deactivate the active particles whose state has reached the threshold, at the state they have accepted.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        int</span>
+<span class="sd">            The number of particles deactivated now.</span>
+<span class="sd">        """</span>
+
+        <span class="n">reached</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_states</span><span class="o">.</span><span class="n">getCurrentResults</span><span class="p">(),</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">threshold</span>
+        <span class="n">active</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_deactivated</span><span class="o">.</span><span class="n">getCurrentResults</span><span class="p">()[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="mf">0.0</span>
+        <span class="n">toDeactivate</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">reached</span> <span class="o">&amp;</span> <span class="n">active</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">index</span> <span class="ow">in</span> <span class="n">toDeactivate</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_particles</span><span class="p">[</span><span class="n">index</span><span class="p">]</span><span class="o">.</span><span class="n">deactivate</span><span class="p">()</span>
+        <span class="k">return</span> <span class="nb">len</span><span class="p">(</span><span class="n">toDeactivate</span><span class="p">)</span></div>
+</div>
+
+</pre></div>
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2024, Matthias Neuner.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

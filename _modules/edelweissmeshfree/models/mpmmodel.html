@@ -172,6 +172,10 @@
         <span class="c1">#: The variationally consistent integration managers, which correct the particles' test functions after every</span>
         <span class="c1">#: update of the connectivity, see :meth:`updateConnectivity`.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">vciManagers</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="c1">#: The deactivations of particles (:class:`~edelweissmeshfree.particles.deactivation.ParticleDeactivation`),</span>
+        <span class="c1">#: which deactivate the particles that meet their criterion whenever the particles have accepted their state,</span>
+        <span class="c1">#: see :meth:`acceptTheStateOfTheEntities`.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">particleDeactivations</span> <span class="o">=</span> <span class="p">[]</span>
 
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">dimension</span><span class="p">,</span> <span class="n">axisymmetric</span><span class="p">)</span>
 
@@ -349,7 +353,8 @@
 <span class="w">        </span><span class="sd">"""Let the entities accept their state, and set the new time; see</span>
 <span class="sd">        :meth:`~edelweissfe.models.femodel.FEModel.acceptTheStateOfTheEntities`. The material points and the particles</span>
 <span class="sd">        accept theirs, and their positions, across the available threads, as the elements do: each touches only its own</span>
-<span class="sd">        state.</span>
+<span class="sd">        state. Then the particles that meet the criterion of a deactivation (:attr:`particleDeactivations`) at the</span>
+<span class="sd">        state they have accepted are deactivated.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
@@ -359,6 +364,8 @@
 
         <span class="n">mapChunksInParallel</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">materialPoints</span><span class="o">.</span><span class="n">values</span><span class="p">()),</span> <span class="bp">self</span><span class="o">.</span><span class="n">_acceptStatesAndPositions</span><span class="p">)</span>
         <span class="n">mapChunksInParallel</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">particles</span><span class="o">.</span><span class="n">values</span><span class="p">()),</span> <span class="bp">self</span><span class="o">.</span><span class="n">_acceptStatesAndPositions</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">particleDeactivation</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">particleDeactivations</span><span class="p">:</span>
+            <span class="n">particleDeactivation</span><span class="o">.</span><span class="n">deactivateTheParticlesThatMeetTheCriterion</span><span class="p">()</span>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">previousTime</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">time</span>
 
