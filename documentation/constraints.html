@@ -81,6 +81,7 @@
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.addForcesOnPointsOfParticle"><code class="docutils literal notranslate"><span class="pre">addForcesOnPointsOfParticle()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.locateTheNodesOfParticles"><code class="docutils literal notranslate"><span class="pre">locateTheNodesOfParticles()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.pointsOfParticleAtLocation"><code class="docutils literal notranslate"><span class="pre">pointsOfParticleAtLocation()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.movingcartesianboundary.MovingCartesianBoundary"><code class="docutils literal notranslate"><span class="pre">MovingCartesianBoundary</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfOneParticleExplicit"><code class="docutils literal notranslate"><span class="pre">PenaltySpringsOnPointsOfOneParticleExplicit</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.penaltyspringsexplicit.GRADIENT_WITHOUT_DIRECTION"><code class="docutils literal notranslate"><span class="pre">GRADIENT_WITHOUT_DIRECTION</span></code></a></li>
 </ul>
@@ -888,6 +889,52 @@ Abaqus convention); not used otherwise.</p></li>
 </dl>
 </dd></dl>
 
+<p id="module-edelweissmeshfree.constraints.base.movingcartesianboundary">Where a plane boundary that moves along its normal is at a time, written once for all constraints with such a
+boundary.</p>
+<dl class="py class">
+<dt class="sig sig-object py" id="edelweissmeshfree.constraints.base.movingcartesianboundary.MovingCartesianBoundary">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.constraints.base.movingcartesianboundary.</span></span><span class="sig-name descname"><span class="pre">MovingCartesianBoundary</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">positionAtTimeZero</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">velocity</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/base/movingcartesianboundary.html#MovingCartesianBoundary"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.base.movingcartesianboundary.MovingCartesianBoundary" title="Link to this definition"></a></dt>
+<dd><p>A plane boundary normal to one axis of the coordinate system that moves along this axis with a constant velocity.
+At the total time <span class="math notranslate nohighlight">\(t\)</span> of the analysis it is at</p>
+<div class="math notranslate nohighlight">
+\[x_{\mathrm{boundary}}(t) = x_{\mathrm{boundary}}(0) + v\, t .\]</div>
+<p>The time runs through all steps: the boundary moves on in every step, also in one that only holds the loads, and
+does not jump between steps. Its position is given at the time 0, not at the time a constraint is created.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>positionAtTimeZero</strong> (<em>float</em>) – The position of the boundary along its axis at the time 0.</p></li>
+<li><p><strong>velocity</strong> (<em>float</em>) – The velocity of the boundary along its axis, a length per time; 0 for a boundary at rest.</p></li>
+</ul>
+</dd>
+</dl>
+<p class="rubric">Methods</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.movingcartesianboundary.MovingCartesianBoundary.positionAt" title="edelweissmeshfree.constraints.base.movingcartesianboundary.MovingCartesianBoundary.positionAt"><code class="xref py py-obj docutils literal notranslate"><span class="pre">positionAt</span></code></a>(time)</p></td>
+<td><p>The position of the boundary along its axis.</p></td>
+</tr>
+</tbody>
+</table>
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissmeshfree.constraints.base.movingcartesianboundary.MovingCartesianBoundary.positionAt">
+<span class="sig-name descname"><span class="pre">positionAt</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">time</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/base/movingcartesianboundary.html#MovingCartesianBoundary.positionAt"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.base.movingcartesianboundary.MovingCartesianBoundary.positionAt" title="Link to this definition"></a></dt>
+<dd><p>The position of the boundary along its axis.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>time</strong> (<em>float</em>) – The total time of the analysis.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The position at this time.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
 <p id="module-edelweissmeshfree.constraints.base.penaltyspringsexplicit">The penalty contact of points of one particle with an obstacle, in an explicit analysis: the force, the bound of the
 stiffness for the critical time step and the gaps over the next increment, the points and the connectivity, written
 once; a derived class gives the physics, the gap of a point, its gradient and the reach of the obstacle.</p>
@@ -1034,12 +1081,15 @@ true gap is smallest inside the increment.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfOneParticleExplicit._isWithinReach">
-<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">_isWithinReach</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">points</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/base/penaltyspringsexplicit.html#PenaltySpringsOnPointsOfOneParticleExplicit._isWithinReach"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfOneParticleExplicit._isWithinReach" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">_isWithinReach</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">points</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">time</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/base/penaltyspringsexplicit.html#PenaltySpringsOnPointsOfOneParticleExplicit._isWithinReach"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfOneParticleExplicit._isWithinReach" title="Link to this definition"></a></dt>
 <dd><p>Whether one of the points is close enough to the obstacle to take part, within the reach the constructor
 took from its <code class="docutils literal notranslate"><span class="pre">proximityFactor</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>points</strong> (<em>list</em>) – The coordinates of each point, where it is now.</p>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>points</strong> (<em>list</em>) – The coordinates of each point, where it is now.</p></li>
+<li><p><strong>time</strong> (<em>float</em>) – The total time now, for an obstacle that moves.</p></li>
+</ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>True if the obstacle is within reach.</p>
@@ -1186,7 +1236,7 @@ the constraint, and decide whether the obstacle is within reach (<a class="refer
 proximity check).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>model</strong> – The model.</p>
+<dd class="field-odd"><p><strong>model</strong> – The model, at the time the particle has moved to.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>True if the nodes of the particle’s kernel functions changed.</p>
@@ -1300,7 +1350,7 @@ proximity check).</p>
 <dd><p>the point gets no spring.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>Below this norm, the gradient of a gap has no direction</p>
+<dd class="field-odd"><p>A gradient of a gap whose norm is not above this, or not a number, has no direction</p>
 </dd>
 </dl>
 </dd></dl>
@@ -2698,15 +2748,19 @@ Only cartesian planes are supported as boundary surfaces.</p>
 to be specified in the particle definition. Note that faceIDs start (Abaqus-convention) at 1.</p></li>
 <li><p><strong>component</strong> (<em>int</em>) – The component (0 for x, 1 for y, 2 for z) of
 the displacement field that is constrained.</p></li>
-<li><p><strong>boundaryPosition</strong> (<em>float</em>) – The position of the boundary along the specified component.</p></li>
+<li><p><strong>boundaryPosition</strong> (<em>float</em>) – The position of the boundary along the specified component at the time 0, also for a constraint that is created
+later; a moving boundary has moved on since.</p></li>
 <li><p><strong>model</strong> – The simulation model.</p></li>
 <li><p><strong>location</strong> – The location on the particle to apply the constraint. Can be “center”, “face”, or “vertex”.</p></li>
 <li><p><strong>faceIDs</strong> (<em>list</em><em>[</em><em>int</em><em>]</em>) – The face IDs if location is “face”.</p></li>
 <li><p><strong>vertexIDs</strong> (<em>list</em><em>[</em><em>int</em><em>]</em>) – The vertex IDs if location is “vertex”.</p></li>
-<li><p><strong>velocity</strong> (<em>float</em>) – The velocity of the boundary along the constrained component.</p></li>
+<li><p><strong>velocity</strong> (<em>float</em>) – The velocity of the boundary along the constrained component: at the total time <code class="docutils literal notranslate"><span class="pre">t</span></code> the boundary is at
+<code class="docutils literal notranslate"><span class="pre">boundaryPosition</span> <span class="pre">+</span> <span class="pre">velocity</span> <span class="pre">*</span> <span class="pre">t</span></code>. It moves through every step
+(<a class="reference internal" href="#edelweissmeshfree.constraints.base.movingcartesianboundary.MovingCartesianBoundary" title="edelweissmeshfree.constraints.base.movingcartesianboundary.MovingCartesianBoundary"><code class="xref py py-class docutils literal notranslate"><span class="pre">MovingCartesianBoundary</span></code></a>).</p></li>
 <li><p><strong>penaltyParameter</strong> (<em>float</em>) – The penalty parameter for the constraint.</p></li>
 <li><p><strong>doProximityCheck</strong> (<em>bool</em>) – Whether to perform a proximity check before applying the constraint.</p></li>
-<li><p><strong>proximityFactor</strong> (<em>float</em>) – The factor to multiply the particle characteristic length for proximity checking.</p></li>
+<li><p><strong>proximityFactor</strong> (<em>float</em>) – The factor to multiply the particle characteristic length for proximity checking. The reach this gives is
+checked once per increment, so the particle and the boundary must not approach by more within one.</p></li>
 <li><p><strong>interpolationLinearizedAboutCenter</strong> (<em>bool</em>) – False (default): measure the field at the point and distribute the force there with the shape functions at
 the point, N. True: with the particle’s interpolation linearized about its center, G, with which the particle
 moves its own points (symmetric and conservative). See
@@ -2942,13 +2996,14 @@ in an explicit analysis as well, where the increment is zero; see
 
 <dl class="py function">
 <dt class="sig sig-object py" id="edelweissmeshfree.constraints.particlepenaltycartesianboundary.ParticlePenaltyContactCartesianBoundaryConstraintFactory">
-<span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.constraints.particlepenaltycartesianboundary.</span></span><span class="sig-name descname"><span class="pre">ParticlePenaltyContactCartesianBoundaryConstraintFactory</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">baseName</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">boundaryPosition</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">component</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">particleCollection</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">field</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">location</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'center'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">faceIDs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vertexIDs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">penaltyParameter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">100000.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">doProximityCheck</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">proximityFactor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">2.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">interpolationLinearizedAboutCenter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/particlepenaltycartesianboundary.html#ParticlePenaltyContactCartesianBoundaryConstraintFactory"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.particlepenaltycartesianboundary.ParticlePenaltyContactCartesianBoundaryConstraintFactory" title="Link to this definition"></a></dt>
+<span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.constraints.particlepenaltycartesianboundary.</span></span><span class="sig-name descname"><span class="pre">ParticlePenaltyContactCartesianBoundaryConstraintFactory</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">baseName</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">boundaryPosition</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">component</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">particleCollection</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">field</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">location</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'center'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">faceIDs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vertexIDs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">penaltyParameter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">100000.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">doProximityCheck</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">proximityFactor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">2.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">interpolationLinearizedAboutCenter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">velocity</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/particlepenaltycartesianboundary.html#ParticlePenaltyContactCartesianBoundaryConstraintFactory"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.particlepenaltycartesianboundary.ParticlePenaltyContactCartesianBoundaryConstraintFactory" title="Link to this definition"></a></dt>
 <dd><p>Factory function to create ParticlePenaltyWeakDirichlet constraints on a collection of particles.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>baseName</strong> (<em>str</em>) – The base name for the constraints.</p></li>
-<li><p><strong>boundaryPosition</strong> (<em>float</em>) – The position of the boundary along the specified component.</p></li>
+<li><p><strong>boundaryPosition</strong> (<em>float</em>) – The position of the boundary along the specified component at the time 0, also for constraints that are created
+later; a moving boundary has moved on since.</p></li>
 <li><p><strong>component</strong> (<em>int</em>) – The component (0 for x, 1 for y, 2 for z) of the boundary normal.</p></li>
 <li><p><strong>particleCollection</strong> (<em>Iterable</em><em>[</em><a class="reference internal" href="particles.html#edelweissmeshfree.particles.base.baseparticle.BaseParticle" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle"><em>BaseParticle</em></a><em>] </em><em>| </em><em>EntityBasedSurface</em>) – An iterable collection of particles or an EntityBasedSurface.</p></li>
 <li><p><strong>field</strong> (<em>str</em>) – The field to be constrained.</p></li>
@@ -2961,6 +3016,8 @@ in an explicit analysis as well, where the increment is zero; see
 <li><p><strong>proximityFactor</strong> (<em>float</em>) – The factor to multiply the particle characteristic length for proximity checking.</p></li>
 <li><p><strong>interpolationLinearizedAboutCenter</strong> (<em>bool</em>) – Passed to every constraint: False (default) the shape functions at the point, N; True the particle’s
 interpolation linearized about its center, G.</p></li>
+<li><p><strong>velocity</strong> (<em>float</em>) – The velocity of the boundary along the component, with which it moves through every step: at the total time
+<code class="docutils literal notranslate"><span class="pre">t</span></code> it is at <code class="docutils literal notranslate"><span class="pre">boundaryPosition</span> <span class="pre">+</span> <span class="pre">velocity</span> <span class="pre">*</span> <span class="pre">t</span></code>.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -3862,13 +3919,16 @@ particle, read from <code class="docutils literal notranslate"><span class="pre"
 <li><p><strong>particle</strong> (<a class="reference internal" href="particles.html#edelweissmeshfree.particles.base.baseparticle.BaseParticle" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle"><em>BaseParticle</em></a>) – The particle to which the constraint is applied.</p></li>
 <li><p><strong>component</strong> (<em>int</em>) – The component (0 for x, 1 for y, 2 for z) of
 the displacement field that is constrained.</p></li>
-<li><p><strong>boundaryPosition</strong> (<em>float</em>) – The position of the boundary along the specified component.</p></li>
+<li><p><strong>boundaryPosition</strong> (<em>float</em>) – The position of the boundary along the specified component at the time 0, also for a constraint that is created
+later; a moving boundary has moved on since.</p></li>
 <li><p><strong>model</strong> – The simulation model.</p></li>
 <li><p><strong>location</strong> (<em>str</em>) – Where the constraint acts on the particle: at its “center”, at the face given by faceID (“face”), or at the
 vertex given by vertexID (“vertex”).</p></li>
 <li><p><strong>faceID</strong> (<em>int</em>) – The face if location is “face”; face IDs start (Abaqus convention) at 1.</p></li>
 <li><p><strong>vertexID</strong> (<em>int</em>) – The vertex if location is “vertex”.</p></li>
-<li><p><strong>velocity</strong> (<em>float</em>) – The velocity of the boundary along the constrained component.</p></li>
+<li><p><strong>velocity</strong> (<em>float</em>) – The velocity of the boundary along the constrained component: at the total time <code class="docutils literal notranslate"><span class="pre">t</span></code> the boundary is at
+<code class="docutils literal notranslate"><span class="pre">boundaryPosition</span> <span class="pre">+</span> <span class="pre">velocity</span> <span class="pre">*</span> <span class="pre">t</span></code>. It moves through every step
+(<a class="reference internal" href="#edelweissmeshfree.constraints.base.movingcartesianboundary.MovingCartesianBoundary" title="edelweissmeshfree.constraints.base.movingcartesianboundary.MovingCartesianBoundary"><code class="xref py py-class docutils literal notranslate"><span class="pre">MovingCartesianBoundary</span></code></a>).</p></li>
 <li><p><strong>interpolationLinearizedAboutCenter</strong> (<em>bool</em>) – False (default): measure the field at the point and distribute the force there with the shape functions at
 the point, N. True: with the particle’s interpolation linearized about its center, G, with which the particle
 moves its own points (symmetric and conservative). See
@@ -4096,13 +4156,14 @@ not override this method).</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="edelweissmeshfree.constraints.particlelagrangiancartesianboundary.ParticleLagrangianContactCartesianBoundaryConstraintFactory">
-<span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.constraints.particlelagrangiancartesianboundary.</span></span><span class="sig-name descname"><span class="pre">ParticleLagrangianContactCartesianBoundaryConstraintFactory</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">baseName</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">boundaryPosition</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">component</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">particleCollection</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">field</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">location</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'center'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">faceID</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vertexID</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">interpolationLinearizedAboutCenter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/particlelagrangiancartesianboundary.html#ParticleLagrangianContactCartesianBoundaryConstraintFactory"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.particlelagrangiancartesianboundary.ParticleLagrangianContactCartesianBoundaryConstraintFactory" title="Link to this definition"></a></dt>
+<span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.constraints.particlelagrangiancartesianboundary.</span></span><span class="sig-name descname"><span class="pre">ParticleLagrangianContactCartesianBoundaryConstraintFactory</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">baseName</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">boundaryPosition</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">component</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">particleCollection</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">field</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">location</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'center'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">faceID</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vertexID</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">interpolationLinearizedAboutCenter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">velocity</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/particlelagrangiancartesianboundary.html#ParticleLagrangianContactCartesianBoundaryConstraintFactory"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.particlelagrangiancartesianboundary.ParticleLagrangianContactCartesianBoundaryConstraintFactory" title="Link to this definition"></a></dt>
 <dd><p>Factory function to create ParticleLagrangianWeakDirichlet constraints on a collection of particles.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>baseName</strong> (<em>str</em>) – The base name for the constraints.</p></li>
-<li><p><strong>boundaryPosition</strong> (<em>float</em>) – The position of the boundary along the specified component.</p></li>
+<li><p><strong>boundaryPosition</strong> (<em>float</em>) – The position of the boundary along the specified component at the time 0, also for constraints that are created
+later; a moving boundary has moved on since.</p></li>
 <li><p><strong>component</strong> (<em>int</em>) – The component (0 for x, 1 for y, 2 for z) of the boundary normal.</p></li>
 <li><p><strong>particleCollection</strong> (<em>Iterable</em><em>[</em><a class="reference internal" href="particles.html#edelweissmeshfree.particles.base.baseparticle.BaseParticle" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle"><em>BaseParticle</em></a><em>] </em><em>| </em><em>EntityBasedSurface</em>) – An iterable collection of particles or an EntityBasedSurface.</p></li>
 <li><p><strong>field</strong> (<em>str</em>) – The field to be constrained.</p></li>
@@ -4112,6 +4173,8 @@ not override this method).</p>
 <li><p><strong>vertexID</strong> (<em>int</em>) – The vertex ID if location is “vertex”.</p></li>
 <li><p><strong>interpolationLinearizedAboutCenter</strong> (<em>bool</em>) – Passed to every constraint: False (default) the shape functions at the point, N; True the particle’s
 interpolation linearized about its center, G.</p></li>
+<li><p><strong>velocity</strong> (<em>float</em>) – The velocity of the boundary along the component, with which it moves through every step: at the total time
+<code class="docutils literal notranslate"><span class="pre">t</span></code> it is at <code class="docutils literal notranslate"><span class="pre">boundaryPosition</span> <span class="pre">+</span> <span class="pre">velocity</span> <span class="pre">*</span> <span class="pre">t</span></code>.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -4819,15 +4882,19 @@ boundary gives the gap (<a class="reference internal" href="#edelweissmeshfree.c
 <li><p><strong>name</strong> (<em>str</em>) – Name of the constraint.</p></li>
 <li><p><strong>particle</strong> (<a class="reference internal" href="particles.html#edelweissmeshfree.particles.base.baseparticle.BaseParticle" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle"><em>BaseParticle</em></a>) – The particle to which the constraint is applied.</p></li>
 <li><p><strong>component</strong> (<em>int</em>) – The component (0 for x, 1 for y, 2 for z) of the displacement field.</p></li>
-<li><p><strong>boundaryPosition</strong> (<em>float</em>) – The position of the boundary along the specified component.</p></li>
+<li><p><strong>boundaryPosition</strong> (<em>float</em>) – The position of the boundary along the specified component at the time 0, also for a constraint that is created
+later; a moving boundary has moved on since.</p></li>
 <li><p><strong>model</strong> (<a class="reference internal" href="models.html#edelweissmeshfree.models.mpmmodel.MPMModel" title="edelweissmeshfree.models.mpmmodel.MPMModel"><em>MPMModel</em></a>) – The simulation model.</p></li>
 <li><p><strong>location</strong> (<em>str</em>) – The location on the particle to apply the constraint (“center”, “face”, “vertex”).</p></li>
 <li><p><strong>faceIDs</strong> (<em>list</em><em>[</em><em>int</em><em>]</em>) – The face IDs if location is “face”.</p></li>
 <li><p><strong>vertexIDs</strong> (<em>list</em><em>[</em><em>int</em><em>]</em>) – The vertex IDs if location is “vertex”.</p></li>
-<li><p><strong>velocity</strong> (<em>float</em>) – The velocity of the boundary along the constrained component.</p></li>
+<li><p><strong>velocity</strong> (<em>float</em>) – The velocity of the boundary along the constrained component: at the total time <code class="docutils literal notranslate"><span class="pre">t</span></code> the boundary is at
+<code class="docutils literal notranslate"><span class="pre">boundaryPosition</span> <span class="pre">+</span> <span class="pre">velocity</span> <span class="pre">*</span> <span class="pre">t</span></code>. It moves through every step
+(<a class="reference internal" href="#edelweissmeshfree.constraints.base.movingcartesianboundary.MovingCartesianBoundary" title="edelweissmeshfree.constraints.base.movingcartesianboundary.MovingCartesianBoundary"><code class="xref py py-class docutils literal notranslate"><span class="pre">MovingCartesianBoundary</span></code></a>).</p></li>
 <li><p><strong>penaltyParameter</strong> (<em>float</em>) – The penalty stiffness.</p></li>
 <li><p><strong>doProximityCheck</strong> (<em>bool</em>) – Whether to perform a proximity check to deactivate distant constraints.</p></li>
-<li><p><strong>proximityFactor</strong> (<em>float</em>) – The factor for proximity checking distance.</p></li>
+<li><p><strong>proximityFactor</strong> (<em>float</em>) – The factor for proximity checking distance. The reach this gives is checked once per increment, so the particle
+and the boundary must not approach by more within one.</p></li>
 <li><p><strong>interpolationLinearizedAboutCenter</strong> (<em>bool</em>) – False (default): measure the field at the point and distribute the force there with the shape functions at
 the point, N. True: with the particle’s interpolation linearized about its center, G, with which the particle
 moves its own points (symmetric and conservative). See
@@ -4876,11 +4943,14 @@ pointing away from the boundary, the same for every point.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissmeshfree.constraints.explicit.particlepenaltycartesianboundaryexplicit.ParticlePenaltyCartesianBoundaryConstraintExplicit._isWithinReach">
-<span class="sig-name descname"><span class="pre">_isWithinReach</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">points</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/explicit/particlepenaltycartesianboundaryexplicit.html#ParticlePenaltyCartesianBoundaryConstraintExplicit._isWithinReach"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.explicit.particlepenaltycartesianboundaryexplicit.ParticlePenaltyCartesianBoundaryConstraintExplicit._isWithinReach" title="Link to this definition"></a></dt>
-<dd><p>Whether one of the points is within reach of the boundary, at its position at the start, on either side.</p>
+<span class="sig-name descname"><span class="pre">_isWithinReach</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">points</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">time</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/explicit/particlepenaltycartesianboundaryexplicit.html#ParticlePenaltyCartesianBoundaryConstraintExplicit._isWithinReach"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.explicit.particlepenaltycartesianboundaryexplicit.ParticlePenaltyCartesianBoundaryConstraintExplicit._isWithinReach" title="Link to this definition"></a></dt>
+<dd><p>Whether one of the points is within reach of the boundary where it is at a time, on either side.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>points</strong> (<em>list</em>) – The coordinates of each point.</p>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>points</strong> (<em>list</em>) – The coordinates of each point.</p></li>
+<li><p><strong>time</strong> (<em>float</em>) – The total time the points are at, for the position of the moving boundary.</p></li>
+</ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>True if the boundary is within reach.</p>
@@ -4895,9 +4965,11 @@ pointing away from the boundary, the same for every point.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="edelweissmeshfree.constraints.explicit.particlepenaltycartesianboundaryexplicit.ParticleExplicitPenaltyCartesianBoundaryConstraintFactory">
-<span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.constraints.explicit.particlepenaltycartesianboundaryexplicit.</span></span><span class="sig-name descname"><span class="pre">ParticleExplicitPenaltyCartesianBoundaryConstraintFactory</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">baseName</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">boundaryPosition</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">component</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">particleCollection</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">field</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">location</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'center'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">faceIDs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vertexIDs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">penaltyParameter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">100000.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">doProximityCheck</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">proximityFactor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">2.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">interpolationLinearizedAboutCenter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/explicit/particlepenaltycartesianboundaryexplicit.html#ParticleExplicitPenaltyCartesianBoundaryConstraintFactory"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.explicit.particlepenaltycartesianboundaryexplicit.ParticleExplicitPenaltyCartesianBoundaryConstraintFactory" title="Link to this definition"></a></dt>
-<dd><p>Factory function to create ParticleExplicitPenaltyContactCartesianBoundaryConstraint; <code class="docutils literal notranslate"><span class="pre">interpolationLinearizedAboutCenter</span></code>
-is passed to every constraint.</p>
+<span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.constraints.explicit.particlepenaltycartesianboundaryexplicit.</span></span><span class="sig-name descname"><span class="pre">ParticleExplicitPenaltyCartesianBoundaryConstraintFactory</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">baseName</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">boundaryPosition</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">component</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">particleCollection</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">field</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">location</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'center'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">faceIDs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vertexIDs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">penaltyParameter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">100000.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">doProximityCheck</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">proximityFactor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">2.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">interpolationLinearizedAboutCenter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">velocity</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/explicit/particlepenaltycartesianboundaryexplicit.html#ParticleExplicitPenaltyCartesianBoundaryConstraintFactory"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.explicit.particlepenaltycartesianboundaryexplicit.ParticleExplicitPenaltyCartesianBoundaryConstraintFactory" title="Link to this definition"></a></dt>
+<dd><p>Factory function to create ParticlePenaltyCartesianBoundaryConstraintExplicit constraints on a collection of
+particles; <code class="docutils literal notranslate"><span class="pre">interpolationLinearizedAboutCenter</span></code> is passed to every constraint. <code class="docutils literal notranslate"><span class="pre">boundaryPosition</span></code> is the
+position of the boundary at the time 0, also for constraints that are created later; with the <code class="docutils literal notranslate"><span class="pre">velocity</span></code> it moves
+through every step, to <code class="docutils literal notranslate"><span class="pre">boundaryPosition</span> <span class="pre">+</span> <span class="pre">velocity</span> <span class="pre">*</span> <span class="pre">t</span></code> at the total time <code class="docutils literal notranslate"><span class="pre">t</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -4914,6 +4986,7 @@ is passed to every constraint.</p>
 <li><p><strong>doProximityCheck</strong> (<em>bool</em>)</p></li>
 <li><p><strong>proximityFactor</strong> (<em>float</em>)</p></li>
 <li><p><strong>interpolationLinearizedAboutCenter</strong> (<em>bool</em>)</p></li>
+<li><p><strong>velocity</strong> (<em>float</em>)</p></li>
 </ul>
 </dd>
 </dl>
@@ -4989,11 +5062,14 @@ moves its own points (symmetric and conservative). See
 
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissmeshfree.constraints.explicit.particlepenaltyrigidbodycontactexplicit.ParticlePenaltyContactImplicitSurfaceConstraintExplicit._isWithinReach">
-<span class="sig-name descname"><span class="pre">_isWithinReach</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">points</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/explicit/particlepenaltyrigidbodycontactexplicit.html#ParticlePenaltyContactImplicitSurfaceConstraintExplicit._isWithinReach"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.explicit.particlepenaltyrigidbodycontactexplicit.ParticlePenaltyContactImplicitSurfaceConstraintExplicit._isWithinReach" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">_isWithinReach</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">points</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">time</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/explicit/particlepenaltyrigidbodycontactexplicit.html#ParticlePenaltyContactImplicitSurfaceConstraintExplicit._isWithinReach"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.explicit.particlepenaltyrigidbodycontactexplicit.ParticlePenaltyContactImplicitSurfaceConstraintExplicit._isWithinReach" title="Link to this definition"></a></dt>
 <dd><p>Whether the signed distance of one of the points to the surface is below the reach.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>points</strong> (<em>list</em>) – The coordinates of each point.</p>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>points</strong> (<em>list</em>) – The coordinates of each point.</p></li>
+<li><p><strong>time</strong> (<em>float</em>) – The total time; unused, the surface does not move.</p></li>
+</ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>True if the surface is within reach.</p>

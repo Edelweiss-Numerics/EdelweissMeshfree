@@ -82,6 +82,9 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.variables.scalarvariable</span><span class="w"> </span><span class="kn">import</span> <span class="n">ScalarVariable</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.constraints.base.mpmconstraintbase</span><span class="w"> </span><span class="kn">import</span> <span class="n">MPMConstraintBase</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.constraints.base.penaltyspringsexplicit</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">GRADIENT_WITHOUT_DIRECTION</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.constraints.base.pointsofparticles</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">pointsOfParticleAtLocation</span><span class="p">,</span>
 <span class="p">)</span>
@@ -235,6 +238,9 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">computeKernels</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">U_np</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">dU</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">P</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">K</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">timeStep</span><span class="p">:</span> <span class="n">TimeStep</span><span class="p">):</span>
         <span class="n">K_UU</span> <span class="o">=</span> <span class="n">K</span><span class="o">.</span><span class="n">reshape</span><span class="p">((</span><span class="bp">self</span><span class="o">.</span><span class="n">nDof</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nDof</span><span class="p">))</span>
 
+        <span class="c1"># the force of this evaluation, summed over the points in contact</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">reactionForce</span> <span class="o">=</span> <span class="mf">0.0</span>
+
         <span class="k">for</span> <span class="n">constrained_point</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_constrained_points</span><span class="p">:</span>
 
             <span class="c1"># 1. Geometry at t_n</span>
@@ -242,13 +248,12 @@
             <span class="n">grad</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_gradient_function</span><span class="p">(</span><span class="n">constrained_point</span><span class="p">)</span>
 
             <span class="n">grad_norm</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">grad</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">grad_norm</span> <span class="o">&lt;</span> <span class="mf">1e-14</span><span class="p">:</span>
-                <span class="c1"># Fallback for singularity</span>
-                <span class="n">normal</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span><span class="p">)</span>
-                <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
-                    <span class="n">normal</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="mf">1.0</span>
-            <span class="k">else</span><span class="p">:</span>
-                <span class="n">normal</span> <span class="o">=</span> <span class="n">grad</span> <span class="o">/</span> <span class="n">grad_norm</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">grad_norm</span> <span class="o">&gt;</span> <span class="n">GRADIENT_WITHOUT_DIRECTION</span><span class="p">:</span>
+                <span class="c1"># no normal, no direction to push the point: no spring, as in the explicit variant. Asked this way</span>
+                <span class="c1"># round, it also holds for a gradient that is not a number, e.g. (x - c) / |x - c| at the center c of a</span>
+                <span class="c1"># sphere.</span>
+                <span class="k">continue</span>
+            <span class="n">normal</span> <span class="o">=</span> <span class="n">grad</span> <span class="o">/</span> <span class="n">grad_norm</span>
 
             <span class="c1"># 2. Kinematics (Displacement Increment)</span>
             <span class="n">interpolation</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">interpolationVectorAtPointOf</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_particle</span><span class="p">,</span> <span class="n">constrained_point</span><span class="p">)</span><span class="o">.</span><span class="n">flatten</span><span class="p">()</span>
@@ -267,13 +272,9 @@
                 <span class="n">start_idx</span> <span class="o">=</span> <span class="n">i</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span>
                 <span class="n">dg_dU</span><span class="p">[</span><span class="n">start_idx</span> <span class="p">:</span> <span class="n">start_idx</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span><span class="p">]</span> <span class="o">=</span> <span class="n">interpolation</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">*</span> <span class="n">constraint_vec</span>
 
-            <span class="c1"># Update Force (Using += just like original)</span>
+            <span class="c1"># the penalty spring of this point: its force and its stiffness</span>
             <span class="n">P</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_penaltyParameter</span> <span class="o">*</span> <span class="n">dg_dU</span> <span class="o">*</span> <span class="n">g</span>
-
-            <span class="c1"># Update Stiffness (Using += just like original)</span>
-            <span class="n">K_update</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_penaltyParameter</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">dg_dU</span><span class="p">,</span> <span class="n">dg_dU</span><span class="p">)</span>
-
-            <span class="n">K_UU</span> <span class="o">+=</span> <span class="n">K_update</span>
+            <span class="n">K_UU</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_penaltyParameter</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">dg_dU</span><span class="p">,</span> <span class="n">dg_dU</span><span class="p">)</span>
 
             <span class="bp">self</span><span class="o">.</span><span class="n">reactionForce</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_penaltyParameter</span> <span class="o">*</span> <span class="n">g</span></div>
 </div>
