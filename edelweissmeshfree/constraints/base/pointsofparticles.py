@@ -51,8 +51,8 @@ apart. A contact of points of one particle with an obstacle in an explicit analy
 :class:`~edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfOneParticleExplicit`, which
 owns the force, the bound and the gaps over the next increment: a new one is then its physics -- the gap and its
 gradient -- and a constructor. The support
-:class:`~edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet` gives its springs per
-particle the same way.
+:class:`~edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet` gives the springs of
+all its particles the same way, as if they were points of one particle that reaches all nodes of the constraint.
 """
 
 from collections.abc import Iterable
@@ -202,7 +202,8 @@ class SpringsOnPointsOfParticle:
     with (:meth:`~edelweissmeshfree.constraints.base.mpmconstraintbase.MPMConstraintBase.interpolationVectorAtPointOf`).
     """
 
-    #: The vectors of the points of the springs, one row per spring: ``nSprings x nNodesOfTheParticle``, those the
+    #: The vectors of the points of the springs, one row per spring: ``nSprings x nNodesOfTheParticle``, dense or a SciPy
+    #: sparse matrix, those the
     #: constraint measures and distributes with
     #: (:meth:`~edelweissmeshfree.constraints.base.mpmconstraintbase.MPMConstraintBase.interpolationVectorAtPointOf`).
     interpolations: np.ndarray
