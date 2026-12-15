@@ -32,13 +32,14 @@
 #
 #  The full text of the license can be found in the file LICENSE.md at
 #  the top level directory of EdelweissMeshfree.
-"""The two operations every constraint on points of particles needs besides its own physics: where the nodes of its
+"""What every constraint on points of particles needs besides its own physics: the points, where the nodes of its
 particles sit in its block, and how a force on a point of a particle reaches those nodes.
 
-A constraint that measures a point of a particle -- a vertex held by a support, a vertex in contact -- acts on the nodes
-of the particle's kernel functions, which change as the particle moves. Its block holds each of these nodes once
-(:func:`locateTheNodesOfParticles`). A force on the point reaches the nodes with the vector the constraint chose for
-the point (:func:`addForcesOnPointsOfParticle`;
+The points a user names on a particle are its center, the centers of its faces or its vertices
+(:func:`pointsOfParticleAtLocation`). A constraint that measures a point of a particle -- the center of a face held by
+a support, a vertex in contact -- acts on the nodes of the particle's kernel functions, which change as the particle
+moves. Its block holds each of these nodes once (:func:`locateTheNodesOfParticles`). A force on the point reaches the
+nodes with the vector the constraint chose for the point (:func:`addForcesOnPointsOfParticle`;
 :meth:`~edelweissmeshfree.constraints.base.mpmconstraintbase.MPMConstraintBase.interpolationVectorAtPointOf`): the
 shape functions at the point, or the particle's interpolation linearized about its center, with which it moves the
 point, the transpose of the point's motion, so that a penalty on the point has a symmetric stiffness and does no work
@@ -56,12 +57,76 @@ particle the same way.
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from numbers import Integral
 
 import numpy as np
 from edelweissfe.constraints.base.penaltysprings import (
     SpringGradientOnSharedNodes,
     addBoundOfAbsoluteStiffnessOfSprings,
 )
+
+from edelweissmeshfree.particles.base.baseparticle import BaseParticle
+
+
+def pointsOfParticleAtLocation(
+    particle: BaseParticle,
+    location: str,
+    faceIDs: int | list[int] | None = None,
+    vertexIDs: int | list[int] | None = None,
+) -> list[np.ndarray]:
+    """The points of a particle a constraint acts on, where the particle is now: its center, the centers of some of its
+    faces, or some of its vertices.
+
+    Parameters
+    ----------
+    particle
+        The particle.
+    location
+        ``"center"``, ``"face"`` (the centers of the faces ``faceIDs``) or ``"vertex"`` (the vertices ``vertexIDs``).
+    faceIDs
+        The faces, one or a list, if ``location`` is ``"face"``, numbered from 1 as the particle numbers them (the
+        Abaqus convention); not used otherwise.
+    vertexIDs
+        The indices of the vertices, one or a list, if ``location`` is ``"vertex"``; not used otherwise.
+
+    Returns
+    -------
+    list[numpy.ndarray]
+        The coordinates of each point. They may be views of the coordinates the particle holds, which move with it.
+
+    Raises
+    ------
+    ValueError
+        If ``location`` is none of the three, or if its points are not named by at least one valid ID.
+    """
+
+    if location == "center":
+        return [particle.getCenterCoordinates()]
+
+    if location == "face":
+        faceIDs = [faceIDs] if isinstance(faceIDs, Integral) else faceIDs
+        if (
+            faceIDs is None
+            or len(faceIDs) == 0
+            or not all(isinstance(faceID, Integral) and faceID >= 1 for faceID in faceIDs)
+        ):
+            raise ValueError("The location 'face' needs faceIDs, one face ID (from 1) or a list that is not empty.")
+        return [particle.getFaceCoordinates(faceID) for faceID in faceIDs]
+
+    if location == "vertex":
+        vertexIDs = [vertexIDs] if isinstance(vertexIDs, Integral) else vertexIDs
+        if (
+            vertexIDs is None
+            or len(vertexIDs) == 0
+            or not all(isinstance(vertexID, Integral) for vertexID in vertexIDs)
+        ):
+            raise ValueError(
+                "The location 'vertex' needs vertexIDs, one vertex index or a list of vertex indices that is not empty."
+            )
+        vertices = particle.getVertexCoordinates()
+        return [vertices[vertexID] for vertexID in vertexIDs]
+
+    raise ValueError("The location on a particle must be 'center', 'face' or 'vertex', not {!r}.".format(location))
 
 
 def locateTheNodesOfParticles(kernelFunctionsOfParticles: Iterable[list], localIndexOfNode: dict) -> list[np.ndarray]:

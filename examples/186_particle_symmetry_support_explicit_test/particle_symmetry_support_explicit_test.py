@@ -49,6 +49,11 @@ than for the same number of increments. A refinement study found it shrinking wi
 for particles of 10, 5 and 2.5 mm, when the support still distributed its force with the shape functions at the
 vertices; here the wall and the support measure and distribute with the particles' interpolation linearized about their
 centers (``interpolationLinearizedAboutCenter``), the vector that moves the vertices, which makes them conservative.
+
+For a symmetry plane, the points to hold are the centers of the faces of the particles on it (``constrain="faces"``,
+example 191): the vertices also hold the shear of these particles along the plane. This example keeps the vertices,
+since it is about the stiffness of the support, and the numbers above and its gold file are those of vertices held with
+that penalty.
 """
 
 import argparse

@@ -73,34 +73,47 @@ short against the rise of the contact force.
 Supports and symmetry planes
 ----------------------------
 
-The particles have no nodes on their boundary, so they are held by penalty constraints at points: the vertices of the
-particles on a face.
+The particles have no nodes on their boundary, so they are held by penalty constraints at points of their own: the
+centres of their faces on a symmetry plane, the vertices on a supported edge.
 :class:`~edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet` acts in an explicit
 analysis as a support: it holds the given displacement components of its points at their initial positions. It does
 so only for the displacement with every prescribed value zero (``{0: 0.0}``); ``NED`` refuses any other, since an
-explicit analysis prescribes motion through velocities. The
-vertices of a hexahedral particle on its faces are ``[0, 3, 4, 7]`` (x min), ``[1, 2, 5, 6]`` (x max), ``[0, 1, 4, 5]``
-(y min) and ``[2, 3, 6, 7]`` (y max):
+explicit analysis prescribes motion through velocities. The faces of a hexahedral particle are numbered as those of an
+element in Abaqus: the symmetry planes hold face 6 (x min) and face 3 (y min). The supported edges hold the vertices
+``[1, 2, 5, 6]`` (x max) and ``[2, 3, 6, 7]`` (y max):
 
 .. literalinclude:: ../../../examples/191_fe_projectile_on_rkpm_slab_test/fe_projectile_on_rkpm_slab_test.py
     :language: python
     :pyobject: holdTheSlab
 
-A vertex moves with the particle's own deformation, its centre displacement and its smoothed deformation gradient:
-by :math:`\sum_I G_I \Delta\boldsymbol{U}_I` in an increment, with the particle's shape functions linearized about its
-centre :math:`G_I`
+A vertex, or the centre of a face, moves with the particle's own deformation, its centre displacement and its smoothed
+deformation gradient: by :math:`\sum_I G_I \Delta\boldsymbol{U}_I` in an increment, with the particle's shape functions
+linearized about its centre :math:`G_I`
 (:meth:`~edelweissmeshfree.particles.base.baseparticle.BaseParticle.getInterpolationVectorLinearizedAboutCenter`),
-not with the shape functions at the vertex. With ``interpolationLinearizedAboutCenter=True`` the support (and the
-contact below, always) distributes its force with the same :math:`G_I`, the transpose of the vertex motion: its penalty
-stiffness is symmetric and it does no work over a closed cycle of motion
+not with the shape functions at the point. With ``interpolationLinearizedAboutCenter=True`` the support (and the
+contact below, always) distributes its force with the same :math:`G_I`, the transpose of the motion of the point: its
+penalty stiffness is symmetric and it does no work over a closed cycle of motion
 (``edelweissmeshfree/constraints/test/vertexpenaltywork_test.py``). The default distributes the force with the shape
-functions at the vertex, which is not conservative: it feeds energy into the particles at the supports, and a crushed,
+functions at the point, which is not conservative: it feeds energy into the particles at the supports, and a crushed,
 soft particle there blows up, whatever the time increment. This model therefore opts in for every support.
 
-Constrain the vertices, not the centres: the centres lie half a particle off the plane and move with Poisson's
-effect. The support penalty must be stiff against the material next to it, or the plane gives way and springs back
-(example 186), and below the limit :math:`2\sqrt{m/k}` of the time increment. The projectile's nodes on the symmetry
-planes are held by ordinary Dirichlet conditions (``edelweissfe.stepactions.dirichlet``), which ``NED`` enforces.
+Which points to hold matters on a symmetry plane:
+
+- Not the centres of the particles: they lie half a particle off the plane and move with Poisson's effect.
+- Not the vertices on the plane: they hold more than the plane does. Their differences hold the derivative of the normal
+  displacement along the plane, which the particle has only at its centre, half a particle off the plane, where it does
+  not vanish. The particles along the plane are then too stiff: they carry stresses the concrete next to them does not,
+  and are damaged early, far from the impact.
+- The centres of the faces on the plane (``constrain="faces"``): one point per face holds the normal displacement of the
+  face, and leaves its derivative along the plane free.
+
+At the supported edges the face is meant to be held as a whole, so the vertices are held there.
+
+The support penalty is per point: the one at the centre of a face is four times that of a vertex, so that a face
+resists a normal displacement with the same stiffness either way. It must be stiff against the material next to it, or
+the plane gives way and springs back (example 186), and below the limit :math:`2\sqrt{m/k}` of the time increment. The
+projectile's nodes on the symmetry planes are held by ordinary Dirichlet conditions
+(``edelweissfe.stepactions.dirichlet``), which ``NED`` enforces.
 
 The contact
 -----------
@@ -201,7 +214,8 @@ the projectile's momentum followed the contact impulse to round-off; halving the
 by about a hundredth of a millimetre, a tenfold larger or smaller penalty by a few tenths of a millimetre, of the order
 of the change of the overlap; the deepest overlap was about a tenth of the search distance and no point was found
 inside; the quarter model followed the whole one to a few tenths of a millimetre. A run resumed from a checkpoint after
-an interruption followed the uninterrupted one.
+an interruption followed the uninterrupted one. These checks, and the run below, still held the symmetry planes at the
+vertices of the particles.
 
 The critical time step of the particles costs a small share of an increment: the particles bound the row
 sums of their absolute stiffness node by node, and only when the margin policy asks for it.

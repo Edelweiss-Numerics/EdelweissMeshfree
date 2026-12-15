@@ -197,6 +197,20 @@ CONSTRAINTS = {
         ),
         None,
     ),
+    "ParticlePenaltyWeakDirichlet on faces": (
+        lambda model: ParticlePenaltyWeakDirichlet(
+            "c",
+            model,
+            PARTICLES[1:],
+            FIELD,
+            {0: 0.03},
+            PENALTY,
+            constrain="faces",
+            faceIDs=[2, 4],
+            interpolationLinearizedAboutCenter=True,
+        ),
+        None,
+    ),
     "ParticlePenaltyEqualValue": (
         lambda model: ParticlePenaltyEqualValue("c", model, PARTICLES, FIELD, [0, 1], PENALTY),
         None,
@@ -380,6 +394,41 @@ def test_lagrangian_weak_dirichlet_at_a_vertex_measures_the_field_at_the_vertex(
     ]
     assert atVertex != pytest.approx(atCenter, rel=1e-3), "the check is vacuous if the field is even"
     assert P[-1] == pytest.approx(atVertex - 0.1 * TIMESTEP.stepProgressIncrement, rel=1e-12)
+
+
+def test_penalty_weak_dirichlet_on_a_face_measures_the_field_at_the_center_of_the_face(model):
+    """With the nodes moved unevenly, in an implicit increment: the force of the spring on a face is the penalty times
+    the field at the center of the face, with the particle's interpolation linearized about its center, less the
+    prescribed increment; not the field at the center of the particle."""
+
+    particle = PARTICLES[1]
+    constraint = _connected(
+        ParticlePenaltyWeakDirichlet(
+            "c",
+            model,
+            [particle],
+            FIELD,
+            {0: 0.1},
+            PENALTY,
+            constrain="faces",
+            faceIDs=[2],
+            interpolationLinearizedAboutCenter=True,
+        )
+    )
+
+    nodes = list(constraint.nodes)
+    state = np.zeros(constraint.nDof)
+    state[0::2] = [0.1 * node.coordinates[0] ** 2 + 0.05 * node.coordinates[1] for node in nodes]
+    U_np, dU = stateInAnIncrement(constraint, state, 1)
+
+    P, _ = residualContributionAndTangent(constraint, U_np, dU, TIMESTEP)
+
+    nodalValues = [state[2 * nodes.index(kf.node)] for kf in particle.kernelFunctions]
+    centerOfTheFace = 0.5 * (particle.vertices[1] + particle.vertices[2])
+    atTheFace = particle.getInterpolationVectorLinearizedAboutCenter(centerOfTheFace) @ nodalValues
+    atTheCenter = particle.getInterpolationVector(particle.center) @ nodalValues
+    assert atTheFace != pytest.approx(atTheCenter, rel=1e-3), "the check is vacuous if the field is even"
+    assert P[0::2].sum() == pytest.approx(PENALTY * (atTheFace - 0.1 * TIMESTEP.stepProgressIncrement), rel=1e-12)
 
 
 def test_lagrangian_cartesian_boundary_at_a_vertex_measures_the_gap_at_the_vertex(model):

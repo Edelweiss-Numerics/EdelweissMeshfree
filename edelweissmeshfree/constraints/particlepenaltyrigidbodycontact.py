@@ -7,6 +7,9 @@ from edelweissfe.timesteppers.timestep import TimeStep
 from edelweissfe.variables.scalarvariable import ScalarVariable
 
 from edelweissmeshfree.constraints.base.mpmconstraintbase import MPMConstraintBase
+from edelweissmeshfree.constraints.base.pointsofparticles import (
+    pointsOfParticleAtLocation,
+)
 from edelweissmeshfree.models.mpmmodel import MPMModel
 from edelweissmeshfree.particles.base.baseparticle import (
     BaseParticle,
@@ -85,19 +88,7 @@ class ParticlePenaltyContactImplicitSurfaceConstraint(MPMConstraintBase):
         self.reactionForce = 0.0
 
         def _getConstraintLocations():
-            if location == "center":
-                constraintLocation = [particle.getCenterCoordinates()]
-            elif location == "face":
-                if faceIDs is None:
-                    raise ValueError("faceID must be specified when location is 'face'.")
-                ids = [faceIDs] if isinstance(faceIDs, int) else faceIDs
-                constraintLocation = [particle.getFaceCoordinates(idx) for idx in ids]
-            elif location == "vertex":
-                if vertexIDs is None:
-                    raise ValueError("vertexID must be specified when location is 'vertex'.")
-                ids = [vertexIDs] if isinstance(vertexIDs, int) else vertexIDs
-                constraintLocation = [particle.getVertexCoordinates()[idx] for idx in ids]
-            return constraintLocation
+            return pointsOfParticleAtLocation(particle, location, faceIDs, vertexIDs)
 
         self._getConstraintLocations = _getConstraintLocations
         self._constrained_points = self._getConstraintLocations()
