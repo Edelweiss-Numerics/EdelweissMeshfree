@@ -10,6 +10,7 @@ from edelweissmeshfree.constraints.base.pointsofparticles import (
     addBoundOfAbsoluteStiffnessOfPointsOfParticle,
     addForcesOfSpringsOnPointsOfParticle,
     locateTheNodesOfParticles,
+    pointsOfParticleAtLocation,
 )
 from edelweissmeshfree.models.mpmmodel import MPMModel
 from edelweissmeshfree.particles.base.baseparticle import BaseParticle
@@ -58,15 +59,24 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
     the particles sets the critical time step, about :math:`2 \sqrt{m / k}` with :math:`m` the mass a constrained point
     carries; see example 186.
 
-    **Which points to hold.** The particle moves a point of its own by its displacement and its gradient at its
-    center, :math:`\boldsymbol{u}_c + \nabla\boldsymbol{u}_c \cdot (\boldsymbol{X} - \boldsymbol{X}_c)`. Holding a
-    component at all vertices of a face therefore holds more than the face: the differences between the vertices hold
-    the gradient of that component along the face, at the particle's center, half a particle away from the face, where
-    it does not vanish. On a symmetry plane, which holds the normal component on the plane only, the particles along
-    the plane can then neither shear along it nor tilt their faces on it; too stiff, they carry stresses the material
-    next to them does not, and fail early. Hold a symmetry plane at the centers of the particles' faces on it
-    (``constrain="faces"``), one point per face: the normal motion of the face is held, the gradient of the particle is
-    free.
+    **Which points to hold.** Hold a symmetry plane at the centers of the particles' faces on it, one point per face,
+    with the interpolation that moves them: ``constrain="faces"`` and ``interpolationLinearizedAboutCenter=True``.
+
+    - *The centers of the faces, not their vertices.* The particle moves a point of its own by its displacement and its
+      gradient at its center, :math:`\boldsymbol{u}_c + \nabla\boldsymbol{u}_c \cdot (\boldsymbol{X} -
+      \boldsymbol{X}_c)`. With :math:`n` the normal of the plane, the center of a face holds one combination of the two,
+      the normal displacement :math:`u_n` of the face. The vertices of the face hold more: their differences hold the
+      derivative of :math:`u_n` along the face. On the plane itself this derivative vanishes, but the particle has only
+      the one at its center, half a particle off the plane, where it does not. The particles along the plane are then
+      too stiff, carry stresses the material next to them does not, and fail early. This holds where the point is
+      measured as the particle moves it, which is always so in an explicit analysis, and in an implicit one with
+      ``interpolationLinearizedAboutCenter``. The default of an implicit analysis measures the field of the kernel
+      functions at the vertices instead, which are on the plane.
+    - *With the linearized interpolation.* In an explicit analysis the center of a face, like a vertex, is where the
+      particle has moved it with :math:`\boldsymbol{G}`. The default distributes the force with :math:`\boldsymbol{N}`,
+      which is not conservative (see above).
+
+    At a clamped edge, hold the vertices: there the face is meant to be held as a whole, its rotation included.
 
     Parameters
     ----------
@@ -81,7 +91,9 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
     prescribedStepDelta
         The dictionary containing the prescribed bc components for the field in the present load step.
     penaltyParameter
-        The penalty parameter value.
+        The stiffness of the spring at each constrained point. It is per point: a face held at its center resists a
+        normal translation with one spring, a face held at its vertices with two (2D) or four (3D). To hold it as
+        stiffly, the one at its center needs two or four times the penalty.
     constrain
         The points of each particle that are held: "center", its center; "faces", the centers of the faces
         ``faceIDs``; a list of vertex indices, those vertices (at least one).
@@ -126,19 +138,17 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
         self._localNodesOfParticle = []
         #: Per constrained particle, its kernel functions as of the last :meth:`updateConnectivity`.
         self._kernelFunctionsOfParticle = []
-        self._constrainVertices = None
-        self._constrainFaces = None
-        if constrain == "faces":
-            if not isinstance(faceIDs, list) or not faceIDs or not all(isinstance(i, int) and i >= 1 for i in faceIDs):
-                raise ValueError("Constrain 'faces' needs faceIDs, a list of face IDs (from 1) that is not empty.")
-            self._constrainFaces = faceIDs
-        elif faceIDs is not None:
+        if constrain != "faces" and faceIDs is not None:
             raise ValueError("faceIDs are given only with constrain 'faces'.")
+        #: The constrained points of each particle, as
+        #: :func:`~edelweissmeshfree.constraints.base.pointsofparticles.pointsOfParticleAtLocation` names them.
+        self._location, self._faceIDs, self._vertexIDs = "center", faceIDs, None
+        if constrain == "faces":
+            self._location = "face"
+        elif isinstance(constrain, list):
+            self._location, self._vertexIDs = "vertex", constrain
         elif constrain != "center":
-            # an empty list would constrain nothing, and is not taken for "center" either
-            if not isinstance(constrain, list) or not constrain or not all(isinstance(i, int) for i in constrain):
-                raise ValueError("Constrain must be 'center', 'faces' or a list of vertex indices that is not empty.")
-            self._constrainVertices = constrain
+            raise ValueError("Constrain must be 'center', 'faces' or a list of vertex indices.")
 
         self.penaltyForce = np.zeros(self._fieldSize)
 
@@ -376,8 +386,5 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
             The coordinates, one row per point.
         """
 
-        if self._constrainVertices:
-            return particle.getVertexCoordinates()[self._constrainVertices]
-        if self._constrainFaces:
-            return np.array([particle.getFaceCoordinates(faceID) for faceID in self._constrainFaces])
-        return particle.getCenterCoordinates().copy()[np.newaxis, :]
+        # an array of its own: the points may be views of the coordinates the particle holds, which move with it
+        return np.array(pointsOfParticleAtLocation(particle, self._location, self._faceIDs, self._vertexIDs))

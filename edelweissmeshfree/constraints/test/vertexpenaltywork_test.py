@@ -26,13 +26,13 @@
 #  ---------------------------------------------------------------------
 """A penalty on points of particles that distributes its force with the particle's shape functions linearized about
 its center is conservative in an explicit analysis: driven around a closed cycle of nodal motion, a support on the
-vertices with ``interpolationLinearizedAboutCenter`` and a contact on a face of a real particle (whose contact points
-always use them) do no net work.
+vertices or on the center of a face with ``interpolationLinearizedAboutCenter`` and a contact on a face of a real
+particle (whose contact points always use them) do no net work.
 
 A vertex, or a point on a face, moves with its particle, by the particle's shape functions linearized about its center
 times the nodal increment, and these constraints distribute their force with the same vector: the penalty
 stiffness is symmetric, and the work over a closed cycle vanishes up to the second-order path dependence of the
-particle's deformation gradient. With the default, the shape functions at the vertex (which do not move it), the
+particle's deformation gradient. With the default, the shape functions at the point (which do not move it), the
 stiffness is unsymmetric: the cycle then does work of the order of the penalty energy, which is what pumped energy into
 the crushed concrete beside the supports of the FE-particle impact; the second test shows it. Skipped where Marmot is
 not built.
@@ -65,6 +65,16 @@ PENALTY = 1e6
 #: particle's deformation gradient (second order in it) stays far below the work an unsymmetric stiffness does.
 AMPLITUDE = 1e-3 * H
 PARTICLE_TYPES = ["DisplacementSQCNIxNSNI/PlaneStrain/Quad", "GradientEnhancedFiniteStrainSQCNIxNSNI/PlaneStrain/Quad"]
+#: The points a support holds: the arguments that name them, and where they are. The face is a side of the particle,
+#: inside the plate: at its face on the free edge, the two interpolations hardly differ.
+SIDE = 4
+HELD_POINTS = {
+    "vertices": ({"constrain": [0, 1, 2, 3]}, lambda particle: particle.getVertexCoordinates()),
+    "center of a face": (
+        {"constrain": "faces", "faceIDs": [SIDE]},
+        lambda particle: particle.getFaceCoordinates(SIDE)[np.newaxis, :],
+    ),
+}
 
 
 class _JournalStandIn:
@@ -89,12 +99,14 @@ def _move(particle, displacementOfNodes: np.ndarray):
     particle.acceptStateAndPosition()
 
 
-def _workAndEnergyOverACycle(constraint, particle, nSteps: int = 200, update=None) -> tuple[float, float]:
+def _workAndEnergyOverACycle(
+    constraint, particle, nSteps: int = 200, update=None, pointsOf=HELD_POINTS["vertices"][1]
+) -> tuple[float, float]:
     """Drive the nodes of a particle around the closed cycle u(t) = a (cos t - 1) e1 + a sin t e2 of two random nodal
     fields, and integrate the work of the constraint's force on the nodes (trapezoidal, exact for a constant
     stiffness). ``update``, if given, is called after every step, as an explicit analysis updates the connectivity
     in every increment. Returns the work and the largest penalty energy of the cycle, k/2 times the squared motion of
-    the vertices."""
+    the points ``pointsOf`` gives."""
 
     rng = np.random.default_rng(42)
     nodesOfParticle = [kf.node for kf in particle.kernelFunctions]
@@ -107,7 +119,7 @@ def _workAndEnergyOverACycle(constraint, particle, nSteps: int = 200, update=Non
         # the residual contribution is the negative of the force
         return -P.reshape(-1, 2)[indexInConstraint]
 
-    verticesAtStart = particle.getVertexCoordinates().copy()
+    pointsAtStart = pointsOf(particle).copy()
     t = np.linspace(0.0, 2.0 * np.pi, nSteps + 1)
     u = np.cos(t)[:, None, None] * e1 - e1 + np.sin(t)[:, None, None] * e2
     work, energy = 0.0, 0.0
@@ -120,12 +132,13 @@ def _workAndEnergyOverACycle(constraint, particle, nSteps: int = 200, update=Non
         nextForce = forceOnTheNodes()
         work += 0.5 * np.sum((force + nextForce) * dU)
         force = nextForce
-        energy = max(energy, 0.5 * PENALTY * np.sum((particle.getVertexCoordinates() - verticesAtStart) ** 2))
+        energy = max(energy, 0.5 * PENALTY * np.sum((pointsOf(particle) - pointsAtStart) ** 2))
     return work, energy
 
 
-def _supportWorkAndEnergy(particleType, linearized: bool) -> tuple[float, float]:
-    """The work and the largest penalty energy of a support on the four vertices of a particle over the cycle."""
+def _supportWorkAndEnergy(particleType, heldPoints: str, linearized: bool) -> tuple[float, float]:
+    """The work and the largest penalty energy of a support on points of a particle over the cycle."""
+    namesOfThePoints, pointsOf = HELD_POINTS[heldPoints]
     model = particlePlate(particleType, 2.4, 3)
     particle = _particleOnTheTop(model)
     support = ParticlePenaltyWeakDirichlet(
@@ -135,26 +148,28 @@ def _supportWorkAndEnergy(particleType, linearized: bool) -> tuple[float, float]
         "displacement",
         {0: 0.0, 1: 0.0},
         PENALTY,
-        constrain=[0, 1, 2, 3],
         interpolationLinearizedAboutCenter=linearized,
+        **namesOfThePoints,
     )
     support.updateConnectivity(model)
-    return _workAndEnergyOverACycle(support, particle)
+    return _workAndEnergyOverACycle(support, particle, pointsOf=pointsOf)
 
 
+@pytest.mark.parametrize("heldPoints", HELD_POINTS)
 @pytest.mark.parametrize("particleType", PARTICLE_TYPES)
-def test_a_support_on_the_vertices_does_no_work_over_a_closed_cycle(particleType):
-    work, energy = _supportWorkAndEnergy(particleType, linearized=True)
+def test_a_support_does_no_work_over_a_closed_cycle(particleType, heldPoints):
+    work, energy = _supportWorkAndEnergy(particleType, heldPoints, linearized=True)
 
     assert energy > 0.0
     assert abs(work) < 1e-3 * energy, f"the support does net work {work:.3e} over a cycle (penalty energy {energy:.3e})"
 
 
+@pytest.mark.parametrize("heldPoints", HELD_POINTS)
 @pytest.mark.parametrize("particleType", PARTICLE_TYPES)
-def test_with_the_shape_functions_at_the_vertices_a_support_does_work_over_a_closed_cycle(particleType):
-    """The default, the shape functions at the vertices for the force while the vertices move with the linearized
+def test_with_the_shape_functions_at_the_points_a_support_does_work_over_a_closed_cycle(particleType, heldPoints):
+    """The default, the shape functions at the points for the force while the points move with the linearized
     interpolation: the stiffness is unsymmetric, and the cycle does work of the order of the penalty energy."""
-    work, energy = _supportWorkAndEnergy(particleType, linearized=False)
+    work, energy = _supportWorkAndEnergy(particleType, heldPoints, linearized=False)
 
     assert abs(work) > 1e-2 * energy, f"the support does only {work:.3e} over a cycle (penalty energy {energy:.3e})"
 

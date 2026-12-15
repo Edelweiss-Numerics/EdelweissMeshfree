@@ -115,11 +115,14 @@ SLAB_THICKNESS, HALF_SPAN, LAYERS = 100.0, 100.0, 5
 NONLOCAL_VISCOSITY = 2e-6
 GM7 = [30600.0, 0.2, 0.903e-4, 110.0, 18.0, 100.0, 1e-4, 16.0, 1.05, 9.9, 32.3, 4.0, 0.4, 1.0, 2.4e-9]
 GM7 += [NONLOCAL_VISCOSITY, NONLOCAL_VISCOSITY**2 / 4]
-#: The penalties: of the supports and symmetry planes, per point; of the contact, per unit area [N/mm^3]; and the contact
-#: search distance.
+#: The penalties: of the supports, per vertex held (four per face); of the contact, per unit area [N/mm^3]; and the
+#: contact search distance.
 SUPPORT_PENALTY, CONTACT_PENALTY, SEARCH_DISTANCE = 1e6, 2e3, 10.0
-#: The vertices of a hexahedral particle on its faces x min, x max, y min, y max.
-VERTICES_ON_FACE = {"xMin": [0, 3, 4, 7], "xMax": [1, 2, 5, 6], "yMin": [0, 1, 4, 5], "yMax": [2, 3, 6, 7]}
+#: The vertices of a hexahedral particle on its faces x max and y max, at the supported edges.
+VERTICES_ON_FACE = {"xMax": [1, 2, 5, 6], "yMax": [2, 3, 6, 7]}
+#: The faces x min and y min of a hexahedral particle, on the symmetry planes, as the particle numbers them (the Abaqus
+#: convention: S6 has the vertices 0, 3, 4, 7, and S3 the vertices 0, 1, 4, 5).
+FACE_ON_SYMMETRY_PLANE = {"xMin": 6, "yMin": 3}
 
 
 def buildProjectile(model: MPMModel, journal: Journal) -> list:
@@ -213,8 +216,9 @@ def buildSlab(model: MPMModel, journal: Journal):
 
 def holdTheSlab(model: MPMModel):
     """The supported edges (z and the normal component of the vertices on the edge faces) and the symmetry planes (the
-    normal component of the vertices on them). Created before a checkpoint is restored: they hold the positions of the
-    model they are created with."""
+    normal component of the centers of the faces on them). The penalty is per point: one at the center of a face stands
+    for the four at its vertices. Created before a checkpoint is restored: they hold the positions of the model they are
+    created with."""
 
     for setName, face, normal in [("slab_right", "xMax", 0), ("slab_back", "yMax", 1)]:
         model.constraints[f"support_{setName}"] = ParticlePenaltyWeakDirichlet(
@@ -234,8 +238,9 @@ def holdTheSlab(model: MPMModel):
             list(model.particleSets[setName]),
             "displacement",
             {normal: 0.0},
-            SUPPORT_PENALTY,
-            constrain=VERTICES_ON_FACE[face],
+            4 * SUPPORT_PENALTY,
+            constrain="faces",
+            faceIDs=[FACE_ON_SYMMETRY_PLANE[face]],
             interpolationLinearizedAboutCenter=True,
         )
 

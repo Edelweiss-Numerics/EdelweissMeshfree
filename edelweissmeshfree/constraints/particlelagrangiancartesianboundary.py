@@ -7,6 +7,9 @@ from edelweissfe.timesteppers.timestep import TimeStep
 from edelweissfe.variables.scalarvariable import ScalarVariable
 
 from edelweissmeshfree.constraints.base.mpmconstraintbase import MPMConstraintBase
+from edelweissmeshfree.constraints.base.pointsofparticles import (
+    pointsOfParticleAtLocation,
+)
 from edelweissmeshfree.models.mpmmodel import MPMModel
 from edelweissmeshfree.particles.base.baseparticle import BaseParticle
 
@@ -113,16 +116,7 @@ class ParticleLagrangianContactCartesianBoundaryConstraint(MPMConstraintBase):
         self._boundaryPosition = boundaryPosition
 
         def _getConstraintLocation():
-            if location == "center":
-                constraintLocation = particle.getCenterCoordinates()
-            elif location == "face":
-                if faceID is None:
-                    raise ValueError("faceID must be specified when location is 'face'.")
-                constraintLocation = particle.getFaceCoordinates(faceID)
-            elif location == "vertex":
-                if vertexID is None:
-                    raise ValueError("vertexID must be specified when location is 'vertex'.")
-                constraintLocation = particle.getVertexCoordinates()[vertexID]
+            [constraintLocation] = pointsOfParticleAtLocation(particle, location, faceID, vertexID)
             return constraintLocation
 
         self._getConstraintLocation = _getConstraintLocation
