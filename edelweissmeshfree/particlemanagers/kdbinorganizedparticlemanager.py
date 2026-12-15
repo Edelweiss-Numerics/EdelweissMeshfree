@@ -287,20 +287,24 @@ class KDBinOrganizedParticleManager(BaseParticleManager):
         return len(self._particlesWithChangedKernelFunctions) > 0
 
     def _moveKernelFunctionsToTheirParticles(self) -> None:
-        """Move every kernel function onto the centre of the particle it is bonded to."""
+        """Move every kernel function onto the centre of the particle it is bonded to, shifted by a random fraction of
+        the size of the particle if asked for; chunk by chunk, in parallel."""
 
         self._journal.message("Updating kernel function positions...", "ParticleManager")
+        particles, kernelFunctions = self._particles, self._meshfreeKernelFunctions
+        shiftFraction = self._randomlyShiftPartliceShapeFunctions
+        shifts = None
+        if isinstance(shiftFraction, float):
+            # drawn at once, in the order of the particles: the same shifts for any number of threads
+            randomNumbers = np.random.rand(len(particles), self._dimension)
+            shifts = (randomNumbers - 0.5) * shiftFraction * self._sizesOfParticles[:, None]
 
-        shift = isinstance(self._randomlyShiftPartliceShapeFunctions, float)
-        for particle, kernelFunction, size in zip(
-            self._particles, self._meshfreeKernelFunctions, self._sizesOfParticles
-        ):
-            particleCoordinates = particle.getCenterCoordinates()
-            if shift:
-                particleCoordinates += (
-                    (np.random.rand(self._dimension) - 0.5) * self._randomlyShiftPartliceShapeFunctions * size
-                )
-            kernelFunction.moveTo(particleCoordinates)
+        def moveChunk(particleIndices) -> None:
+            for i in particleIndices:
+                centre = particles[i].getCenterCoordinates()
+                kernelFunctions[i].moveTo(centre if shifts is None else centre + shifts[i])
+
+        mapChunksInParallel(range(len(particles)), moveChunk)
 
     def _allocateMotionTrackingBuffers(self) -> None:
         """Lay out the contiguous buffers the motion criterion works in.
