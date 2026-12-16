@@ -598,9 +598,10 @@ class BaseParticle(BaseNodeCouplingEntity):
     def deactivate(self):
         """Explicit dynamics: deactivate the particle, for good, at the state it has accepted: from now on it is a mass
         that moves with the nodes, without a stress (see :mod:`~edelweissmeshfree.particles.deactivation`). It keeps its
-        lumped inertia, damping and momentum, adds no internal force, does not take part in the critical time step,
-        moves rigidly with its center, keeping its shape, and moves its own points with its center, so that a support or
-        a contact on its vertices or faces still acts on it. It refuses an implicit increment (:meth:`computeKernels`).
+        lumped inertia, damping and momentum, adds no internal force, stays in the averaging of its nonlocal fields,
+        with which alone it takes part in the critical time step, moves rigidly with its center, keeping its shape, and
+        moves its own points with its center, so that a support or a contact on its vertices or faces still acts on it.
+        It refuses an implicit increment (:meth:`computeKernels`).
         The deactivation is part of its accepted state, so it is restored with the state, e.g. from a checkpoint
         (:meth:`getRestartData`), and a result ``deactivated`` (1 or 0) of the particle (:meth:`getResultArray`)."""
 

@@ -41,11 +41,13 @@ the critical time step of the whole analysis. Such a particle is therefore **dea
 (:meth:`~edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate`): from then on it is a mass that moves
 with the nodes, without a stress. It
 
+- stays in the averaging of the nonlocal fields of a gradient-enhanced particle, with the local field it had: without
+  it, the nonlocal field would fall in the particles around it, and with it a damage that follows the field;
 - keeps its mass (its lumped inertia, damping and momentum are those of an active particle);
-- computes no stress and calls its material no more: it adds no internal force, and it does not take part in the
-  critical time step;
-- moves rigidly with the increment at its center, keeping its shape (its deformation gradient and every other field
-  it carries stay as they were), so it cannot turn inside out;
+- computes no stress and calls its material no more: it adds no internal force, and it takes part in the critical
+  time step with the nonlocal averaging only, which a strongly stretched particle can limit;
+- moves rigidly with the increment at its center, keeping its shape (its deformation gradient stays as it was), so it
+  cannot turn inside out;
 - moves its own points (vertices, points on its faces) with its center, so that a support or a contact on them still
   acts on it, conservatively.
 
