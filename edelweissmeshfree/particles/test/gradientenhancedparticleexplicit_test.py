@@ -145,15 +145,23 @@ def _advanced(particle, increment: np.ndarray):
     particle.acceptStateAndPosition()
 
 
-def test_a_deactivated_particle_keeps_its_mass_and_has_no_force_and_no_stiffness():
+def test_a_deactivated_particle_keeps_its_mass_and_has_no_force_but_stays_in_the_nonlocal_averaging():
+    """On the rows of the displacement a deactivated particle has neither a force nor a stiffness; on those of the
+    nonlocal field it has both, those of the averaging: if it left it, the field would fall in its neighbors."""
+
     particle = _particle()
     nDof = particle.nDof
+    ofTheNonlocalField = np.arange(nDof) % (3 + 6) >= 3  # per node three displacements and six nonlocal strains
     _advanced(particle, 1e-4 * np.sin(np.arange(nDof)))
-    massBefore = np.zeros(nDof)
+    massBefore, forceBefore, forceAfter = np.zeros(nDof), np.zeros(nDof), np.zeros(nDof)
     particle.computeLumpedInertia(massBefore)
+    particle.computePhysicsKernelsExplicit(forceBefore)
 
     assert not particle.deactivated
     particle.deactivate()
+    particle.computePhysicsKernelsExplicit(forceAfter)
+    np.testing.assert_allclose(forceAfter[ofTheNonlocalField], forceBefore[ofTheNonlocalField], rtol=1e-12, atol=0.0)
+    assert np.any(forceBefore[ofTheNonlocalField] != 0.0)
 
     assert particle.deactivated
     assert particle.getResultArray("deactivated")[0] == 1.0
@@ -163,9 +171,10 @@ def test_a_deactivated_particle_keeps_its_mass_and_has_no_force_and_no_stiffness
     particle.computeLumpedInertia(mass)
     bound = np.zeros((nDof, 1), order="F")
     particle.addBoundOfAbsoluteStiffnessTimes(np.ones((nDof, 1), order="F"), bound)
-    assert np.all(force == 0.0)
+    assert np.all(force[~ofTheNonlocalField] == 0.0)
     np.testing.assert_array_equal(mass, massBefore)
-    assert np.all(bound == 0.0)
+    assert np.all(bound[~ofTheNonlocalField] == 0.0)
+    assert np.any(bound[ofTheNonlocalField] > 0.0)
 
 
 def test_a_deactivated_particle_refuses_an_implicit_increment_without_a_cutback():

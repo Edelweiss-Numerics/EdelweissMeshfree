@@ -17,8 +17,8 @@ order, and these contracts are written down once, in Marmot's documentation: `th
 <https://materialmodelingtoolbox.github.io/Marmot/pages/features/meshfreeparticles.html#explicit-life-cycle-of-a-particle>`_.
 
 A particle can be **deactivated** in an explicit analysis, e.g. once its material is fully damaged: it keeps its mass
-and moves with the nodes, rigidly, but it computes no stress, adds no internal force and takes no part in the critical
-time step; a support or a contact on its vertices or faces still acts on it. A ``ParticleDeactivation`` in the model's
+and moves with the nodes, rigidly, but it computes no stress and adds no internal force; it stays in the averaging of its
+nonlocal fields, and takes part in the critical time step with that alone; a support or a contact on its vertices or faces still acts on it. A ``ParticleDeactivation`` in the model's
 ``particleDeactivations`` decides when, with a criterion on a state of the particles, see below.
 
 ``BaseParticle`` class
