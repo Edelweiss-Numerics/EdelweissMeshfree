@@ -38,9 +38,9 @@ follows the strain.
   increment, whatever the damping.
 * A support of the displacement held by a penalty adds its rows to the particles' field matrix with carried weights
   on the nonlocal field: two 1x1 blocks (a viscosity alone) or one 2x2 block (a micro-inertia).
-* Deactivated particles (:mod:`~edelweissmeshfree.particles.deactivation`) take no part in the critical time step, and
-  a bar half of whose particles are deactivated is integrated with an internal force that sums to zero, as the
-  momentum requires, while its deactivated particles keep their shape.
+* Deactivated particles (:mod:`~edelweissmeshfree.particles.deactivation`) take part in the critical time step with the
+  averaging of their nonlocal field only, and a bar half of whose particles are deactivated is integrated with an
+  internal force that sums to zero, as the momentum requires, while its deactivated particles keep their shape.
 """
 
 import numpy as np
@@ -414,7 +414,8 @@ def test_deactivated_particles_take_part_in_the_critical_time_step_of_the_nonloc
     deactivating half of the bar, and then the other half, can only raise the estimate of the critical time step, which
     stays finite, the one of the nonlocal field."""
 
-    model = _bar(Journal(verbose=False), **WITH_MICRO_INERTIA)
+    # after a few increments: a particle has the nonlocal radius of its last material evaluation
+    model, _ = runBar(**WITH_MICRO_INERTIA, courantNumber=0.5, nIncrements=3)
     model.updateConnectivity()
     system = model.buildDiscreteSystem()
     allActive = estimateOfTheSystem(system).value

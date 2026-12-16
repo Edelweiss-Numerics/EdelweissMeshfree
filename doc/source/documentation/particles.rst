@@ -18,7 +18,7 @@ order, and these contracts are written down once, in Marmot's documentation: `th
 
 A particle can be **deactivated** in an explicit analysis, e.g. once its material is fully damaged: it keeps its mass
 and moves with the nodes, rigidly, but it computes no stress and adds no internal force; it stays in the averaging of its
-nonlocal fields; a support or a contact on its vertices or faces still acts on it. A ``ParticleDeactivation`` in the model's
+nonlocal fields, and takes part in the critical time step with that alone; a support or a contact on its vertices or faces still acts on it. A ``ParticleDeactivation`` in the model's
 ``particleDeactivations`` decides when, with a criterion on a state of the particles, see below.
 
 ``BaseParticle`` class

@@ -45,7 +45,8 @@ with the nodes, without a stress. It
   it, the nonlocal field would fall in the particles around it, and with it a damage that follows the field;
 - keeps its mass (its lumped inertia, damping and momentum are those of an active particle);
 - computes no stress and calls its material no more: it adds no internal force, and it takes part in the critical
-  time step with the nonlocal averaging only, which a strongly stretched particle can limit;
+  time step with the nonlocal averaging only. A strongly stretched particle that reaches nodes hardly any other
+  particle covers can limit the time step that way (see Marmot's page, ``describeStiffness``);
 - moves rigidly with the increment at its center, keeping its shape (its deformation gradient stays as it was), so it
   cannot turn inside out;
 - moves its own points (vertices, points on its faces) with its center, so that a support or a contact on them still
