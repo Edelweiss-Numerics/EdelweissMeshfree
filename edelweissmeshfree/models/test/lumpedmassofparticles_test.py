@@ -42,7 +42,9 @@ from edelweissmeshfree.models.mpmdiscretesystem import (
 
 
 class _ParticleOfMass:
-    """A stand-in for a particle: it reports the given lumped mass at the one degree of freedom of its node."""
+    """A stand-in for an active particle: it reports the given lumped mass at the one degree of freedom of its node."""
+
+    deactivated = False
 
     def __init__(self, mass: float):
         self.mass = mass

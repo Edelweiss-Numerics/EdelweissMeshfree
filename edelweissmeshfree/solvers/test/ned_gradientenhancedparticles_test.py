@@ -40,7 +40,8 @@ follows the strain.
   on the nonlocal field: two 1x1 blocks (a viscosity alone) or one 2x2 block (a micro-inertia).
 * Deactivated particles (:mod:`~edelweissmeshfree.particles.deactivation`) take part in the critical time step with the
   averaging of their nonlocal field only, and a bar half of whose particles are deactivated is integrated with an
-  internal force that sums to zero, as the momentum requires, while its deactivated particles keep their shape.
+  internal force that sums to zero, as the momentum requires, while its deactivated particles keep their shape. The
+  nonlocal field is not integrated at the nodes that only deactivated particles reach.
 """
 
 import numpy as np
@@ -403,8 +404,8 @@ def _upperHalf(model: MPMModel) -> list:
 
 def test_deactivated_particles_take_part_in_the_critical_time_step_of_the_nonlocal_field():
     """A deactivated particle describes the stiffness of the nonlocal averaging alone, not one of its motion:
-    deactivating half of the bar, and then the other half, can only raise the estimate of the critical time step, which
-    stays finite, the one of the nonlocal field."""
+    deactivating half of the bar, or all of it, can only raise the estimate of the critical time step, which stays
+    finite, the one of the nonlocal field."""
 
     # after a few increments: a particle has the nonlocal radius of its last material evaluation
     model, _ = runBar(**WITH_MICRO_INERTIA, courantNumber=0.5, nIncrements=3)
@@ -420,8 +421,72 @@ def test_deactivated_particles_take_part_in_the_critical_time_step_of_the_nonloc
     allDeactivated = estimateOfTheSystem(system).value
 
     assert np.isfinite(allActive)
-    assert allActive <= halfDeactivated <= allDeactivated
-    assert np.isfinite(allDeactivated)
+    assert allActive <= halfDeactivated < np.inf
+    assert allActive <= allDeactivated < np.inf
+
+
+def _dofsReachedByActiveParticles(system) -> np.ndarray:
+    """True for the degrees of freedom of the nodes that an active particle reaches."""
+
+    reached = np.zeros(system.numbering.nDof, dtype=bool)
+    for particle in system.particles:
+        if not particle.deactivated:
+            reached[np.asarray(system.locations[particle])] = True
+    return reached
+
+
+@pytest.mark.parametrize("nonlocalField", [WITH_MICRO_INERTIA, VISCOSITY_ONLY], ids=["micro-inertia", "viscosity only"])
+def test_the_nonlocal_field_is_not_integrated_at_nodes_that_only_deactivated_particles_reach(nonlocalField):
+    """With the upper half of the bar deactivated, the lumped inertia and damping of the nonlocal field are zero at the
+    nodes that no active particle reaches, and all others, with the mass of the displacement, are what they were. An
+    increment changes the nonlocal field at the other nodes only. Once an active particle reaches such a node, it has
+    its inertia and damping again."""
+
+    model, solver = runBar(**nonlocalField, courantNumber=0.5, nIncrements=3)
+    model.updateConnectivity()
+    system = model.buildDiscreteSystem()
+
+    def lumpedCoefficients(system):
+        return [
+            np.array(assemble(serially))
+            for assemble in (
+                system.assembleLumpedMassOfEntitiesWithOwnInertia,
+                system.assembleLumpedDampingOfEntitiesWithOwnInertia,
+            )
+        ]
+
+    allActive = lumpedCoefficients(system)
+    for particle in _upperHalf(model):
+        particle.deactivate()
+    halfDeactivated = lumpedCoefficients(system)
+
+    held = np.zeros(system.numbering.nDof, dtype=bool)
+    held[system.numbering.idcsOfFieldsInDofVector["strain symmetric"]] = True
+    held &= ~_dofsReachedByActiveParticles(system)
+    assert held.any()
+    assert np.any(allActive[1][held] > 0.0)
+    for before, after in zip(allActive, halfDeactivated):
+        np.testing.assert_array_equal(after[held], 0.0)
+        np.testing.assert_array_equal(after[~held], before[~held])
+
+    _solveBar(model, Journal(verbose=False), solver, 3)
+    system = solver.system
+    increment = system.locations.constructDofVector()
+    increment[:] = 0.0
+    system.numbering.writeNodeFieldToDofVector(
+        increment, model.nodeFields["strain symmetric"], "dU", system.incrementalNodes
+    )
+    ofTheField = np.zeros(system.numbering.nDof, dtype=bool)
+    ofTheField[system.numbering.idcsOfFieldsInDofVector["strain symmetric"]] = True
+    reached = _dofsReachedByActiveParticles(system)
+    np.testing.assert_array_equal(np.asarray(increment)[ofTheField & ~reached], 0.0)
+    assert np.any(np.asarray(increment)[ofTheField & reached] != 0.0)
+
+    # an active particle that reaches every node
+    active = next(particle for particle in model.particles.values() if not particle.deactivated)
+    active.assignKernelFunctions(list(model.meshfreeKernelFunctions.values()))
+    inertia, damping = lumpedCoefficients(model.buildDiscreteSystem())
+    assert np.count_nonzero(damping) > np.count_nonzero(halfDeactivated[1])
 
 
 class _SolverRecordingTheInternalForce(NED):

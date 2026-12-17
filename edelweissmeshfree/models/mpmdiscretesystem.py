@@ -41,6 +41,7 @@ system, see :meth:`~edelweissmeshfree.models.mpmmodel.MPMModel.buildDiscreteSyst
 from collections.abc import Callable
 
 import numpy as np
+from edelweissfe.config.phenomena import getInertiaKind
 from edelweissfe.models.discretesystem import DiscreteSystem
 from edelweissfe.numerics.chunkwiseassembly import assembleChunkByChunk
 from edelweissfe.numerics.dofvector import DofVector
@@ -621,7 +622,8 @@ class MPMDiscreteSystem(DiscreteSystem):
         """Assemble a lumped coefficient of the particles (their mass or their damping), chunk by chunk
         (:func:`~edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk`). A coefficient of a node at or below
         :data:`~edelweissmeshfree.models.mpmdiscretesystem.COEFFICIENT_AT_ROUND_OFF` of the largest one of its field is
-        zero: field by field, since the coefficients of two fields (a mass and a micro-inertia) are of other units.
+        zero: field by field, since the coefficients of two fields (a mass and a micro-inertia) are of other units. So
+        is one of a nonlocal field at a node that only deactivated particles reach (:meth:`_dofsHeldByDeactivation`).
 
         Parameters
         ----------
@@ -648,8 +650,46 @@ class MPMDiscreteSystem(DiscreteSystem):
             if ofTheField.size:
                 ofTheField[ofTheField <= COEFFICIENT_AT_ROUND_OFF * np.max(ofTheField)] = 0.0
                 values[indices] = ofTheField
+        values[self._dofsHeldByDeactivation(forEachChunk)] = 0.0
 
         return coefficient
+
+    def _dofsHeldByDeactivation(self, forEachChunk: Callable[[list, Callable], None]) -> np.ndarray:
+        """The degrees of freedom of the nonlocal fields at the nodes that only deactivated particles reach, where
+        ``NED`` does not integrate the field: without an inertia and a damping, a degree of freedom has no increment.
+
+        A deactivated particle stays in the averaging of its nonlocal fields for the active particles around it. No
+        active particle reads the field at a node that only deactivated particles reach. Such a node can have a
+        stiffness of the averaging but hardly any inertia and damping, and would then set the critical time step of the
+        whole model. The nodes are found anew for every assembly: the field is integrated again where an active particle
+        reaches the node. The motion of the deactivated particles is not affected: they have no stiffness of it.
+        With no active particle at all, no node is held: ``NED`` refuses a field without any inertia or damping.
+
+        Parameters
+        ----------
+        forEachChunk
+            The solver's loop over chunks of independent entities.
+
+        Returns
+        -------
+        np.ndarray
+            True for every such degree of freedom, a vector of the numbering.
+        """
+
+        held = np.zeros(self.numbering.nDof, dtype=bool)
+        for field, indices in self.numbering.idcsOfFieldsInDofVector.items():
+            held[indices] = getInertiaKind(field) == "non-mechanical"
+
+        def releaseTheNodesOfActiveParticles(particlesOfChunk) -> int:
+            active = [particle for particle in particlesOfChunk if not particle.deactivated]
+            for dofs in self.locations.ofEntities(active):
+                held[dofs] = False
+            return len(active)
+
+        nActive = sum(forEachChunk(self.particles, releaseTheNodesOfActiveParticles))
+        if nActive == 0:
+            held[:] = False
+        return held
 
     def criticalTimeStepOfEntitiesWithOwnInertia(
         self,

@@ -44,13 +44,22 @@ with the nodes, without a stress. It
 - stays in the averaging of the nonlocal fields of a gradient-enhanced particle, with the local field it had: without
   it, the nonlocal field would fall in the particles around it, and with it a damage that follows the field;
 - keeps its mass (its lumped inertia, damping and momentum are those of an active particle);
-- computes no stress and calls its material no more: it adds no force on the displacement, and it takes part in the critical
-  time step with the nonlocal averaging only. A strongly stretched particle that reaches nodes hardly any other
-  particle covers can limit the time step that way (see Marmot's page, ``describeStiffness``);
+- computes no stress and calls its material no more: it adds no force on the displacement, and it takes part in the
+  critical time step with the nonlocal averaging only, and only at the nodes that an active particle reaches as well;
 - moves rigidly with the increment at its center, keeping its shape (its deformation gradient stays as it was), so it
   cannot turn inside out;
 - moves its own points (vertices, points on its faces) with its center, so that a support or a contact on them still
   acts on it, conservatively.
+
+**Nodes that only deactivated particles reach.** No active particle reads the nonlocal fields there, e.g. in the debris
+of a perforation. ``NED`` does not integrate them at these nodes: the discrete system gives such a node no inertia and no
+damping of its nonlocal fields
+(:meth:`~edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia`), so
+their increment is zero until an active particle reaches the node. Otherwise a deactivated particle could set the time
+step of the whole analysis: Marmot lumps the inertia and the damping of a particle with its test functions at the
+center, but smooths the gradients over its faces, so a node that hardly any other particle covers can have a stiffness
+of the averaging without a matching inertia and damping (see Marmot's page, ``describeStiffness``). The displacement of
+these nodes is integrated as everywhere: the particles keep their mass and move on.
 
 What a deactivated particle does is Marmot's: `Deactivated Particles
 <https://materialmodelingtoolbox.github.io/Marmot/pages/features/particledeactivation.html>`_. When a particle is
