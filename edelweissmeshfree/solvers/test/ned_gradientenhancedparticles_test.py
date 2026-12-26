@@ -400,7 +400,7 @@ def _upperHalf(model: MPMModel) -> list:
     return [particle for particle in model.particles.values() if particle.getCenterCoordinates()[2] > 0.0]
 
 
-def test_deactivated_particles_take_part_in_the_critical_time_step_of_the_nonlocal_field_only():
+def test_deactivated_particles_take_part_in_the_critical_time_step_of_the_nonlocal_field():
     """A deactivated particle describes the stiffness of the nonlocal averaging alone, not one of its motion:
     deactivating half of the bar, and then the other half, can only raise the estimate of the critical time step, which
     stays finite, the one of the nonlocal field."""
@@ -443,13 +443,13 @@ class _SolverRecordingTheInternalForce(NED):
 
 
 def test_a_bar_half_deactivated_balances_its_internal_force_and_keeps_the_shape_of_its_deactivated_particles():
-    """The upper half of the stretching bar is deactivated after a few increments: its particles move with the nodes,
-    without a stress, and the lower half pulls on them. The internal force sums to zero over the nodes in every
-    increment (no momentum is created), the run is stable, and the deactivated particles keep their shape and their
-    deformation gradient while they move."""
+    """The upper half of the stretching bar is deactivated before the step: its particles move with the nodes, without
+    a stress, and the lower half pulls on them. The internal force sums to zero over the nodes in every increment (no
+    momentum is created), the run is stable, and the deactivated particles keep their shape and their deformation
+    gradient while they move."""
 
     journal = Journal(verbose=False)
-    model, _ = runBar(**WITH_MICRO_INERTIA, courantNumber=0.5, nIncrements=3)
+    model = _bar(journal, **WITH_MICRO_INERTIA)
     deactivated = _upperHalf(model)
     for particle in deactivated:
         particle.deactivate()
