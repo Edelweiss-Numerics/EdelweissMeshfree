@@ -62,7 +62,7 @@ def _particle():
 
     vertices = H * np.array([[i, j, k] for k in (0, 1) for j, i in ((0, 0), (0, 1), (1, 1), (1, 0))], dtype=float)
     particle = marmotparticlewrapper.MarmotParticleWrapper(
-        "GradientEnhanced6FiniteStrainSQCNIxNSNI/3D/Hexa",
+        "GradientEnhanced6FiniteStrainSQCNIxVNSNI/3D/Hexa",
         1,
         vertices,
         0.0,
@@ -130,7 +130,9 @@ def test_the_bound_of_the_absolute_stiffness_leaves_the_particle_as_it_was():
     before = np.zeros(nDof)
     particle.computePhysicsKernelsExplicit(before)
 
-    particle.addBoundOfAbsoluteStiffnessTimes(np.ones((nDof, 1), order="F"), np.zeros((nDof, 1), order="F"))
+    particle.addBoundOfAbsoluteStiffnessTimes(
+        np.ones((nDof, 1), order="F"), np.zeros((nDof, 1), order="F"), np.zeros((nDof, 1), order="F")
+    )
 
     after = np.zeros(nDof)
     particle.computePhysicsKernelsExplicit(after)
@@ -161,11 +163,11 @@ def test_a_deactivated_particle_keeps_its_mass_and_has_no_force_and_no_stiffness
     force, mass = np.zeros(nDof), np.zeros(nDof)
     particle.computePhysicsKernelsExplicit(force)
     particle.computeLumpedInertia(mass)
-    bound = np.zeros((nDof, 1), order="F")
-    particle.addBoundOfAbsoluteStiffnessTimes(np.ones((nDof, 1), order="F"), bound)
+    bound, boundOfDamping = np.zeros((nDof, 1), order="F"), np.zeros((nDof, 1), order="F")
+    particle.addBoundOfAbsoluteStiffnessTimes(np.ones((nDof, 1), order="F"), bound, boundOfDamping)
     assert np.all(force == 0.0)
     np.testing.assert_array_equal(mass, massBefore)
-    assert np.all(bound == 0.0)
+    assert np.all(bound == 0.0) and np.all(boundOfDamping == 0.0)
 
 
 def test_a_deactivated_particle_refuses_an_implicit_increment_without_a_cutback():

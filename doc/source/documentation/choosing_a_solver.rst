@@ -282,7 +282,8 @@ by the fall of their lumped mass since, which ``NED`` follows in every increment
 first time gets a mass from zero: then at once), or by the assumed fall per increment from their stiffness, option
 ``critical-time-step-decrease-per-increment`` (see the theory page on the critical time step of EdelweissFE). Where
 the particles set the time increment, they are estimated in every increment; where the finite elements set it, every
-so many increments as their margin allows. The time
+so many increments as their margin allows. V-NSNI particles are estimated in every increment, whatever their margin is,
+since the damping of their stabilization can grow by orders of magnitude within a few increments (below). The time
 increment is the smaller of it and the elements' critical time step, scaled by ``courant-number``, unless the step asks
 for smaller increments. It is the Gershgorin bound of the absolute value of the mass-scaled tangent per block of fields,
 coupled by the largest eigenvalue of the small matrix of these blocks: the Collatz-Wielandt bound
@@ -302,10 +303,16 @@ bounds the row sums of the absolute value of its own stiffness, node by node, fr
 respect to the increment it interpolates (Marmot), at a cost proportional to its nodes instead of their square. It takes
 the tangent as it is, unsymmetric: the tangent of gradient-enhanced particles couples the stress to the
 nonlocal field far more strongly than the nonlocal field to the strain, and an eigenvalue sees the geometric mean of the
-two couplings, the symmetric part their arithmetic mean. The damping does not lower the estimate: ``NED`` takes it
-with the mean of the velocities before and after the update, which leaves the stability limit of the central
-differences where it is without damping. The stiffness is that of a zero increment over a unit time increment: a
-rate-independent material does not depend on the time increment, but for a rate-dependent one, e.g. with a
+two couplings, the symmetric part their arithmetic mean. The lumped damping does not lower the estimate: ``NED`` takes
+it with the mean of the velocities before and after the update, which leaves the stability limit of the central
+differences where it is without damping. The stabilization of V-NSNI particles is a damping inside their internal
+force and does lower it: it acts with the velocity of the increment before, and the scheme is stable for
+:math:`\lambda_\mathrm{max}(\boldsymbol{M}^{-1}(\Delta t^2 \boldsymbol{K} + 2\Delta t\,\boldsymbol{D})) \le 4`. The
+particles bound the stiffness and this damping separately, and the estimate solves for the time increment. Where a body
+is stretched so far that too few kernel functions cover a particle, its moment matrix becomes nearly singular, the
+second gradients of its shape functions and with them the damping grow without bound, and the estimate falls
+accordingly: choose a support wide enough for the stretch. The stiffness is that of a zero increment over a unit time
+increment: a rate-independent material does not depend on the time increment, but for a rate-dependent one, e.g. with a
 Duvaut-Lions viscosity, it is the stiffness relaxed over that time, softer than the response within an explicit
 increment, and the estimate may be too large; take a smaller ``courant-number`` there.
 
@@ -314,7 +321,7 @@ contact with an analytical surface held by a penalty, a contact of points on the
 a rigid body, or a tie of such points to finite elements, the one whose springs act along every axis
 (:ref:`particle-face-contact`) -- adds its stiffness to the frequencies of the nodes it couples.
 The constraints bound the row sums of their own stiffness, scaled by the lumped mass, in every increment, and these are
-added to the particles' row sums inside the field matrix
+added to the particles' row sums of the stiffness, whose blocks are balanced by the field matrix
 (:class:`~edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix`; theory page on the
 critical time step of EdelweissFE, "The particles: the rows inside their field matrix"):
 

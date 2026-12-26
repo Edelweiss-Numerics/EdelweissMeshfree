@@ -36,7 +36,7 @@
 """RKPM with the gradient-enhanced finite-strain particles and damage material.
 
 A plane strain block (4 x 8) of stabilized-conforming-nodal-integration quad particles
-(GradientEnhancedFiniteStrainSQCNI and ...SQCNIxNSNI) with a reproducing kernel approximation is compressed by
+(GradientEnhancedFiniteStrainSQCNI and ...SQCNIxVNSNI) with a reproducing kernel approximation is compressed by
 2 %, with two of Marmot's gradient-enhanced finite-strain materials: GradientEnhancedCompressibleNeoHookeDamage
 (loaded to twenty times its damage threshold) and GradientEnhancedFiniteStrainDruckerPrager (Drucker-Prager
 plasticity whose dilatant flow drives the implicit-gradient damage). Boundary conditions are imposed weakly with
@@ -96,7 +96,7 @@ MATERIALS = {
 
 PARTICLE_TYPES = [
     "GradientEnhancedFiniteStrainSQCNI/PlaneStrain/Quad",
-    "GradientEnhancedFiniteStrainSQCNIxNSNI/PlaneStrain/Quad",
+    "GradientEnhancedFiniteStrainSQCNIxVNSNI/PlaneStrain/Quad",
 ]
 
 # the C++ particle keeps a bare reference to the approximation wrapper -> keep it alive
@@ -135,7 +135,12 @@ def run_sim(particleType, materialName):
     material = MATERIALS[materialName]
 
     def particleFactory(number, vertexCoordinates, volume):
-        return MarmotParticleWrapper(particleType, number, vertexCoordinates, volume, approximation, material)
+        particle = MarmotParticleWrapper(particleType, number, vertexCoordinates, volume, approximation, material)
+        if "xVNSNI" in particleType:
+            # the step is quasi-static: the relaxation time of the stabilization is a fraction of the time of the
+            # loading
+            particle.setProperty("NSNI relaxation time", 0.1)
+        return particle
 
     model = generateRectangularQuadParticleGrid(
         model, journal, particleFactory, x0=0.0, y0=0.0, l=l, h=h, nX=nX, nY=nY, name="specimen"

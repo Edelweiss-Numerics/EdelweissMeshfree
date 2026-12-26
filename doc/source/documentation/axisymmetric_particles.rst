@@ -16,10 +16,10 @@ The particles are Marmot's axisymmetric particles, the twins of the plane-strain
 
    * - Axisymmetric particle
      - Stabilization, solvers
-   * - ``GradientEnhancedFiniteStrainSQCNIxNSNI/Axisymmetric/Quad``
-     - SQCNI smoothed gradients with NSNI; implicit and explicit (``NED``)
+   * - ``GradientEnhancedFiniteStrainSQCNIxVNSNI/Axisymmetric/Quad``
+     - SQCNI smoothed gradients with V-NSNI; implicit and explicit (``NED``)
    * - ``DisplacementSQCNI/Axisymmetric/Quad``
-     - SQCNI smoothed gradients only; implicit only (it has no explicit path)
+     - SQCNI smoothed gradients only; implicit and explicit (``NED``)
 
 How the ring weight enters their smoothed gradients, the hoop stretch :math:`r / R` and the hoop stress, why they pass
 the axisymmetric patch tests, and what they refuse (VCI, the correction ``CWFCORRECTION``) is derived in Marmot's
@@ -85,7 +85,7 @@ it stable, which they do with the nodes at the centers of the particles. With th
 particles, it has a mode of nearly zero energy, a radial oscillation from node to node, which a thick-walled cylinder
 under pressure shows as a displacement many times the true one. EdelweissMeshfree cannot tell where a user put the
 nodes, so it does not refuse that combination: use the displacement particle with nodes at the particle centers only,
-or the gradient-enhanced particle, whose NSNI stabilization controls the oscillating modes.
+or the gradient-enhanced particle, whose V-NSNI stabilization controls the oscillating modes.
 
 Loads, supports, contact and ties
 ---------------------------------

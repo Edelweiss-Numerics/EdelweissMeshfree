@@ -25,7 +25,7 @@
 #  the top level directory of EdelweissMeshfree.
 #  ---------------------------------------------------------------------
 """EdelweissFE's explicit dynamic solver ``NED`` integrates the nonlocal field of gradient-enhanced particles by the
-particles' own operators: a free 3D bar of ``GradientEnhanced6FiniteStrainSQCNIxNSNI/3D/Hexa`` particles with
+particles' own operators: a free 3D bar of ``GradientEnhanced6FiniteStrainSQCNIxVNSNI/3D/Hexa`` particles with
 ``GM7/COROTATIONAL`` is stretched by its initial velocity, elastically, and its nonlocal field ``strain symmetric``
 follows the strain.
 
@@ -71,9 +71,6 @@ from edelweissmeshfree.meshfree.kernelfunctions.marmot.marmotmeshfreekernelfunct
     MarmotMeshfreeKernelFunctionWrapper,
 )
 from edelweissmeshfree.meshfree.particlekerneldomain import ParticleKernelDomain
-from edelweissmeshfree.models.mpmdiscretesystem import (
-    STABLE_FRACTION_OF_THE_TANGENT_LIMIT,
-)
 from edelweissmeshfree.models.mpmmodel import MPMModel
 from edelweissmeshfree.models.test._criticaltimestep import (
     estimateOfTheSystem,
@@ -121,7 +118,7 @@ def _bar(journal: Journal, microInertia: float, viscosity: float) -> MPMModel:
 
     def particleFactory(number, vertexCoordinates, volume):
         return MarmotParticleWrapper(
-            "GradientEnhanced6FiniteStrainSQCNIxNSNI/3D/Hexa", number, vertexCoordinates, 0.0, approximation, material
+            "GradientEnhanced6FiniteStrainSQCNIxVNSNI/3D/Hexa", number, vertexCoordinates, 0.0, approximation, material
         )
 
     width, length = N_ACROSS * PARTICLE_SIZE, N_ALONG * PARTICLE_SIZE
@@ -255,7 +252,7 @@ def test_the_nonlocal_field_is_integrated_by_the_particles_operators_on_their_cr
 def test_carried_weights_tighten_the_estimate_and_keep_it_below_the_exact_critical_time_step(nonlocalField):
     """Carried from estimate to estimate on the same state, the weights take one step of the power iteration per
     estimate: every estimate, the first from the weights constant per field, is at least the one without weights and
-    stays below the exact critical time step of the tangent, scaled by STABLE_FRACTION_OF_THE_TANGENT_LIMIT, and a few
+    stays below the exact critical time step, and a few
     estimates tighten it. The weights left are positive on the degrees of freedom of the particles' schemes, at most
     one, and zero elsewhere."""
 
@@ -268,7 +265,7 @@ def test_carried_weights_tighten_the_estimate_and_keep_it_below_the_exact_critic
     estimates = [estimateOfTheSystem(system, weights).value for _ in range(8)]
 
     for estimate in estimates:
-        assert withoutWeights <= estimate <= STABLE_FRACTION_OF_THE_TANGENT_LIMIT * exact
+        assert withoutWeights <= estimate <= exact
     assert estimates[-1] > 1.05 * withoutWeights
     M = np.asarray(system.assembleLumpedMassOfEntitiesWithOwnInertia(serially))
     C = np.asarray(system.assembleLumpedDampingOfEntitiesWithOwnInertia(serially))
@@ -325,8 +322,8 @@ def test_with_carried_weights_the_rows_of_a_penalty_support_bound_the_exact_crit
     With a viscosity alone, the nonlocal field is of first order, and the field matrix has one 1x1 block per order;
     with a micro-inertia, both fields are of second order, in one 2x2 block, whose Perron root the support's rows raise
     through its diagonal entry of the displacement. Either way the estimate with the rows lies below the exact
-    critical time step of the particles' tangent with the support's springs, scaled by
-    STABLE_FRACTION_OF_THE_TANGENT_LIMIT; the soft support leaves the estimate as it is, the stiff one sets it."""
+    critical time step of the particles' tangent with the support's springs; the soft support leaves the estimate as it
+    is, the stiff one sets it."""
 
     system, M, C, rowSums, exact = _barWithAPenaltySupport(nonlocalField, penalty)
     weights = np.zeros(system.numbering.nDof)
@@ -339,11 +336,7 @@ def test_with_carried_weights_the_rows_of_a_penalty_support_bound_the_exact_crit
     assert np.any(estimate._factorOfThePenaltyRows[strainSymmetric] > 1.0), "carried weights on the nonlocal field"
 
     withTheSupport = estimate.criticalTimeStep(rowSums)
-    assert (
-        0.5 * STABLE_FRACTION_OF_THE_TANGENT_LIMIT * exact
-        < withTheSupport
-        <= STABLE_FRACTION_OF_THE_TANGENT_LIMIT * exact
-    )
+    assert 0.5 * exact < withTheSupport <= exact
     if penalty < 1e6:
         assert withTheSupport == estimate.value, "the soft support leaves the estimate as it is"
     else:
@@ -363,18 +356,17 @@ def isStable(model: MPMModel) -> bool:
     ids=["micro-inertia", "viscosity only"],
 )
 def test_the_bound_is_below_the_exact_stable_increment_and_the_scheme_is_stable_up_to_it(nonlocalField, tightness):
-    """The critical time step of the particles lies below the exact one of their tangent, scaled by
-    STABLE_FRACTION_OF_THE_TANGENT_LIMIT, and within a factor of it: two for the central differences, three for forward
-    Euler, whose limit is inverse in the largest eigenvalue, so that the overestimate of a Gershgorin bound enters it
-    fully, not by its square root. The explicit scheme is stable just below the exact critical time step and unstable
-    above it: with a micro-inertia, the viscosity does not lower the limit of the central differences, since NED takes
-    the damping with the mean of the velocities before and after the update."""
+    """The critical time step of the particles lies below the exact one, and within a factor of it: two for the central
+    differences, three for forward Euler, whose limit is inverse in the largest eigenvalue, so that the overestimate of
+    a Gershgorin bound enters it fully, not by its square root. The explicit scheme is stable just below the exact
+    critical time step and unstable above it: with a micro-inertia, the viscosity does not lower the limit of the
+    central differences, since NED takes the damping with the mean of the velocities before and after the update."""
 
     model = _bar(Journal(verbose=False), **nonlocalField)
     exact = exactCriticalTimeStep(model)
     bound = estimateOfTheSystem(model.buildDiscreteSystem()).value
 
-    assert tightness * exact < bound <= STABLE_FRACTION_OF_THE_TANGENT_LIMIT * exact
+    assert tightness * exact < bound <= exact
 
     below, _ = runBar(**nonlocalField, courantNumber=0.95 * exact / bound)
     above, _ = runBar(**nonlocalField, courantNumber=1.2 * exact / bound)

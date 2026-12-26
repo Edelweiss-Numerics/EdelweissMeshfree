@@ -17,7 +17,7 @@ The model:
 - **Projectile**: a steel cube of 50 mm, ``C3D20RUL`` (quadratic updated-Lagrangian hexahedra),
   ``VONMISES/HUGHES-WINGET``,
   300 m/s towards the slab, free.
-- **Slab**: 100 mm thick, ``GradientEnhanced6FiniteStrainSQCNIxNSNI/3D/Hexa`` particles of GM7 at finite strains
+- **Slab**: 100 mm thick, ``GradientEnhanced6FiniteStrainSQCNIxVNSNI/3D/Hexa`` particles of GM7 at finite strains
   (``GM7/COROTATIONAL``), held at its edges.
 - **Contact**: quadrature points on the faces of the slab particles near the impact against the faceted surface of
   the cube, through EdelweissFE's contact constraint (:mod:`edelweissfe.constraints.surfacetodeformablesurfacepenalty`)
@@ -156,13 +156,12 @@ tangent of the gradient-enhanced particles as it is, unsymmetric: while the conc
 stress depends on the nonlocal strain through the steep compressive boundary, far more strongly than the nonlocal
 strain depends on the strain, and the bound follows the geometric mean of the two couplings, as the eigenvalues do.
 
-In this model, the limit of the particles is that of the nonlocal field, set by its micro-inertia. It starts only a
-little above the projectile's elements, so the elements set the time increment, and the margin of the particles is so
-small that they are estimated in every increment from the start. The penalty springs of the contact and of the
-supports add to the frequencies of the nodes they couple, in every increment: from the first touch on, the contact
-springs at the nose set the time increment, a few percent below the limit of the projectile's elements and of the
-particles. As the concrete under the nose is crushed, the particles' own estimate falls, at times below the
-elements'. The tests of this page check this sequence. Check the result by halving the time increment.
+In this model, the limit of the particles starts above that of the projectile's elements, so the elements set the time
+increment. The particles are stabilized by a damping (V-NSNI), so they are estimated in every increment. The penalty
+springs of the contact and of the supports add to the frequencies of the nodes they couple, in every increment: from the
+first touch on, the contact springs at the nose set the time increment, a few percent below the limit of the
+projectile's elements and of the particles. As the concrete under the nose is crushed, the particles' own estimate
+falls. The tests of this page check this sequence. Check the result by halving the time increment.
 
 Running it
 ----------

@@ -68,8 +68,8 @@ from edelweissmeshfree.models.test._particleplate import (
 
 #: The gradient-enhanced particles: plane strain, and axisymmetric (the section r-z of a ring from r = 2 H).
 PARTICLES = [
-    "GradientEnhancedFiniteStrainSQCNIxNSNI/PlaneStrain/Quad",
-    "GradientEnhancedFiniteStrainSQCNIxNSNI/Axisymmetric/Quad",
+    "GradientEnhancedFiniteStrainSQCNIxVNSNI/PlaneStrain/Quad",
+    "GradientEnhancedFiniteStrainSQCNIxVNSNI/Axisymmetric/Quad",
 ]
 #: The penalty of the displacement per unit area, the nonlocal radius of the particles' material, the factor of the
 #: penalty of the field.
@@ -217,10 +217,6 @@ def test_the_rows_of_the_tied_field_bound_the_exact_eigenvalue(particleType, ord
     particles' field block, give a critical time step below the exact one of the particles' nonlocal block with the
     tie's springs; and with the springs the exact limit is lower than without them."""
 
-    from edelweissmeshfree.models.mpmdiscretesystem import (
-        STABLE_FRACTION_OF_THE_TANGENT_LIMIT,
-    )
-
     model, tie = _tiedPlate(particleType)
     system = model.buildDiscreteSystem()
     nDof = system.numbering.nDof
@@ -277,8 +273,8 @@ def test_the_rows_of_the_tied_field_bound_the_exact_eigenvalue(particleType, ord
     rowSums *= scaling
 
     estimate = system.criticalTimeStepOfEntitiesWithOwnInertia(M, C, serially)
-    withTheTie = estimate.criticalTimeStep(rowSums) / STABLE_FRACTION_OF_THE_TANGENT_LIMIT
-    alone = estimate.value / STABLE_FRACTION_OF_THE_TANGENT_LIMIT
+    withTheTie = estimate.criticalTimeStep(rowSums)
+    alone = estimate.value
 
     assert exact(K) < exact(ofTheParticles)
     assert alone <= exact(ofTheParticles)

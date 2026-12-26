@@ -201,6 +201,7 @@ cdef extern from "Marmot/MarmotParticleStiffnessVisitors.h" namespace "Marmot::D
                                            const double* columnWeights,
                                            int nColumns,
                                            double* bound,
+                                           double* boundOfDamping,
                                            double timeNew,
                                            double dT) except +
 
