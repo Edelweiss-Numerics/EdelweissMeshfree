@@ -331,7 +331,7 @@ def run_sim(no_limit=False):
         newmarkBeta=0.28,
         newmarkGamma=0.53,
         **meshfreeCriterionOptions
-        | {"lineSearch": True, "lineSearchAfterIterations": 2, "lineSearchEveryIterations": 3},
+        | {"lineSearch": True, "lineSearchAfterIterations": 4, "lineSearchEveryIterations": 3},
     )
     incSize = 5e-2
     step = AdaptiveStep(
@@ -346,11 +346,9 @@ def run_sim(no_limit=False):
         startInc=incSize,
         maxInc=incSize,
         minInc=incSize / 1e8,
-        # The test stops after the first two increments of the impact, both of which use the line search. The iterations
-        # of the impact amplify round-off, which differs with the number of threads: from the next increment on, it
-        # decides whether an increment converges or is cut back, and with it the time after a given number of
-        # increments. Run the script with --no-limit to go to the end of the step.
-        maxNumInc=7 if not no_limit else 10000,
+        # the test stops after the zero increment and twelve increments of motion; run the script with --no-limit to
+        # go to the end of the step
+        maxNumInc=12 if not no_limit else 10000,
         maxIter=13,
         criticalIter=7,
         maxGrowIter=4,
