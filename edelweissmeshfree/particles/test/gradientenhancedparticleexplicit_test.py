@@ -181,27 +181,15 @@ def test_a_deactivated_particle_refuses_an_implicit_increment_without_a_cutback(
     """A cutback would retry the increment smaller, which cannot help: the refusal is an error."""
 
     particle = _particle()
-    nDof = particle.nDof
-    _advanced(particle, np.zeros(nDof))
     particle.deactivate()
+    nDof = particle.nDof
 
     with pytest.raises(RuntimeError, match="deactivated"):
         particle.computeKernels(np.zeros(nDof * nDof), np.zeros(nDof), np.zeros(nDof), np.zeros(nDof), 1.0, 1.0)
 
 
-def test_a_particle_refuses_the_deactivation_before_its_first_increment():
-    """It has no local field and no nonlocal radius yet: it would pull the nonlocal field around it to zero."""
-
-    particle = _particle()
-
-    with pytest.raises(RuntimeError, match="has not taken an increment yet"):
-        particle.deactivate()
-    assert not particle.deactivated
-
-
 def test_the_deactivation_is_part_of_the_accepted_state_and_survives_a_restart():
     particle = _particle()
-    _advanced(particle, np.zeros(particle.nDof))
     particle.deactivate()
 
     # the working copy of the state is restored from the accepted one before every increment
@@ -214,13 +202,11 @@ def test_the_deactivation_is_part_of_the_accepted_state_and_survives_a_restart()
 
 
 def _particlesWithVelocities(velocities: list[float]) -> list:
-    """Particles after an increment, whose accepted state holds the given velocity along z, the state the criterion is
-    tried with."""
+    """Particles whose accepted state holds the given velocity along z, the state the criterion is tried with."""
 
     particles = []
     for velocity in velocities:
         particle = _particle()
-        _advanced(particle, np.zeros(particle.nDof))
         particle.getResultArray("velocity")[2] = velocity
         particle.acceptStateAndPosition()
         particles.append(particle)
