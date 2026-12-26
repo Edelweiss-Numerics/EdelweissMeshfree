@@ -601,7 +601,8 @@ class BaseParticle(BaseNodeCouplingEntity):
         lumped inertia, damping and momentum, adds no internal force, stays in the averaging of its nonlocal fields,
         with which alone it takes part in the critical time step, moves rigidly with its center, keeping its shape, and
         moves its own points with its center, so that a support or a contact on its vertices or faces still acts on it.
-        It refuses an implicit increment (:meth:`computeKernels`).
+        It refuses an implicit increment (:meth:`computeKernels`). A gradient-enhanced particle is deactivated after its
+        first increment, not before: it has no local field to stay in the averaging with until then.
         The deactivation is part of its accepted state, so it is restored with the state, e.g. from a checkpoint
         (:meth:`getRestartData`), and a result ``deactivated`` (1 or 0) of the particle (:meth:`getResultArray`)."""
 

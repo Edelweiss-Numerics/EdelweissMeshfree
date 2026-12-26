@@ -452,13 +452,13 @@ class _SolverRecordingTheInternalForce(NED):
 
 
 def test_a_bar_half_deactivated_balances_its_internal_force_and_keeps_the_shape_of_its_deactivated_particles():
-    """The upper half of the stretching bar is deactivated before the step: its particles move with the nodes, without
-    a stress, and the lower half pulls on them. The internal force sums to zero over the nodes in every increment (no
-    momentum is created), the run is stable, and the deactivated particles keep their shape and their deformation
-    gradient while they move."""
+    """The upper half of the stretching bar is deactivated after a few increments: its particles move with the nodes,
+    without a stress, and the lower half pulls on them. The internal force sums to zero over the nodes in every
+    increment (no momentum is created), the run is stable, and the deactivated particles keep their shape and their
+    deformation gradient while they move."""
 
     journal = Journal(verbose=False)
-    model = _bar(journal, **WITH_MICRO_INERTIA)
+    model, _ = runBar(**WITH_MICRO_INERTIA, courantNumber=0.5, nIncrements=3)
     deactivated = _upperHalf(model)
     for particle in deactivated:
         particle.deactivate()
