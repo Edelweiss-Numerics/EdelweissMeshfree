@@ -681,13 +681,13 @@ class MPMDiscreteSystem(DiscreteSystem):
         give :math:`\\hat{\\boldsymbol{a}} = \\sum_f c_f \\hat{\\boldsymbol{Z}}_f \\ge
         |\\boldsymbol{S}|\\boldsymbol{v}` and the Collatz-Wielandt bound :math:`\\max_i \\hat{a}_i / v_i`, which is
         never above :math:`\\rho(\\boldsymbol{Q})`, since every row gives :math:`\\hat{a}_i / v_i \\le
-        (\\boldsymbol{Q}\\boldsymbol{c})_g / c_g`; the smaller of the two is taken, against the round-off of the
-        Perron vector. Both hold for every positive :math:`\\boldsymbol{w}`, whatever state it was refined at: the
-        weights carried need not fit the stiffness of now to bound it, only to bound it tightly. At the start, with
-        the weights constant per field, the estimate is never below the one without carried weights. The weights for
-        the next estimate are :math:`\\hat{\\boldsymbol{a}}`, scaled to a largest weight of one per scheme: one step
-        of the power iteration per estimate, which tightens the estimate towards :math:`\\rho(|\\boldsymbol{S}|)`
-        over a few estimates as long as the stiffness changes slowly from estimate to estimate.
+        (\\boldsymbol{Q}\\boldsymbol{c})_g / c_g`. Both hold for every positive :math:`\\boldsymbol{w}`, whatever
+        state it was refined at: the weights carried need not fit the stiffness of now to bound it, only to bound it
+        tightly. At the start, with the weights constant per field, the estimate is never below the one without
+        carried weights. The weights for the next estimate are :math:`\\hat{\\boldsymbol{a}}`, scaled to a largest
+        weight of one per scheme: one step of the power iteration per estimate, which tightens the estimate towards
+        :math:`\\rho(|\\boldsymbol{S}|)` over a few estimates as long as the stiffness changes slowly from estimate to
+        estimate.
 
         Where the stiffness changes faster than the weights follow, an estimate with carried weights can be below the
         one with weights constant per field. ``NED`` starts the weights anew (all zero) whenever an estimate with them
