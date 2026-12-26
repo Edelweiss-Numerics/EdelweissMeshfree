@@ -38,24 +38,26 @@ Newmark scheme of an implicit dynamic step before it.
 Particles stabilized by V-NSNI (``...xVNSNI/...``) need the property ``NSNI relaxation time`` in an implicit solver and
 are refused without it. Their stabilization is a damping, and its default time, that of a wave through the particle, is
 made for ``NED``: against the loading time of an implicit step it is so short that it would hardly stabilize the
-particles. For a loading that moves with the velocity :math:`v`, take it of the order of
+particles. For a loading that moves with the velocity :math:`v`, take
 
 .. math::
 
-    \theta \sim \frac{f}{E}\,\frac{h}{v} ,
+    \theta = \kappa\,\frac{f}{E}\,\frac{\ell}{v} , \qquad \kappa \approx 1 ,
 
-with the strength :math:`f` and Young's modulus :math:`E` of the material and the particle size :math:`h`, in the time
-unit of the step (Marmot's page "Naturally Stabilized Nodal Integration" says why). For a damage material whose
-threshold is a strain, this strain takes the place of :math:`f/E`:
+with the strength :math:`f` and Young's modulus :math:`E` of the material and the width :math:`\ell` of the zone in
+which the deformation localizes, in the time unit of the step (Marmot's page "Naturally Stabilized Nodal Integration"
+says why). For a nonlocal material, :math:`\ell` is its length, whatever the size of the particles is. For a damage
+material whose threshold is a strain, this strain takes the place of :math:`f/E`:
 
 .. code-block:: python
 
-    relaxationTime = strength / youngsModulus * particleSize / loadingVelocity
+    relaxationTime = strength / youngsModulus * localizationWidth / loadingVelocity
     for particle in model.particles.values():
         particle.setProperty("NSNI relaxation time", relaxationTime)
 
 The formula is made for materials that soften, where the deformation localizes. For a body that stays elastic, any time
-well below the loading time will do.
+well below the loading time will do. The loading needs a known velocity: with an arc length control, the pseudo-time
+nearly stops after the peak load, and the damping acts like a stiff penalty.
 
 A simulation is set up from Python as any EdelweissFE step. The model holds what defines its connectivity -- the
 managers that assign material points to cells (``mpmManagers``) and particles to kernel functions

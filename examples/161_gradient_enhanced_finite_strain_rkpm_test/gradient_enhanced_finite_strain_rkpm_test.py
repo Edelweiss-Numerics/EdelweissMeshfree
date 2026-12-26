@@ -79,18 +79,19 @@ from edelweissmeshfree.particles.marmot.marmotparticlewrapper import (
 from edelweissmeshfree.solvers.deprecated.nqs import NonlinearQuasistaticSolver
 
 KAPPA0 = 1e-3
+NONLOCAL_LENGTH = 2.0
 COMPRESSION = -0.16  # 2 % of the height, in a step of the time 1
 
 MATERIALS = {
     # K, G, kappa0, kappaF, l, rho (zero density: no inertia in this quasi-static test)
     "neohooke": {
         "material": "GradientEnhancedCompressibleNeoHookeDamage",
-        "properties": np.array([3500.0, 1500.0, KAPPA0, 1e-2, 2.0, 0.0]),
+        "properties": np.array([3500.0, 1500.0, KAPPA0, 1e-2, NONLOCAL_LENGTH, 0.0]),
     },
     # K, G, c0, phi, psi, H, epsF, omegaMax, l, m, rho
     "druckerprager": {
         "material": "GradientEnhancedFiniteStrainDruckerPrager",
-        "properties": np.array([3500.0, 1500.0, 5.0, 30.0, 10.0, 100.0, 0.02, 0.99, 2.0, 1.0, 0.0]),
+        "properties": np.array([3500.0, 1500.0, 5.0, 30.0, 10.0, 100.0, 0.02, 0.99, NONLOCAL_LENGTH, 1.0, 0.0]),
     },
 }
 
@@ -137,9 +138,10 @@ def run_sim(particleType, materialName):
     def particleFactory(number, vertexCoordinates, volume):
         particle = MarmotParticleWrapper(particleType, number, vertexCoordinates, volume, approximation, material)
         if "xVNSNI" in particleType:
-            # (f / E) h / v, with the velocity v of the loading and the strain f / E at the strength: the damage
-            # threshold KAPPA0 of the neo-Hookean solid, which is close to c0 / E of the Drucker-Prager one
-            particle.setProperty("NSNI relaxation time", KAPPA0 * particleSize / abs(COMPRESSION))
+            # (f / E) l / v, with the velocity v of the loading, the width l of the zone in which the deformation
+            # localizes and the strain f / E at the strength: the damage threshold KAPPA0 of the neo-Hookean solid,
+            # which is close to c0 / E of the Drucker-Prager one
+            particle.setProperty("NSNI relaxation time", KAPPA0 * NONLOCAL_LENGTH / abs(COMPRESSION))
         return particle
 
     model = generateRectangularQuadParticleGrid(
