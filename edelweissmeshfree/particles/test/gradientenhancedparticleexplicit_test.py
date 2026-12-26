@@ -147,15 +147,23 @@ def _advanced(particle, increment: np.ndarray):
     particle.acceptStateAndPosition()
 
 
-def test_a_deactivated_particle_keeps_its_mass_and_has_no_force_and_no_stiffness():
+def test_a_deactivated_particle_keeps_its_mass_and_has_no_force_but_stays_in_the_nonlocal_averaging():
+    """On the rows of the displacement a deactivated particle has neither a force nor a stiffness; on those of the
+    nonlocal field it has both, those of the averaging: if it left it, the field would fall in its neighbors."""
+
     particle = _particle()
     nDof = particle.nDof
+    ofTheNonlocalField = np.arange(nDof) % (3 + 6) >= 3  # per node three displacements and six nonlocal strains
     _advanced(particle, 1e-4 * np.sin(np.arange(nDof)))
-    massBefore = np.zeros(nDof)
+    massBefore, forceBefore, forceAfter = np.zeros(nDof), np.zeros(nDof), np.zeros(nDof)
     particle.computeLumpedInertia(massBefore)
+    particle.computePhysicsKernelsExplicit(forceBefore)
 
     assert not particle.deactivated
     particle.deactivate()
+    particle.computePhysicsKernelsExplicit(forceAfter)
+    np.testing.assert_allclose(forceAfter[ofTheNonlocalField], forceBefore[ofTheNonlocalField], rtol=1e-12, atol=0.0)
+    assert np.any(forceBefore[ofTheNonlocalField] != 0.0)
 
     assert particle.deactivated
     assert particle.getResultArray("deactivated")[0] == 1.0
@@ -165,24 +173,37 @@ def test_a_deactivated_particle_keeps_its_mass_and_has_no_force_and_no_stiffness
     particle.computeLumpedInertia(mass)
     bound, boundOfDamping = np.zeros((nDof, 1), order="F"), np.zeros((nDof, 1), order="F")
     particle.addBoundOfAbsoluteStiffnessTimes(np.ones((nDof, 1), order="F"), bound, boundOfDamping)
-    assert np.all(force == 0.0)
+    assert np.all(force[~ofTheNonlocalField] == 0.0)
     np.testing.assert_array_equal(mass, massBefore)
-    assert np.all(bound == 0.0) and np.all(boundOfDamping == 0.0)
+    assert np.all(bound[~ofTheNonlocalField] == 0.0) and np.all(boundOfDamping[~ofTheNonlocalField] == 0.0)
+    assert np.any(bound[ofTheNonlocalField] > 0.0)
 
 
 def test_a_deactivated_particle_refuses_an_implicit_increment_without_a_cutback():
     """A cutback would retry the increment smaller, which cannot help: the refusal is an error."""
 
     particle = _particle()
-    particle.deactivate()
     nDof = particle.nDof
+    _advanced(particle, np.zeros(nDof))
+    particle.deactivate()
 
     with pytest.raises(RuntimeError, match="deactivated"):
         particle.computeKernels(np.zeros(nDof * nDof), np.zeros(nDof), np.zeros(nDof), np.zeros(nDof), 1.0, 1.0)
 
 
+def test_a_particle_refuses_the_deactivation_before_its_first_increment():
+    """It has no local field and no nonlocal radius yet: it would pull the nonlocal field around it to zero."""
+
+    particle = _particle()
+
+    with pytest.raises(RuntimeError, match="has not taken an increment yet"):
+        particle.deactivate()
+    assert not particle.deactivated
+
+
 def test_the_deactivation_is_part_of_the_accepted_state_and_survives_a_restart():
     particle = _particle()
+    _advanced(particle, np.zeros(particle.nDof))
     particle.deactivate()
 
     # the working copy of the state is restored from the accepted one before every increment
@@ -195,11 +216,13 @@ def test_the_deactivation_is_part_of_the_accepted_state_and_survives_a_restart()
 
 
 def _particlesWithVelocities(velocities: list[float]) -> list:
-    """Particles whose accepted state holds the given velocity along z, the state the criterion is tried with."""
+    """Particles after an increment, whose accepted state holds the given velocity along z, the state the criterion is
+    tried with."""
 
     particles = []
     for velocity in velocities:
         particle = _particle()
+        _advanced(particle, np.zeros(particle.nDof))
         particle.getResultArray("velocity")[2] = velocity
         particle.acceptStateAndPosition()
         particles.append(particle)
