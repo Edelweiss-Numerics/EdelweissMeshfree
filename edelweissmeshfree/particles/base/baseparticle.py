@@ -454,12 +454,11 @@ class BaseParticle(BaseNodeCouplingEntity):
     ):
         """Explicit dynamics: add upper bounds of :math:`|\\boldsymbol{K}|\\, \\boldsymbol{W}` and
         :math:`|\\boldsymbol{C}|\\, \\boldsymbol{W}`, the absolute values of the stiffness and of the damping of the
-        stabilization (see :meth:`assembleStiffness`, also for the state they are of; zero unless the stabilization
-        is a damping),
-        times nonnegative weights. The material's tangent is taken over a unit time increment. It
-        leaves the particle as it was found. The stiffness itself is not assembled: the bound costs as much as the
-        nodes, the stiffness as their square. It is what the critical time step of the particles is estimated with,
-        after the accept of an increment
+        stabilization (see :meth:`assembleStiffness`, also for the state they are of; the damping is zero for a
+        stabilization that is a stiffness), times nonnegative weights. The material's tangent is taken over a unit time
+        increment. The particle is left as it was found. Neither matrix is assembled: the bounds cost as much as the
+        nodes, the matrices as their square. The critical time step of the particles is estimated with them, after the
+        accept of an increment
         (:meth:`~edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia`).
 
         Parameters

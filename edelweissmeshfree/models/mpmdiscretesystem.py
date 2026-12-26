@@ -225,6 +225,7 @@ class CriticalTimeStepEstimateFromTheFieldMatrix(CriticalTimeStepEstimateOfTheDo
         factorOfTheBlocks = perronVectorOfTheFieldMatrix(stiffness)
         criticalTimeStep = criticalTimeStepWith(factorOfTheBlocks)
         if order == "second" and len(groups) > 1 and np.isfinite(criticalTimeStep) and np.any(damping > 0.0):
+            # the damping changes the balance of the blocks: that of dt^2 S + 2 dt D, here divided by dt^2, at this limit
             atTheLimit = perronVectorOfTheFieldMatrix(stiffness + 2.0 / criticalTimeStep * damping)
             refined = criticalTimeStepWith(atTheLimit)
             if refined > criticalTimeStep:

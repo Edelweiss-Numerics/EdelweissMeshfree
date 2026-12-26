@@ -35,6 +35,17 @@ start of every step, so they carry no inertia, whatever they were given before. 
 ``NED``, which integrates the inertia at the nodes: the tangent it may ask a particle for holds no inertia of the
 Newmark scheme of an implicit dynamic step before it.
 
+Particles stabilized by V-NSNI (``...xVNSNI/...``) need the property ``NSNI relaxation time`` in an implicit solver and
+are refused without it. Their stabilization is a damping, and its default time, that of a wave through the particle, is
+made for ``NED``: against the loading time of an implicit step it is so short that it would hardly stabilize the
+particles. Set a fraction of the loading time, in the time unit of the step (Marmot's page "Naturally Stabilized Nodal
+Integration" says how to choose it):
+
+.. code-block:: python
+
+    for particle in model.particles.values():
+        particle.setProperty("NSNI relaxation time", 0.1)
+
 A simulation is set up from Python as any EdelweissFE step. The model holds what defines its connectivity -- the
 managers that assign material points to cells (``mpmManagers``) and particles to kernel functions
 (``particleManagers``), the managers of the variationally consistent integration (``vciManagers``), and the

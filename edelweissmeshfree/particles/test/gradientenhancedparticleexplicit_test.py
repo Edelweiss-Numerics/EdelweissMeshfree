@@ -38,6 +38,7 @@ import itertools
 import numpy as np
 import pytest
 from edelweissfe.points.node import Node
+from edelweissfe.utils.exceptions import CutbackRequest
 
 # GM7/COROTATIONAL: E, nu, k1, k2, k3, k4, k5, c, m, c3, fc, transitionWidth, transitionExponent, stressUnit, density,
 # nonlocal viscosity eta, micro-inertia eta^2/4
@@ -189,6 +190,23 @@ def test_a_deactivated_particle_refuses_an_implicit_increment_without_a_cutback(
 
     with pytest.raises(RuntimeError, match="deactivated"):
         particle.computeKernels(np.zeros(nDof * nDof), np.zeros(nDof), np.zeros(nDof), np.zeros(nDof), 1.0, 1.0)
+
+
+def test_a_vnsni_particle_needs_its_relaxation_time_in_an_implicit_increment():
+    """The default, the time of a wave through the particle, is made for the explicit scheme: over the time of an
+    implicit increment it would leave the particle without a stabilization."""
+
+    particle = _particle()
+    nDof = particle.nDof
+
+    def implicitIncrement():
+        particle.computeKernels(np.zeros(nDof * nDof), np.zeros(nDof), np.zeros(nDof), np.zeros(nDof), 1.0, 1.0)
+
+    with pytest.raises(CutbackRequest, match="NSNI relaxation time"):
+        implicitIncrement()
+
+    particle.setProperty("NSNI relaxation time", 0.1)
+    implicitIncrement()
 
 
 def test_a_particle_refuses_the_deactivation_before_its_first_increment():

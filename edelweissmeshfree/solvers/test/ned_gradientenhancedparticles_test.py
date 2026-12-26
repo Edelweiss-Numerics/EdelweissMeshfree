@@ -252,9 +252,8 @@ def test_the_nonlocal_field_is_integrated_by_the_particles_operators_on_their_cr
 def test_carried_weights_tighten_the_estimate_and_keep_it_below_the_exact_critical_time_step(nonlocalField):
     """Carried from estimate to estimate on the same state, the weights take one step of the power iteration per
     estimate: every estimate, the first from the weights constant per field, is at least the one without weights and
-    stays below the exact critical time step, and a few
-    estimates tighten it. The weights left are positive on the degrees of freedom of the particles' schemes, at most
-    one, and zero elsewhere."""
+    stays below the exact critical time step, and a few estimates tighten it. The weights left are positive on the
+    degrees of freedom of the particles' schemes, at most one, and zero elsewhere."""
 
     model = _bar(Journal(verbose=False), **nonlocalField)
     exact = exactCriticalTimeStep(model)
