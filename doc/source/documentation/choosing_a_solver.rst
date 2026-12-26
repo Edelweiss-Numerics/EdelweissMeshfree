@@ -38,13 +38,21 @@ Newmark scheme of an implicit dynamic step before it.
 Particles stabilized by V-NSNI (``...xVNSNI/...``) need the property ``NSNI relaxation time`` in an implicit solver and
 are refused without it. Their stabilization is a damping, and its default time, that of a wave through the particle, is
 made for ``NED``: against the loading time of an implicit step it is so short that it would hardly stabilize the
-particles. Set a fraction of the loading time, in the time unit of the step (Marmot's page "Naturally Stabilized Nodal
-Integration" says how to choose it):
+particles. For a loading that moves with the velocity :math:`v`, take it of the order of
+
+.. math::
+
+    \theta \sim \frac{f}{E}\,\frac{h}{v} ,
+
+with the strength :math:`f` and Young's modulus :math:`E` of the material and the particle size :math:`h`, in the time
+unit of the step (Marmot's page "Naturally Stabilized Nodal Integration" says why). For a damage
+material whose threshold is a strain, this strain takes the place of :math:`f/E`:
 
 .. code-block:: python
 
+    relaxationTime = strength / youngsModulus * particleSize / loadingVelocity
     for particle in model.particles.values():
-        particle.setProperty("NSNI relaxation time", 0.1)
+        particle.setProperty("NSNI relaxation time", relaxationTime)
 
 A simulation is set up from Python as any EdelweissFE step. The model holds what defines its connectivity -- the
 managers that assign material points to cells (``mpmManagers``) and particles to kernel functions

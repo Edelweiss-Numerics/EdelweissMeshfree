@@ -79,7 +79,7 @@ from edelweissmeshfree.particles.marmot.marmotparticlewrapper import (
 from edelweissmeshfree.solvers.deprecated.nqs import NonlinearQuasistaticSolver
 
 KAPPA0 = 1e-3
-COMPRESSION = -0.16  # 2 % of the height
+COMPRESSION = -0.16  # 2 % of the height, in a step of the time 1
 
 MATERIALS = {
     # K, G, kappa0, kappaF, l, rho (zero density: no inertia in this quasi-static test)
@@ -137,9 +137,9 @@ def run_sim(particleType, materialName):
     def particleFactory(number, vertexCoordinates, volume):
         particle = MarmotParticleWrapper(particleType, number, vertexCoordinates, volume, approximation, material)
         if "xVNSNI" in particleType:
-            # the step is quasi-static: the relaxation time of the stabilization is a fraction of the time of the
-            # loading
-            particle.setProperty("NSNI relaxation time", 0.1)
+            # (f / E) h / v, with the velocity v of the loading and the strain f / E at the strength: the damage
+            # threshold KAPPA0 of the neo-Hookean solid, which is close to c0 / E of the Drucker-Prager one
+            particle.setProperty("NSNI relaxation time", KAPPA0 * particleSize / abs(COMPRESSION))
         return particle
 
     model = generateRectangularQuadParticleGrid(
