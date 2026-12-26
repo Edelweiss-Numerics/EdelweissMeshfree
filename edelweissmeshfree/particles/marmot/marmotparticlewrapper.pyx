@@ -232,12 +232,11 @@ cdef class MarmotParticleWrapper:
         requireLength("computeKernels", "Pc", Pc.shape[0], nDof)
         requireLength("computeKernels", "dUc", dUc.shape[0], nDof)
 
-        # Marmot refuses it as well, but as a failure of the increment, which would be a cutback: this is no failure
-        if self._marmotParticle.isDeactivated():
-            raise RuntimeError(
-                "Particle {:} is deactivated: a deactivated particle takes the increments of an explicit analysis "
-                "(NED) only, not an implicit one.".format(self._number)
-            )
+        # a refusal is an error, a failure of the increment below a cutback: a smaller increment is refused as well
+        try:
+            self._marmotParticle.checkImplicitIncrementIsPossible()
+        except RuntimeError as e:
+            raise RuntimeError("Particle {:} takes no implicit increment: {:}".format(self._number, e)) from None
 
         self._initializeStateVarsTemp()
         try:

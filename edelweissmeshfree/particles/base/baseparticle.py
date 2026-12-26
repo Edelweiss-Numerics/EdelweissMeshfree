@@ -274,6 +274,12 @@ class BaseParticle(BaseNodeCouplingEntity):
             The current total time.
         dTime
             The time increment.
+
+        Raises
+        ------
+        RuntimeError
+            If the particle takes no implicit increment, whatever its size is: it is deactivated (:meth:`deactivate`), or
+            a V-NSNI particle without the property ``NSNI relaxation time``.
         """
 
     @abstractmethod
