@@ -214,7 +214,7 @@ def _translatingBody(
     youngsModulus: float = YOUNGS_MODULUS,
     stretching: float = 0.0,
     bondedKernelFunctions: bool = False,
-    particleType: str = "Displacement/SQCNIxNSNI/PlaneStrain/Quad",
+    particleType: str = "DisplacementSQCNIxNSNI/PlaneStrain/Quad",
     supportOfBondedKernelFunctions: float = 2.4,
 ) -> MPMModel:
     """A block of particles moving to the right, over a grid of kernel functions that reaches beyond it; with a

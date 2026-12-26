@@ -169,7 +169,7 @@ def run_sim(no_limit=False):
 
     def ThePlateFactory(number, vertexCoordinates, volume):
         return MarmotParticleWrapper(
-            "Displacement/R-SNNIxNSNI/PlaneStrain/Quad",
+            "DisplacementSQCNI_RxNSNI/PlaneStrain/Quad",
             number,
             vertexCoordinates,
             0.0,
@@ -179,7 +179,7 @@ def run_sim(no_limit=False):
 
     def TheProjectileFactory(number, vertexCoordinates, volume):
         return MarmotParticleWrapper(
-            "Displacement/R-SNNIxNSNI/PlaneStrain/Quad",
+            "DisplacementSQCNI_RxNSNI/PlaneStrain/Quad",
             number,
             vertexCoordinates,
             0.0,

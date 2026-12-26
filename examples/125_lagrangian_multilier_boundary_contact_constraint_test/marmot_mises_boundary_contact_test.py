@@ -190,7 +190,7 @@ def run_sim():
 
     def TheSlabFactory(number, vertexCoordinates, volume):
         return MarmotParticleWrapper(
-            "Displacement/SQCNIxNSNI/PlaneStrain/Quad",
+            "DisplacementSQCNIxNSNI/PlaneStrain/Quad",
             number,
             vertexCoordinates,
             0.0,
