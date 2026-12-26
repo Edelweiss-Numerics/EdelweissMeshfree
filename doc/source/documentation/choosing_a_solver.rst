@@ -45,14 +45,17 @@ particles. For a loading that moves with the velocity :math:`v`, take it of the 
     \theta \sim \frac{f}{E}\,\frac{h}{v} ,
 
 with the strength :math:`f` and Young's modulus :math:`E` of the material and the particle size :math:`h`, in the time
-unit of the step (Marmot's page "Naturally Stabilized Nodal Integration" says why). For a damage
-material whose threshold is a strain, this strain takes the place of :math:`f/E`:
+unit of the step (Marmot's page "Naturally Stabilized Nodal Integration" says why). For a damage material whose
+threshold is a strain, this strain takes the place of :math:`f/E`:
 
 .. code-block:: python
 
     relaxationTime = strength / youngsModulus * particleSize / loadingVelocity
     for particle in model.particles.values():
         particle.setProperty("NSNI relaxation time", relaxationTime)
+
+The formula is made for materials that soften, where the deformation localizes. For a body that stays elastic, any time
+well below the loading time will do.
 
 A simulation is set up from Python as any EdelweissFE step. The model holds what defines its connectivity -- the
 managers that assign material points to cells (``mpmManagers``) and particles to kernel functions

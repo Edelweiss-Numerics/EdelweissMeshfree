@@ -115,8 +115,6 @@ A, B, PRESSURE = 10.0, 20.0, 1.0
 #: The moduli [MPa]: bulk and shear modulus; Young's modulus and Poisson's ratio follow.
 K, G = 25000.0, 12500.0
 E, NU = 9 * K * G / (3 * K + G), (3 * K - 2 * G) / (2 * (3 * K + G))
-#: The strain at which the gradient-enhanced particle's material starts to damage.
-DAMAGE_THRESHOLD = 1e-3
 #: The materials of the particles: the compressible neo-Hookean solid (isochoric part (0: NeoHooke), volumetric part
 #: (6: DollSchweizerhof), G, K, alpha, beta, density), and its gradient-enhanced damage twin (bulk and shear modulus,
 #: damage threshold and final strain, nonlocal length, density).
@@ -127,7 +125,7 @@ MATERIALS = {
     },
     "GradientEnhancedFiniteStrainSQCNIxVNSNI/Axisymmetric/Quad": {
         "material": "GRADIENTENHANCEDCOMPRESSIBLENEOHOOKEDAMAGE",
-        "properties": np.array([K, G, DAMAGE_THRESHOLD, 1e-2, 2.0, 2.4e-9]),
+        "properties": np.array([K, G, 1e-3, 1e-2, 2.0, 2.4e-9]),
     },
 }
 
@@ -171,9 +169,9 @@ def run(particleType: str, nAcross: int) -> tuple[np.ndarray, np.ndarray]:
     def particle(number, vertices, volume):
         particle = MarmotParticleWrapper(particleType, number, vertices, 0.0, approximation, MATERIALS[particleType])
         if "xVNSNI" in particleType:
-            # (f / E) h / v, with the damage threshold for the strain f / E at the strength, and the velocity v of the
-            # inner surface in the step of the time 1
-            particle.setProperty("NSNI relaxation time", DAMAGE_THRESHOLD * size / lame(A))
+            # Small against the time of the step, 1, so that the stabilization hardly changes the error against Lamé: the
+            # tube stays elastic, and no localized deformation asks for more.
+            particle.setProperty("NSNI relaxation time", 0.1)
         return particle
 
     generateRectangularQuadParticleGrid(
@@ -249,12 +247,11 @@ def run(particleType: str, nAcross: int) -> tuple[np.ndarray, np.ndarray]:
 def test_the_particles_of_a_pressed_tube_follow_lame(particleType):
     """The radial displacement of every particle's center follows Lamé's solution, relative to the inner one, to
     below :math:`h^2 |u_r''(a)| / u_r(a)`, the second-order term of its :math:`c_2 / r` part at the inner face, and the
-    error falls with the square of the particle size :math:`h`: by more than :math:`2^{1.5}` from 16 to 32 particles
-    across, with room for the range before the asymptotic one (see the module). The stabilization lowers the error of
-    larger particles more, so that with it this range reaches further."""
+    error falls with the square of the particle size :math:`h`: by more than :math:`2^{1.5}` from 8 to 16 particles
+    across, with room for the range before the asymptotic one (see the module)."""
 
     errors = []
-    for nAcross in (16, 32):
+    for nAcross in (8, 16):
         size = (B - A) / nAcross
         radii, displacements = run(particleType, nAcross)
         errors.append(np.abs(displacements - lame(radii)).max() / lame(A))
