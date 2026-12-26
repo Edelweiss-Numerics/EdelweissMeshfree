@@ -134,6 +134,8 @@ def _addALinearIncrementOfTheFieldToTheParticles(model):
         dU = np.zeros((len(nodes), 3))
         dU[:, 2] = _linear(np.array([node.coordinates for node in nodes]))
         nDof = particle.nDof
+        # an implicit increment of a V-NSNI particle needs its relaxation time; without a displacement it has no effect
+        particle.setProperty("NSNI relaxation time", 1.0)
         particle.computeKernels(np.zeros(nDof * nDof), np.zeros(nDof), dU.ravel(), dU.ravel(), 1.0, 1.0)
         particle.acceptStateAndPosition()
 
