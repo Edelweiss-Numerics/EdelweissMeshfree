@@ -346,8 +346,9 @@ def run_sim(no_limit=False):
         startInc=incSize,
         maxInc=incSize,
         minInc=incSize / 1e8,
-        # the test stops after the zero increment and twelve increments of motion; run the script with --no-limit to
-        # go to the end of the step
+        # The test stops after the zero increment and twelve increments of motion; run the script with --no-limit to
+        # go on. The example is about the line search only. The plate softens, and later in the impact the stored stress
+        # gradient of NSNI creates energy (negative "NSNI work"): for the simulation of such an impact, use V-NSNI.
         maxNumInc=12 if not no_limit else 10000,
         maxIter=13,
         criticalIter=7,
