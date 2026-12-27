@@ -195,10 +195,10 @@ For particles generally a node-wise layout is assumed.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.acceptStateAndPosition" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.acceptStateAndPosition"><code class="xref py py-obj docutils literal notranslate"><span class="pre">acceptStateAndPosition</span></code></a>()</p></td>
 <td><p>Accept the computed state (in nonlinear iteration schemes) and the position.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.addBoundOfAbsoluteStiffnessTimes" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.addBoundOfAbsoluteStiffnessTimes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">addBoundOfAbsoluteStiffnessTimes</span></code></a>(W, bound)</p></td>
-<td><p>Explicit dynamics: add an upper bound of <span class="math notranslate nohighlight">\(|\boldsymbol{K}|\, \boldsymbol{W}\)</span>, the absolute value of the stiffness of <a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleStiffness()</span></code></a> (see there for the state it is of), times nonnegative weights.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.addBoundOfAbsoluteStiffnessTimes" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.addBoundOfAbsoluteStiffnessTimes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">addBoundOfAbsoluteStiffnessTimes</span></code></a>(W, bound, ...)</p></td>
+<td><p>Explicit dynamics: add upper bounds of <span class="math notranslate nohighlight">\(|\boldsymbol{K}|\, \boldsymbol{W}\)</span> and <span class="math notranslate nohighlight">\(|\boldsymbol{C}|\, \boldsymbol{W}\)</span>, the absolute values of the stiffness and of the damping of the stabilization (see <a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleStiffness()</span></code></a>, also for the state they are of; the damping is zero for a stabilization that is a stiffness), times nonnegative weights.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness"><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleStiffness</span></code></a>(K)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness"><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleStiffness</span></code></a>(K[, timeIncrement])</p></td>
 <td><p>Explicit dynamics: add the stiffness of the particle, the tangent of the internal force with respect to the degrees of freedom of the kernel functions currently assigned, without inertia, of a zero increment of the last accepted configuration and the working state: after an accept, the stiffness of the accepted state.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.assignKernelFunctions" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.assignKernelFunctions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">assignKernelFunctions</span></code></a>(kernelFunctions)</p></td>
@@ -307,18 +307,21 @@ For particles generally a node-wise layout is assumed.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissmeshfree.particles.base.baseparticle.BaseParticle.addBoundOfAbsoluteStiffnessTimes">
-<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">addBoundOfAbsoluteStiffnessTimes</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">W</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bound</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/particles/base/baseparticle.html#BaseParticle.addBoundOfAbsoluteStiffnessTimes"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.addBoundOfAbsoluteStiffnessTimes" title="Link to this definition"></a></dt>
-<dd><p>Explicit dynamics: add an upper bound of <span class="math notranslate nohighlight">\(|\boldsymbol{K}|\, \boldsymbol{W}\)</span>, the absolute value of
-the stiffness of <a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleStiffness()</span></code></a> (see there for the state it is of), times nonnegative weights. It
-leaves the particle as it was found. The stiffness itself is not assembled: the bound costs as much as the
-nodes, the stiffness as their square. It is what the critical time step of the particles is estimated with,
-after the accept of an increment
+<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">addBoundOfAbsoluteStiffnessTimes</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">W</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bound</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">boundOfDamping</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/particles/base/baseparticle.html#BaseParticle.addBoundOfAbsoluteStiffnessTimes"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.addBoundOfAbsoluteStiffnessTimes" title="Link to this definition"></a></dt>
+<dd><p>Explicit dynamics: add upper bounds of <span class="math notranslate nohighlight">\(|\boldsymbol{K}|\, \boldsymbol{W}\)</span> and
+<span class="math notranslate nohighlight">\(|\boldsymbol{C}|\, \boldsymbol{W}\)</span>, the absolute values of the stiffness and of the damping of the
+stabilization (see <a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleStiffness()</span></code></a>, also for the state they are of; the damping is zero for a
+stabilization that is a stiffness), times nonnegative weights. The material’s tangent is taken over a unit time
+increment. The particle is left as it was found. Neither matrix is assembled: the bounds cost as much as the
+nodes, the matrices as their square. The critical time step of the particles is estimated with them, after the
+accept of an increment
 (<a class="reference internal" href="models.html#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia"><code class="xref py py-meth docutils literal notranslate"><span class="pre">criticalTimeStepOfEntitiesWithOwnInertia()</span></code></a>).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>W</strong> (<em>ndarray</em>) – The nonnegative weights, <code class="docutils literal notranslate"><span class="pre">nDof</span> <span class="pre">x</span> <span class="pre">nColumns</span></code>, column-major (Fortran order).</p></li>
-<li><p><strong>bound</strong> (<em>ndarray</em>) – The bound to augment, <code class="docutils literal notranslate"><span class="pre">nDof</span> <span class="pre">x</span> <span class="pre">nColumns</span></code>, column-major (Fortran order).</p></li>
+<li><p><strong>bound</strong> (<em>ndarray</em>) – The bound of the stiffness to augment, <code class="docutils literal notranslate"><span class="pre">nDof</span> <span class="pre">x</span> <span class="pre">nColumns</span></code>, column-major (Fortran order).</p></li>
+<li><p><strong>boundOfDamping</strong> (<em>ndarray</em>) – The bound of the damping to augment, likewise.</p></li>
 </ul>
 </dd>
 </dl>
@@ -326,19 +329,24 @@ after the accept of an increment
 
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness">
-<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">assembleStiffness</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">K</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/particles/base/baseparticle.html#BaseParticle.assembleStiffness"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">assembleStiffness</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">K</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">timeIncrement</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/particles/base/baseparticle.html#BaseParticle.assembleStiffness"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness" title="Link to this definition"></a></dt>
 <dd><p>Explicit dynamics: add the stiffness of the particle, the tangent of the internal force with respect to the
 degrees of freedom of the kernel functions currently assigned, without inertia, of a zero increment of the
 last accepted configuration and the working state: after an accept, the stiffness of the accepted state. It
 leaves the particle as it was found. The stiffness the bound of <a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.addBoundOfAbsoluteStiffnessTimes" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.addBoundOfAbsoluteStiffnessTimes"><code class="xref py py-meth docutils literal notranslate"><span class="pre">addBoundOfAbsoluteStiffnessTimes()</span></code></a>
 bounds, e.g. to check that bound against.</p>
-<p>The zero increment is taken over a unit time increment, at time zero: the time increment is only positive, as a
-material may divide by it, and the tangent of a rate-independent material does not depend on it. For a
-rate-dependent material, e.g. with a Duvaut-Lions viscosity, it is the tangent relaxed over that time, softer
-than the response within an explicit increment, and the bound taken from it may be too large.</p>
+<p>The zero increment is taken over the given time increment, at time zero. The stabilization of a V-NSNI particle
+is a damping <span class="math notranslate nohighlight">\(\boldsymbol{C}\)</span>, which acts on the rate, so the tangent over the time increment
+<span class="math notranslate nohighlight">\(\Delta t\)</span> is <span class="math notranslate nohighlight">\(\boldsymbol{K} + \boldsymbol{C} / \Delta t\)</span>. The tangent of a rate-independent
+material does not depend on the time increment. For a rate-dependent material, e.g. with a Duvaut-Lions
+viscosity, it is the tangent relaxed over that time, and over a unit time increment softer than the response
+within an explicit increment.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>K</strong> (<em>ndarray</em>) – The stiffness to augment, column-major, <code class="docutils literal notranslate"><span class="pre">nDof</span> <span class="pre">x</span> <span class="pre">nDof</span></code>.</p>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>K</strong> (<em>ndarray</em>) – The stiffness to augment, column-major, <code class="docutils literal notranslate"><span class="pre">nDof</span> <span class="pre">x</span> <span class="pre">nDof</span></code>.</p></li>
+<li><p><strong>timeIncrement</strong> (<em>float</em>) – The positive time increment.</p></li>
+</ul>
 </dd>
 </dl>
 </dd></dl>
@@ -414,6 +422,10 @@ nodal values are increments, so a particle reads <code class="docutils literal n
 <li><p><strong>timeTotal</strong> (<em>float</em>) – The current total time.</p></li>
 <li><p><strong>dTime</strong> (<em>float</em>) – The time increment.</p></li>
 </ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>RuntimeError</strong> – If the particle takes no implicit increment, whatever its size is: it is deactivated (<a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate"><code class="xref py py-meth docutils literal notranslate"><span class="pre">deactivate()</span></code></a>), or
+a V-NSNI particle without the property <code class="docutils literal notranslate"><span class="pre">NSNI</span> <span class="pre">relaxation</span> <span class="pre">time</span></code>.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -943,11 +955,11 @@ axisymmetric one.</p>
 <p class="rubric">Methods</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.addBoundOfAbsoluteStiffnessTimes" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.addBoundOfAbsoluteStiffnessTimes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">addBoundOfAbsoluteStiffnessTimes</span></code></a>(W, bound)</p></td>
-<td><p>Add an upper bound of the absolute value of the stiffness times the weights; see <a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.addBoundOfAbsoluteStiffnessTimes" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.addBoundOfAbsoluteStiffnessTimes"><code class="xref py py-meth docutils literal notranslate"><span class="pre">edelweissmeshfree.particles.base.baseparticle.BaseParticle.addBoundOfAbsoluteStiffnessTimes()</span></code></a>: Marmot's visitor of the stiffness the particle describes, which leaves the particle as it was found; over a unit time increment at time zero, as <a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.assembleStiffness" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.assembleStiffness"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleStiffness()</span></code></a>.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.addBoundOfAbsoluteStiffnessTimes" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.addBoundOfAbsoluteStiffnessTimes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">addBoundOfAbsoluteStiffnessTimes</span></code></a>(W, bound, ...)</p></td>
+<td><p>Add upper bounds of the absolute values of the stiffness and of the damping times the weights; see <a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.addBoundOfAbsoluteStiffnessTimes" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.addBoundOfAbsoluteStiffnessTimes"><code class="xref py py-meth docutils literal notranslate"><span class="pre">edelweissmeshfree.particles.base.baseparticle.BaseParticle.addBoundOfAbsoluteStiffnessTimes()</span></code></a>: Marmot's visitor of the stiffness the particle describes, which leaves the particle as it was found; over a unit time increment at time zero.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.assembleStiffness" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.assembleStiffness"><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleStiffness</span></code></a>(K)</p></td>
-<td><p>Add the stiffness; see <a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness"><code class="xref py py-meth docutils literal notranslate"><span class="pre">edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness()</span></code></a>: Marmot's assembling visitor of the stiffness the particle describes, which leaves the particle as it was found; over a unit time increment at time zero.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.assembleStiffness" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.assembleStiffness"><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleStiffness</span></code></a>(K[, timeIncrement])</p></td>
+<td><p>Add the stiffness; see <a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness"><code class="xref py py-meth docutils literal notranslate"><span class="pre">edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness()</span></code></a>: Marmot's assembling visitor of the stiffness the particle describes, which leaves the particle as it was found; over the given time increment at time zero.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.computeBodyLoad" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.computeBodyLoad"><code class="xref py py-obj docutils literal notranslate"><span class="pre">computeBodyLoad</span></code></a>(loadType, load, Pc, Kc, ...)</p></td>
 <td><p>Add a body load; see <a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.computeBodyLoad" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.computeBodyLoad"><code class="xref py py-meth docutils literal notranslate"><span class="pre">edelweissmeshfree.particles.base.baseparticle.BaseParticle.computeBodyLoad()</span></code></a>.</p></td>
@@ -1062,21 +1074,21 @@ axisymmetric one.</p>
 </table>
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.addBoundOfAbsoluteStiffnessTimes">
-<span class="sig-name descname"><span class="pre">addBoundOfAbsoluteStiffnessTimes</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">W</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bound</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.addBoundOfAbsoluteStiffnessTimes" title="Link to this definition"></a></dt>
-<dd><p>Add an upper bound of the absolute value of the stiffness times the weights; see
+<span class="sig-name descname"><span class="pre">addBoundOfAbsoluteStiffnessTimes</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">W</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bound</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">boundOfDamping</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.addBoundOfAbsoluteStiffnessTimes" title="Link to this definition"></a></dt>
+<dd><p>Add upper bounds of the absolute values of the stiffness and of the damping times the weights; see
 <a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.addBoundOfAbsoluteStiffnessTimes" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.addBoundOfAbsoluteStiffnessTimes"><code class="xref py py-meth docutils literal notranslate"><span class="pre">edelweissmeshfree.particles.base.baseparticle.BaseParticle.addBoundOfAbsoluteStiffnessTimes()</span></code></a>: Marmot’s
 visitor of the stiffness the particle describes, which leaves the particle as it was found; over a unit time
-increment at time zero, as <a class="reference internal" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.assembleStiffness" title="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.assembleStiffness"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleStiffness()</span></code></a>. <code class="docutils literal notranslate"><span class="pre">W</span></code> and <code class="docutils literal notranslate"><span class="pre">bound</span></code> both have <code class="docutils literal notranslate"><span class="pre">nDof</span></code> rows and the
-same number of columns.</p>
+increment at time zero. <code class="docutils literal notranslate"><span class="pre">W</span></code>, <code class="docutils literal notranslate"><span class="pre">bound</span></code> and <code class="docutils literal notranslate"><span class="pre">boundOfDamping</span></code> have <code class="docutils literal notranslate"><span class="pre">nDof</span></code> rows and the same number of
+columns.</p>
 </dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.assembleStiffness">
-<span class="sig-name descname"><span class="pre">assembleStiffness</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">K</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.assembleStiffness" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">assembleStiffness</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">K</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">timeIncrement</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.assembleStiffness" title="Link to this definition"></a></dt>
 <dd><p>Add the stiffness; see
 <a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness"><code class="xref py py-meth docutils literal notranslate"><span class="pre">edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness()</span></code></a>: Marmot’s assembling
-visitor of the stiffness the particle describes, which leaves the particle as it was found; over a unit time
-increment at time zero. <code class="docutils literal notranslate"><span class="pre">K</span></code> has <code class="docutils literal notranslate"><span class="pre">nDof</span> <span class="pre">*</span> <span class="pre">nDof</span></code> entries.</p>
+visitor of the stiffness the particle describes, which leaves the particle as it was found; over the given
+time increment at time zero. <code class="docutils literal notranslate"><span class="pre">K</span></code> has <code class="docutils literal notranslate"><span class="pre">nDof</span> <span class="pre">*</span> <span class="pre">nDof</span></code> entries.</p>
 </dd></dl>
 
 <dl class="py method">

@@ -129,40 +129,46 @@
 <span class="c1">#: node an acceleration of round-off over round-off.</span>
 <span class="n">COEFFICIENT_AT_ROUND_OFF</span> <span class="o">=</span> <span class="mf">1e-12</span>
 
-<span class="c1">#: The fraction of the critical time step of the particles' tangent that the explicit scheme of the particles is</span>
-<span class="c1">#: stable for. Their NSNI stabilization acts on the increment of the step, not on the total displacement, so the scheme</span>
-<span class="c1">#: is not exactly the central difference method with their tangent: measured on 2D and 3D blocks of particles (support</span>
-<span class="c1">#: factors 1.6 to 3.4, quadratic and cubic kernels), it was stable up to 0.875 to 0.98 of the tangent's limit.</span>
-<span class="n">STABLE_FRACTION_OF_THE_TANGENT_LIMIT</span> <span class="o">=</span> <span class="mf">0.85</span>
-
 
 <div class="viewcode-block" id="CriticalTimeStepEstimateFromTheFieldMatrix">
 <a class="viewcode-back" href="../../../documentation/models.html#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">CriticalTimeStepEstimateFromTheFieldMatrix</span><span class="p">(</span><span class="n">CriticalTimeStepEstimateOfTheDofs</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""The estimate of the critical time step of the particles, from the field matrix :math:`\\boldsymbol{Q}` of the</span>
-<span class="sd">    largest row sums of their mass-scaled stiffness per block of fields (see</span>
+<span class="w">    </span><span class="sd">"""The estimate of the critical time step of the particles, from the row sums of their mass-scaled stiffness and of</span>
+<span class="sd">    the damping of their stabilization, per block of fields (see</span>
 <span class="sd">    :meth:`MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia`), in the form the penalty constraints add to.</span>
 
-<span class="sd">    A penalty constraint acts on one field, and couples it with itself: its row sums :math:`r_i` add to the particles'</span>
-<span class="sd">    row sums :math:`Z_{i g}` within the field block :math:`g` of the degree of freedom :math:`i`, so the diagonal entry of</span>
-<span class="sd">    the field matrix becomes :math:`Q_{gg} = \\max_{i \\in g} (Z_{ig} + r_i)`, the other entries stay. Entry by entry,</span>
-<span class="sd">    the absolute value of the particles' and the constraints' stiffness together is at most the sum of their absolute</span>
-<span class="sd">    values, so the raised field matrix bounds it block by block, and its Perron root, which grows with its entries,</span>
-<span class="sd">    bounds every eigenvalue -- for an unsymmetric tangent as well (theory page on the critical time step of EdelweissFE,</span>
-<span class="sd">    "The particles: the rows inside their field matrix"). Where the constraints raise no diagonal entry, and the weights</span>
-<span class="sd">    are constant per field, the estimate is the particles' own. This holds under one condition: every constraint couples</span>
-<span class="sd">    degrees of freedom of one field of the particles only (a support, a contact or a tie of the displacement); a</span>
-<span class="sd">    penalty that coupled two fields, e.g. the displacement with the nonlocal field, would add to an off-diagonal entry</span>
-<span class="sd">    of the field matrix, which this form does not hold. This is assumed, not checked. A constraint that couples</span>
-<span class="sd">    particles and finite elements at once is taken with the larger of the elements' bound and this one; that this</span>
-<span class="sd">    bounds the two together is not proven (same page, "What the estimate does not see").</span>
+<span class="sd">    **The critical time step of a row.** With any positive weights :math:`\\boldsymbol{v}`, the largest eigenvalue of</span>
+<span class="sd">    :math:`\\Delta t^2 \\boldsymbol{S} + 2 \\Delta t\\, \\boldsymbol{D}`, with the mass-scaled stiffness</span>
+<span class="sd">    :math:`\\boldsymbol{S}` and damping :math:`\\boldsymbol{D}`, is at most the largest of :math:`\\Delta t^2 k_i + 2</span>
+<span class="sd">    \\Delta t\\, d_i`, with :math:`k_i = (|\\boldsymbol{S}|\\boldsymbol{v})_i / v_i` and :math:`d_i =</span>
+<span class="sd">    (|\\boldsymbol{D}|\\boldsymbol{v})_i / v_i` (Collatz-Wielandt). So the central differences are stable up to the</span>
+<span class="sd">    smallest solution of :math:`\\Delta t^2 k_i + 2 \\Delta t\\, d_i = 4`,</span>
 
-<span class="sd">    **With carried weights** (see :meth:`MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia`, "Weights carried</span>
-<span class="sd">    from estimate to estimate"), :math:`\\boldsymbol{Q}` is the field matrix of the weighted matrix</span>
-<span class="sd">    :math:`\\boldsymbol{W}^{-1}|\\boldsymbol{S}|\\boldsymbol{W}`, the row sums are those of its rows, and the</span>
-<span class="sd">    critical time step of the blocks of each order is the larger of the one from :math:`\\boldsymbol{Q}` and the one</span>
-<span class="sd">    from the rows of the Collatz-Wielandt bound with the weights scaled by the Perron vector of :math:`\\boldsymbol{Q}`,</span>
-<span class="sd">    to both of which the rows of the penalty constraints add. A constraint's row :math:`r_i` is the row of</span>
+<span class="sd">    .. math::</span>
+
+<span class="sd">        \\Delta t = \\min_i \\frac{4}{d_i + \\sqrt{d_i^2 + 4 k_i}} ,</span>
+
+<span class="sd">    and forward Euler up to :math:`2 / \\max_i k_i`.</span>
+
+<span class="sd">    **The weights.** :math:`v_i = c_{g(i)} w_i`, with the given weights :math:`w_i`, constant per block of fields or</span>
+<span class="sd">    carried, and one factor per block, the Perron vector :math:`\\boldsymbol{c}` of the field matrix</span>
+<span class="sd">    :math:`\\boldsymbol{Q}`, the largest weighted row sums per block: it balances the blocks, which differ by orders of</span>
+<span class="sd">    magnitude, and no row is above :math:`\\rho(\\boldsymbol{Q})` with it. Where several blocks are damped, the field</span>
+<span class="sd">    matrix depends on the time increment; it is taken at the limit of the stiffness' own Perron vector. Any vector gives</span>
+<span class="sd">    a lower bound of the critical time step, so this decides how tight it is, not whether it is safe.</span>
+
+<span class="sd">    **Penalty constraints.** A penalty constraint acts on one field, and couples it with itself: its row sums</span>
+<span class="sd">    :math:`r_i` add to the particles' row sums of the stiffness within the field block :math:`g(i)` of the degree of</span>
+<span class="sd">    freedom :math:`i`. Entry by entry, the absolute value of the particles' and the constraints' stiffness together is</span>
+<span class="sd">    at most the sum of their absolute values, so the raised rows bound it -- for an unsymmetric tangent as well (theory</span>
+<span class="sd">    page on the critical time step of EdelweissFE, "The particles: the rows inside their field matrix"). This holds</span>
+<span class="sd">    under one condition: every constraint couples degrees of freedom of one field of the particles only (a support, a</span>
+<span class="sd">    contact or a tie of the displacement); a penalty that coupled two fields, e.g. the displacement with the nonlocal</span>
+<span class="sd">    field, would add to the row sums over another block, which this form does not hold. This is assumed, not checked. A</span>
+<span class="sd">    constraint that couples particles and finite elements at once is taken with the larger of the elements' bound and</span>
+<span class="sd">    this one; that this bounds the two together is not proven (same page, "What the estimate does not see").</span>
+
+<span class="sd">    With carried weights, a constraint's row :math:`r_i` is the row of</span>
 <span class="sd">    :math:`\\boldsymbol{W}^{-1}|\\boldsymbol{S}^\\mathrm{c}|\\boldsymbol{W}` where the weights are constant on its</span>
 <span class="sd">    field, and the particles keep them constant in every field a constraint acts on at the estimate. Elsewhere -- a constraint</span>
 <span class="sd">    that acts on another field since the estimate, e.g. a contact paired anew -- the row is at most :math:`r_i</span>
@@ -173,102 +179,141 @@
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
-<span class="sd">    fieldMatrix</span>
-<span class="sd">        The field matrix :math:`\\boldsymbol{Q}` of the particles.</span>
+<span class="sd">    stiffnessRows</span>
+<span class="sd">        The weighted row sums of the stiffness :math:`\\boldsymbol{W}^{-1}|\\boldsymbol{S}|\\boldsymbol{W}`, one row</span>
+<span class="sd">        per degree of freedom, one column per block of fields.</span>
+<span class="sd">    dampingRows</span>
+<span class="sd">        Those of the damping.</span>
 <span class="sd">    orderOfGroup</span>
 <span class="sd">        Whether each block of fields is integrated by central differences ("second") or by forward Euler ("first").</span>
 <span class="sd">    groupOfDof</span>
 <span class="sd">        The block of fields of each degree of freedom of the numbering; -1 for one of no block.</span>
-<span class="sd">    rowSumsInTheOwnBlock</span>
-<span class="sd">        The row sum :math:`Z_{i g(i)} / w_i` of each degree of freedom within its own block; zero for one of no block.</span>
-<span class="sd">    factorOfThePenaltyRows</span>
-<span class="sd">        The factor :math:`\\max_{j \\in g(i)} w_j / w_i` of the row of a penalty constraint at each degree of freedom:</span>
-<span class="sd">        one where the weights are constant on the block, as they are without carried weights.</span>
-<span class="sd">    collatzWielandtRows</span>
-<span class="sd">        The rows :math:`(|\\boldsymbol{S}|\\boldsymbol{v})_i / v_i` of the Collatz-Wielandt bound with the weights</span>
-<span class="sd">        :math:`v_i = c_{g(i)} w_i`, :math:`\\boldsymbol{c}` the Perron vector of the field matrix of the order; None</span>
-<span class="sd">        without carried weights.</span>
+<span class="sd">    weights</span>
+<span class="sd">        The weights :math:`w_i`.</span>
 <span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
-        <span class="n">fieldMatrix</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
+        <span class="n">stiffnessRows</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
+        <span class="n">dampingRows</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
         <span class="n">orderOfGroup</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
         <span class="n">groupOfDof</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
-        <span class="n">rowSumsInTheOwnBlock</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
-        <span class="n">factorOfThePenaltyRows</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
-        <span class="n">collatzWielandtRows</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">weights</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
     <span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_fieldMatrix</span> <span class="o">=</span> <span class="n">fieldMatrix</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_orderOfGroup</span> <span class="o">=</span> <span class="n">orderOfGroup</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_stiffnessRows</span> <span class="o">=</span> <span class="n">stiffnessRows</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_dampingRows</span> <span class="o">=</span> <span class="n">dampingRows</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_groupOfDof</span> <span class="o">=</span> <span class="n">groupOfDof</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_rowSumsInTheOwnBlock</span> <span class="o">=</span> <span class="n">rowSumsInTheOwnBlock</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_factorOfThePenaltyRows</span> <span class="o">=</span> <span class="n">factorOfThePenaltyRows</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_collatzWielandtRows</span> <span class="o">=</span> <span class="n">collatzWielandtRows</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_weights</span> <span class="o">=</span> <span class="n">weights</span>
+        <span class="c1">#: The factor max w_j / w_i of the row of a penalty constraint at each degree of freedom, over its block: one</span>
+        <span class="c1">#: where the weights are constant on the block, as they are without carried weights.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_factorOfThePenaltyRows</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">groupOfDof</span><span class="p">))</span>
+        <span class="k">for</span> <span class="n">group</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">orderOfGroup</span><span class="p">)):</span>
+            <span class="n">ofTheGroup</span> <span class="o">=</span> <span class="n">groupOfDof</span> <span class="o">==</span> <span class="n">group</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_factorOfThePenaltyRows</span><span class="p">[</span><span class="n">ofTheGroup</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">weights</span><span class="p">[</span><span class="n">ofTheGroup</span><span class="p">])</span> <span class="o">/</span> <span class="n">weights</span><span class="p">[</span><span class="n">ofTheGroup</span><span class="p">]</span>
+        <span class="c1">#: The schemes: the order, the blocks integrated with it, and their degrees of freedom.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_schemes</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">order</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"second"</span><span class="p">,</span> <span class="s2">"first"</span><span class="p">):</span>
+            <span class="n">groups</span> <span class="o">=</span> <span class="p">[</span><span class="n">group</span> <span class="k">for</span> <span class="n">group</span><span class="p">,</span> <span class="n">ofGroup</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">orderOfGroup</span><span class="p">)</span> <span class="k">if</span> <span class="n">ofGroup</span> <span class="o">==</span> <span class="n">order</span><span class="p">]</span>
+            <span class="k">if</span> <span class="n">groups</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_schemes</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">order</span><span class="p">,</span> <span class="n">groups</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">isin</span><span class="p">(</span><span class="n">groupOfDof</span><span class="p">,</span> <span class="n">groups</span><span class="p">))))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_ofTheSchemes</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_criticalTimeStepOfTheScheme</span><span class="p">(</span><span class="o">*</span><span class="n">scheme</span><span class="p">,</span> <span class="n">stiffnessRows</span><span class="p">)</span> <span class="k">for</span> <span class="n">scheme</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_schemes</span><span class="p">]</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span>
-            <span class="n">value</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_criticalTimeStepOf</span><span class="p">(</span><span class="n">fieldMatrix</span><span class="p">,</span> <span class="n">collatzWielandtRows</span><span class="p">),</span> <span class="n">dofs</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">groupOfDof</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">)</span>
+            <span class="n">value</span><span class="o">=</span><span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">min</span><span class="p">([</span><span class="n">criticalTimeStep</span> <span class="k">for</span> <span class="n">criticalTimeStep</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ofTheSchemes</span><span class="p">],</span> <span class="n">initial</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">inf</span><span class="p">)),</span>
+            <span class="n">dofs</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">groupOfDof</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">),</span>
         <span class="p">)</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">includesADampingOfTheInternalForce</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_dampingRows</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">))</span>
 
 <div class="viewcode-block" id="CriticalTimeStepEstimateFromTheFieldMatrix.criticalTimeStep">
 <a class="viewcode-back" href="../../../documentation/models.html#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.criticalTimeStep">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">criticalTimeStep</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
-        <span class="n">fieldMatrix</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fieldMatrix</span>
-        <span class="n">coupled</span> <span class="o">=</span> <span class="p">(</span><span class="n">rowSumsOfThePenaltyConstraints</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_groupOfDof</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">)</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">coupled</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+        <span class="n">coupled</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">((</span><span class="n">rowSumsOfThePenaltyConstraints</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_groupOfDof</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">))</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">coupled</span><span class="o">.</span><span class="n">size</span><span class="p">:</span>
             <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">value</span>
 
-        <span class="n">penaltyRows</span> <span class="o">=</span> <span class="n">rowSumsOfThePenaltyConstraints</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_factorOfThePenaltyRows</span>
-        <span class="n">fieldMatrix</span> <span class="o">=</span> <span class="n">fieldMatrix</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
-        <span class="n">sums</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_rowSumsInTheOwnBlock</span><span class="p">[</span><span class="n">coupled</span><span class="p">]</span> <span class="o">+</span> <span class="n">penaltyRows</span><span class="p">[</span><span class="n">coupled</span><span class="p">]</span>
-        <span class="n">groups</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_groupOfDof</span><span class="p">[</span><span class="n">coupled</span><span class="p">]</span>
-        <span class="k">for</span> <span class="n">group</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">groups</span><span class="p">):</span>
-            <span class="n">fieldMatrix</span><span class="p">[</span><span class="n">group</span><span class="p">,</span> <span class="n">group</span><span class="p">]</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">fieldMatrix</span><span class="p">[</span><span class="n">group</span><span class="p">,</span> <span class="n">group</span><span class="p">],</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">sums</span><span class="p">[</span><span class="n">groups</span> <span class="o">==</span> <span class="n">group</span><span class="p">]))</span>
-        <span class="n">collatzWielandtRows</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_collatzWielandtRows</span>
-        <span class="k">if</span> <span class="n">collatzWielandtRows</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="n">collatzWielandtRows</span> <span class="o">=</span> <span class="n">collatzWielandtRows</span> <span class="o">+</span> <span class="n">penaltyRows</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_criticalTimeStepOf</span><span class="p">(</span><span class="n">fieldMatrix</span><span class="p">,</span> <span class="n">collatzWielandtRows</span><span class="p">)</span></div>
+        <span class="n">stiffnessRows</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stiffnessRows</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+        <span class="n">stiffnessRows</span><span class="p">[</span><span class="n">coupled</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_groupOfDof</span><span class="p">[</span><span class="n">coupled</span><span class="p">]]</span> <span class="o">+=</span> <span class="p">(</span>
+            <span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">[</span><span class="n">coupled</span><span class="p">]</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_factorOfThePenaltyRows</span><span class="p">[</span><span class="n">coupled</span><span class="p">]</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">min</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">_criticalTimeStepOfTheScheme</span><span class="p">(</span><span class="o">*</span><span class="n">scheme</span><span class="p">,</span> <span class="n">stiffnessRows</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">scheme</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_schemes</span><span class="p">]))</span></div>
 
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_criticalTimeStepOf</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">fieldMatrix</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">collatzWielandtRows</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">""":data:`STABLE_FRACTION_OF_THE_TANGENT_LIMIT` times the smaller of :math:`2/\\sqrt{\\rho}` of the blocks</span>
-<span class="sd">        integrated by central differences and :math:`2/\\rho` of those integrated by forward Euler, with :math:`\\rho`</span>
-<span class="sd">        the bound of the largest eigenvalue of the blocks of the order: :math:`\\rho(\\boldsymbol{Q})`, or the largest</span>
-<span class="sd">        of their Collatz-Wielandt rows if that is smaller.</span>
-
-<span class="sd">        Parameters</span>
-<span class="sd">        ----------</span>
-<span class="sd">        fieldMatrix</span>
-<span class="sd">            The field matrix.</span>
-<span class="sd">        collatzWielandtRows</span>
-<span class="sd">            The rows of the Collatz-Wielandt bound with the weights scaled by the Perron vector; None without carried</span>
-<span class="sd">            weights.</span>
+<div class="viewcode-block" id="CriticalTimeStepEstimateFromTheFieldMatrix.imagesOfTheWeights">
+<a class="viewcode-back" href="../../../documentation/models.html#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.imagesOfTheWeights">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">imagesOfTheWeights</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]]:</span>
+<span class="w">        </span><span class="sd">"""One step of the power iteration of every scheme from the weights :math:`v_i` of the estimate: their image</span>
+<span class="sd">        under :math:`\\Delta t^2 |\\boldsymbol{S}| + 2 \\Delta t\\, |\\boldsymbol{D}|` at the critical time step</span>
+<span class="sd">        (under :math:`|\\boldsymbol{S}|` for forward Euler), up to a factor.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
-<span class="sd">        float</span>
-<span class="sd">            The critical time step.</span>
+<span class="sd">        list[tuple[numpy.ndarray, numpy.ndarray]]</span>
+<span class="sd">            For every scheme, its degrees of freedom and the image on them.</span>
 <span class="sd">        """</span>
 
-        <span class="k">def</span><span class="w"> </span><span class="nf">perronRoot</span><span class="p">(</span><span class="n">order</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
-<span class="w">            </span><span class="sd">"""The bound of the largest eigenvalue of the blocks of the given order: the largest eigenvalue of their</span>
-<span class="sd">            nonnegative field matrix, or the largest of their Collatz-Wielandt rows if that is smaller."""</span>
-            <span class="n">groups</span> <span class="o">=</span> <span class="p">[</span><span class="n">group</span> <span class="k">for</span> <span class="n">group</span><span class="p">,</span> <span class="n">ofGroup</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_orderOfGroup</span><span class="p">)</span> <span class="k">if</span> <span class="n">ofGroup</span> <span class="o">==</span> <span class="n">order</span><span class="p">]</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="n">groups</span><span class="p">:</span>
-                <span class="k">return</span> <span class="mf">0.0</span>
-            <span class="n">rho</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">eigvals</span><span class="p">(</span><span class="n">fieldMatrix</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ix_</span><span class="p">(</span><span class="n">groups</span><span class="p">,</span> <span class="n">groups</span><span class="p">)]))))</span>
-            <span class="k">if</span> <span class="n">collatzWielandtRows</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                <span class="n">rho</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">rho</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">collatzWielandtRows</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">isin</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_groupOfDof</span><span class="p">,</span> <span class="n">groups</span><span class="p">)])))</span>
-            <span class="k">return</span> <span class="n">rho</span>
+        <span class="n">images</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="p">(</span><span class="n">order</span><span class="p">,</span> <span class="n">groups</span><span class="p">,</span> <span class="n">dofs</span><span class="p">),</span> <span class="p">(</span><span class="n">criticalTimeStep</span><span class="p">,</span> <span class="n">factorOfTheBlocks</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_schemes</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ofTheSchemes</span><span class="p">):</span>
+            <span class="n">rows</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stiffnessRows</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ix_</span><span class="p">(</span><span class="n">dofs</span><span class="p">,</span> <span class="n">groups</span><span class="p">)]</span>
+            <span class="k">if</span> <span class="n">order</span> <span class="o">==</span> <span class="s2">"second"</span> <span class="ow">and</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">criticalTimeStep</span><span class="p">):</span>
+                <span class="n">rows</span> <span class="o">=</span> <span class="n">rows</span> <span class="o">+</span> <span class="mf">2.0</span> <span class="o">/</span> <span class="n">criticalTimeStep</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_dampingRows</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ix_</span><span class="p">(</span><span class="n">dofs</span><span class="p">,</span> <span class="n">groups</span><span class="p">)]</span>
+            <span class="n">images</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">dofs</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_weights</span><span class="p">[</span><span class="n">dofs</span><span class="p">]</span> <span class="o">*</span> <span class="p">(</span><span class="n">rows</span> <span class="o">@</span> <span class="n">factorOfTheBlocks</span><span class="p">)))</span>
+        <span class="k">return</span> <span class="n">images</span></div>
 
-        <span class="n">criticalTimeStep</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">inf</span>
-        <span class="n">omegaSquared</span> <span class="o">=</span> <span class="n">perronRoot</span><span class="p">(</span><span class="s2">"second"</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">omegaSquared</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">:</span>
-            <span class="n">criticalTimeStep</span> <span class="o">=</span> <span class="mf">2.0</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">omegaSquared</span><span class="p">)</span>
-        <span class="n">rate</span> <span class="o">=</span> <span class="n">perronRoot</span><span class="p">(</span><span class="s2">"first"</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">rate</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">:</span>
-            <span class="n">criticalTimeStep</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">criticalTimeStep</span><span class="p">,</span> <span class="mf">2.0</span> <span class="o">/</span> <span class="n">rate</span><span class="p">)</span>
 
-        <span class="k">return</span> <span class="n">STABLE_FRACTION_OF_THE_TANGENT_LIMIT</span> <span class="o">*</span> <span class="n">criticalTimeStep</span></div>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_criticalTimeStepOfTheScheme</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">order</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">groups</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">],</span> <span class="n">dofs</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">stiffnessRows</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""The critical time step of the blocks of fields integrated with one scheme (see the class documentation).</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        order</span>
+<span class="sd">            The order of the scheme.</span>
+<span class="sd">        groups</span>
+<span class="sd">            Its blocks of fields.</span>
+<span class="sd">        dofs</span>
+<span class="sd">            Their degrees of freedom.</span>
+<span class="sd">        stiffnessRows</span>
+<span class="sd">            The weighted row sums of the stiffness, with the rows of penalty constraints if there are any.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        tuple[float, numpy.ndarray]</span>
+<span class="sd">            The critical time step, infinite without a stiffness and a damping, and the factor of each block.</span>
+<span class="sd">        """</span>
+
+        <span class="n">stiffness</span> <span class="o">=</span> <span class="n">stiffnessRows</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ix_</span><span class="p">(</span><span class="n">dofs</span><span class="p">,</span> <span class="n">groups</span><span class="p">)]</span>
+        <span class="n">damping</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_dampingRows</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ix_</span><span class="p">(</span><span class="n">dofs</span><span class="p">,</span> <span class="n">groups</span><span class="p">)]</span>
+        <span class="n">blockOfRow</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">searchsorted</span><span class="p">(</span><span class="n">groups</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_groupOfDof</span><span class="p">[</span><span class="n">dofs</span><span class="p">])</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">perronVectorOfTheFieldMatrix</span><span class="p">(</span><span class="n">rows</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">groups</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+            <span class="n">Q</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">rows</span><span class="p">[</span><span class="n">blockOfRow</span> <span class="o">==</span> <span class="n">block</span><span class="p">],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span> <span class="k">for</span> <span class="n">block</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">groups</span><span class="p">))])</span>
+            <span class="n">eigenvalues</span><span class="p">,</span> <span class="n">eigenvectors</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">eig</span><span class="p">(</span><span class="n">Q</span><span class="p">)</span>
+            <span class="n">perronVector</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">real</span><span class="p">(</span><span class="n">eigenvectors</span><span class="p">[:,</span> <span class="n">np</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">eigenvalues</span><span class="p">))]))</span>
+            <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">perronVector</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">perronVector</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">finfo</span><span class="p">(</span><span class="nb">float</span><span class="p">)</span><span class="o">.</span><span class="n">eps</span><span class="p">)</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">criticalTimeStepWith</span><span class="p">(</span><span class="n">factorOfTheBlocks</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+            <span class="n">k</span> <span class="o">=</span> <span class="n">stiffness</span> <span class="o">@</span> <span class="n">factorOfTheBlocks</span> <span class="o">/</span> <span class="n">factorOfTheBlocks</span><span class="p">[</span><span class="n">blockOfRow</span><span class="p">]</span>
+            <span class="k">if</span> <span class="n">order</span> <span class="o">==</span> <span class="s2">"first"</span><span class="p">:</span>
+                <span class="n">largest</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+                <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">inf</span> <span class="k">if</span> <span class="n">largest</span> <span class="o">==</span> <span class="mf">0.0</span> <span class="k">else</span> <span class="mf">2.0</span> <span class="o">/</span> <span class="n">largest</span>
+            <span class="n">d</span> <span class="o">=</span> <span class="n">damping</span> <span class="o">@</span> <span class="n">factorOfTheBlocks</span> <span class="o">/</span> <span class="n">factorOfTheBlocks</span><span class="p">[</span><span class="n">blockOfRow</span><span class="p">]</span>
+            <span class="n">largest</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">d</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">d</span><span class="o">**</span><span class="mi">2</span> <span class="o">+</span> <span class="mf">4.0</span> <span class="o">*</span> <span class="n">k</span><span class="p">))</span>
+            <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">inf</span> <span class="k">if</span> <span class="n">largest</span> <span class="o">==</span> <span class="mf">0.0</span> <span class="k">else</span> <span class="mf">4.0</span> <span class="o">/</span> <span class="n">largest</span>  <span class="c1"># a row that is not a number stays one</span>
+
+        <span class="n">factorOfTheBlocks</span> <span class="o">=</span> <span class="n">perronVectorOfTheFieldMatrix</span><span class="p">(</span><span class="n">stiffness</span><span class="p">)</span>
+        <span class="n">criticalTimeStep</span> <span class="o">=</span> <span class="n">criticalTimeStepWith</span><span class="p">(</span><span class="n">factorOfTheBlocks</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">order</span> <span class="o">==</span> <span class="s2">"second"</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">groups</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="ow">and</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">criticalTimeStep</span><span class="p">)</span> <span class="ow">and</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">damping</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">):</span>
+            <span class="c1"># the damping changes the balance of the blocks: that of dt^2 S + 2 dt D, here divided by dt^2, at this limit</span>
+            <span class="n">atTheLimit</span> <span class="o">=</span> <span class="n">perronVectorOfTheFieldMatrix</span><span class="p">(</span><span class="n">stiffness</span> <span class="o">+</span> <span class="mf">2.0</span> <span class="o">/</span> <span class="n">criticalTimeStep</span> <span class="o">*</span> <span class="n">damping</span><span class="p">)</span>
+            <span class="n">refined</span> <span class="o">=</span> <span class="n">criticalTimeStepWith</span><span class="p">(</span><span class="n">atTheLimit</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">refined</span> <span class="o">&gt;</span> <span class="n">criticalTimeStep</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">refined</span><span class="p">,</span> <span class="n">atTheLimit</span>
+        <span class="k">return</span> <span class="n">criticalTimeStep</span><span class="p">,</span> <span class="n">factorOfTheBlocks</span></div>
 
 
 
@@ -696,8 +741,14 @@
 <span class="sd">        :math:`\\boldsymbol{M}\\ddot{\\boldsymbol{u}} + \\boldsymbol{C}\\dot{\\boldsymbol{u}} + \\boldsymbol{K}</span>
 <span class="sd">        \\boldsymbol{u} = \\boldsymbol{0}` is stable for :math:`\\Delta t \\le 2/\\omega_\\mathrm{max}`, with</span>
 <span class="sd">        :math:`\\omega_\\mathrm{max}^2` the largest eigenvalue of :math:`\\boldsymbol{M}^{-1}\\boldsymbol{K}`. The damping</span>
-<span class="sd">        does not lower this limit, since ``NED`` takes it with the mean of the velocities before and after the update</span>
-<span class="sd">        (a damping evaluated with the old velocity alone would). The degrees of freedom without inertia but with a</span>
+<span class="sd">        :math:`\\boldsymbol{C}` does not lower this limit, since ``NED`` takes it with the mean of the velocities</span>
+<span class="sd">        before and after the update. The stabilization of V-NSNI particles is a damping as well, but one inside their</span>
+<span class="sd">        internal force, :math:`\\boldsymbol{D}\\dot{\\boldsymbol{u}}`, formed from the velocity of the increment just</span>
+<span class="sd">        taken. With it, the scheme is stable for :math:`\\lambda_\\mathrm{max}(\\boldsymbol{M}^{-1} (\\Delta t^2</span>
+<span class="sd">        \\boldsymbol{K} + 2 \\Delta t\\, \\boldsymbol{D})) \\le 4`. Every particle bounds its stiffness and this</span>
+<span class="sd">        damping separately, so the limit is solved for the time increment instead of assuming one</span>
+<span class="sd">        (:class:`CriticalTimeStepEstimateFromTheFieldMatrix`); what is said of :math:`\\boldsymbol{K}` below is done</span>
+<span class="sd">        with :math:`\\boldsymbol{D}` alike. The degrees of freedom without inertia but with a</span>
 <span class="sd">        damping (a first-order nonlocal field) are integrated by forward Euler, stable for :math:`\\Delta t \\le</span>
 <span class="sd">        2/\\lambda_\\mathrm{max}(\\boldsymbol{C}^{-1}\\boldsymbol{K})`. The coupling between the two sets is not</span>
 <span class="sd">        included.</span>
@@ -742,13 +793,13 @@
 <span class="sd">        give :math:`\\hat{\\boldsymbol{a}} = \\sum_f c_f \\hat{\\boldsymbol{Z}}_f \\ge</span>
 <span class="sd">        |\\boldsymbol{S}|\\boldsymbol{v}` and the Collatz-Wielandt bound :math:`\\max_i \\hat{a}_i / v_i`, which is</span>
 <span class="sd">        never above :math:`\\rho(\\boldsymbol{Q})`, since every row gives :math:`\\hat{a}_i / v_i \\le</span>
-<span class="sd">        (\\boldsymbol{Q}\\boldsymbol{c})_g / c_g`; the smaller of the two is taken, against the round-off of the</span>
-<span class="sd">        Perron vector. Both hold for every positive :math:`\\boldsymbol{w}`, whatever state it was refined at: the</span>
-<span class="sd">        weights carried need not fit the stiffness of now to bound it, only to bound it tightly. At the start, with</span>
-<span class="sd">        the weights constant per field, the estimate is never below the one without carried weights. The weights for</span>
-<span class="sd">        the next estimate are :math:`\\hat{\\boldsymbol{a}}`, scaled to a largest weight of one per scheme: one step</span>
-<span class="sd">        of the power iteration per estimate, which tightens the estimate towards :math:`\\rho(|\\boldsymbol{S}|)`</span>
-<span class="sd">        over a few estimates as long as the stiffness changes slowly from estimate to estimate.</span>
+<span class="sd">        (\\boldsymbol{Q}\\boldsymbol{c})_g / c_g`. Both hold for every positive :math:`\\boldsymbol{w}`, whatever</span>
+<span class="sd">        state it was refined at: the weights carried need not fit the stiffness of now to bound it, only to bound it</span>
+<span class="sd">        tightly. At the start, with the weights constant per field, the estimate is never below the one without</span>
+<span class="sd">        carried weights. The weights for the next estimate are :math:`\\hat{\\boldsymbol{a}}`, scaled to a largest</span>
+<span class="sd">        weight of one per scheme: one step of the power iteration per estimate, which tightens the estimate towards</span>
+<span class="sd">        :math:`\\rho(|\\boldsymbol{S}|)` over a few estimates as long as the stiffness changes slowly from estimate to</span>
+<span class="sd">        estimate.</span>
 
 <span class="sd">        Where the stiffness changes faster than the weights follow, an estimate with carried weights can be below the</span>
 <span class="sd">        one with weights constant per field. ``NED`` starts the weights anew (all zero) whenever an estimate with them</span>
@@ -784,11 +835,8 @@
 <span class="sd">        gradients spread evenly in 3D, exact for parallel ones). Every inequality bounds from above, so the estimate</span>
 <span class="sd">        stays a lower bound of the critical time step.</span>
 
-<span class="sd">        The result is scaled by :data:`STABLE_FRACTION_OF_THE_TANGENT_LIMIT`, since the explicit scheme of the</span>
-<span class="sd">        particles is not exactly integrated with their tangent: their NSNI stabilization acts on the increment.</span>
-
-<span class="sd">        It is returned with the field matrix and the row sums of every degree of freedom in its own block, to which the</span>
-<span class="sd">        row sums of penalty constraints add (:class:`CriticalTimeStepEstimateFromTheFieldMatrix`).</span>
+<span class="sd">        The estimate is returned with the row sums of every degree of freedom, to which the row sums of penalty</span>
+<span class="sd">        constraints add (:class:`CriticalTimeStepEstimateFromTheFieldMatrix`).</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
@@ -836,9 +884,6 @@
                     <span class="n">groupOfDof</span><span class="p">[</span><span class="n">inGroup</span><span class="p">]</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">orderOfGroup</span><span class="p">)</span>
                     <span class="n">orderOfGroup</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
         <span class="n">nGroups</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">orderOfGroup</span><span class="p">)</span>
-        <span class="n">orders</span> <span class="o">=</span> <span class="p">[</span><span class="n">order</span> <span class="k">for</span> <span class="n">order</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"second"</span><span class="p">,</span> <span class="s2">"first"</span><span class="p">)</span> <span class="k">if</span> <span class="n">order</span> <span class="ow">in</span> <span class="n">orderOfGroup</span><span class="p">]</span>
-        <span class="n">groupsOfOrder</span> <span class="o">=</span> <span class="p">[[</span><span class="n">group</span> <span class="k">for</span> <span class="n">group</span><span class="p">,</span> <span class="n">ofGroup</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">orderOfGroup</span><span class="p">)</span> <span class="k">if</span> <span class="n">ofGroup</span> <span class="o">==</span> <span class="n">order</span><span class="p">]</span> <span class="k">for</span> <span class="n">order</span> <span class="ow">in</span> <span class="n">orders</span><span class="p">]</span>
-        <span class="n">inAnOrder</span> <span class="o">=</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">isin</span><span class="p">(</span><span class="n">groupOfDof</span><span class="p">,</span> <span class="n">groups</span><span class="p">)</span> <span class="k">for</span> <span class="n">groups</span> <span class="ow">in</span> <span class="n">groupsOfOrder</span><span class="p">]</span>
         <span class="n">weights</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_weightsOfThisEstimate</span><span class="p">(</span><span class="n">weightsOfTheEstimate</span><span class="p">,</span> <span class="n">groupOfDof</span><span class="p">,</span> <span class="n">nGroups</span><span class="p">)</span>
 
         <span class="c1"># Z_if &gt;= sum_{j in f} |S_ij| w_j, assembled column by column. Row f of the scaled weights of the columns holds</span>
@@ -847,7 +892,8 @@
         <span class="n">inAGroup</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">groupOfDof</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">)</span>
         <span class="n">scaledWeightsOfTheColumns</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">nGroups</span><span class="p">,</span> <span class="n">nDof</span><span class="p">))</span>
         <span class="n">scaledWeightsOfTheColumns</span><span class="p">[</span><span class="n">groupOfDof</span><span class="p">[</span><span class="n">inAGroup</span><span class="p">],</span> <span class="n">inAGroup</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">scaling</span> <span class="o">*</span> <span class="n">weights</span><span class="p">)[</span><span class="n">inAGroup</span><span class="p">]</span>
-        <span class="n">rowSums</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">locations</span><span class="o">.</span><span class="n">constructDofVector</span><span class="p">()</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">nGroups</span><span class="p">)]</span>
+        <span class="c1"># the row sums of the stiffness over the blocks of fields, then those of the damping</span>
+        <span class="n">rowSums</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">locations</span><span class="o">.</span><span class="n">constructDofVector</span><span class="p">()</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">nGroups</span><span class="p">)]</span>
         <span class="k">for</span> <span class="n">rowSum</span> <span class="ow">in</span> <span class="n">rowSums</span><span class="p">:</span>
             <span class="n">rowSum</span><span class="p">[:]</span> <span class="o">=</span> <span class="mf">0.0</span>
         <span class="n">scatterRowSums</span> <span class="o">=</span> <span class="p">[</span><span class="n">rowSum</span><span class="o">.</span><span class="n">createScatterVector</span><span class="p">()</span> <span class="k">for</span> <span class="n">rowSum</span> <span class="ow">in</span> <span class="n">rowSums</span><span class="p">]</span>
@@ -856,47 +902,29 @@
             <span class="k">for</span> <span class="n">particle</span> <span class="ow">in</span> <span class="n">particles</span><span class="p">:</span>
                 <span class="n">indices</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">locations</span><span class="o">.</span><span class="n">ofEntity</span><span class="p">[</span><span class="n">particle</span><span class="p">]</span>
                 <span class="n">scaledWeights</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">take</span><span class="p">(</span><span class="n">scaledWeightsOfTheColumns</span><span class="p">,</span> <span class="n">indices</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">T</span>
-                <span class="n">absoluteStiffnessRowSums</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">indices</span><span class="p">),</span> <span class="n">nGroups</span><span class="p">),</span> <span class="n">order</span><span class="o">=</span><span class="s2">"F"</span><span class="p">)</span>
-                <span class="n">particle</span><span class="o">.</span><span class="n">addBoundOfAbsoluteStiffnessTimes</span><span class="p">(</span><span class="n">scaledWeights</span><span class="p">,</span> <span class="n">absoluteStiffnessRowSums</span><span class="p">)</span>
-                <span class="k">for</span> <span class="n">group</span><span class="p">,</span> <span class="n">scatterRowSum</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">scatterRowSums</span><span class="p">):</span>
+                <span class="n">rowSumsOfTheParticle</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">indices</span><span class="p">),</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">nGroups</span><span class="p">),</span> <span class="n">order</span><span class="o">=</span><span class="s2">"F"</span><span class="p">)</span>
+                <span class="n">particle</span><span class="o">.</span><span class="n">addBoundOfAbsoluteStiffnessTimes</span><span class="p">(</span>
+                    <span class="n">scaledWeights</span><span class="p">,</span> <span class="n">rowSumsOfTheParticle</span><span class="p">[:,</span> <span class="p">:</span><span class="n">nGroups</span><span class="p">],</span> <span class="n">rowSumsOfTheParticle</span><span class="p">[:,</span> <span class="n">nGroups</span><span class="p">:]</span>
+                <span class="p">)</span>
+                <span class="k">for</span> <span class="n">column</span><span class="p">,</span> <span class="n">scatterRowSum</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">scatterRowSums</span><span class="p">):</span>
                     <span class="n">ofTheParticle</span> <span class="o">=</span> <span class="n">scatterRowSum</span><span class="p">[</span><span class="n">particle</span><span class="p">]</span>
-                    <span class="n">ofTheParticle</span> <span class="o">+=</span> <span class="n">absoluteStiffnessRowSums</span><span class="p">[:,</span> <span class="n">group</span><span class="p">]</span>
+                    <span class="n">ofTheParticle</span> <span class="o">+=</span> <span class="n">rowSumsOfTheParticle</span><span class="p">[:,</span> <span class="n">column</span><span class="p">]</span>
 
         <span class="n">forEachChunk</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">particles</span><span class="p">,</span> <span class="n">addAbsoluteStiffnessRowSums</span><span class="p">)</span>
-        <span class="n">Z</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">nDof</span><span class="p">,</span> <span class="n">nGroups</span><span class="p">))</span>
-        <span class="k">for</span> <span class="n">group</span><span class="p">,</span> <span class="p">(</span><span class="n">rowSum</span><span class="p">,</span> <span class="n">scatterRowSum</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">rowSums</span><span class="p">,</span> <span class="n">scatterRowSums</span><span class="p">)):</span>
+        <span class="c1"># the row sums of the weighted matrix W^-1 |S| W</span>
+        <span class="n">rowSumsPerWeight</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">nDof</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">nGroups</span><span class="p">))</span>
+        <span class="k">for</span> <span class="n">column</span><span class="p">,</span> <span class="p">(</span><span class="n">rowSum</span><span class="p">,</span> <span class="n">scatterRowSum</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">rowSums</span><span class="p">,</span> <span class="n">scatterRowSums</span><span class="p">)):</span>
             <span class="n">scatterRowSum</span><span class="o">.</span><span class="n">assembleInto</span><span class="p">(</span><span class="n">rowSum</span><span class="p">)</span>
-            <span class="n">Z</span><span class="p">[:,</span> <span class="n">group</span><span class="p">]</span> <span class="o">=</span> <span class="n">scaling</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">rowSum</span><span class="p">)</span>
+            <span class="n">rowSumsPerWeight</span><span class="p">[:,</span> <span class="n">column</span><span class="p">]</span> <span class="o">=</span> <span class="n">scaling</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">rowSum</span><span class="p">)</span> <span class="o">/</span> <span class="n">weights</span>
 
-        <span class="c1"># the field matrix of the weighted matrix W^-1 |S| W</span>
-        <span class="n">rowSumsPerWeight</span> <span class="o">=</span> <span class="n">Z</span> <span class="o">/</span> <span class="n">weights</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span>
-        <span class="n">Q</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">rowSumsPerWeight</span><span class="p">[</span><span class="n">groupOfDof</span> <span class="o">==</span> <span class="n">g</span><span class="p">,</span> <span class="n">f</span><span class="p">])</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">nGroups</span><span class="p">)]</span> <span class="k">for</span> <span class="n">g</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">nGroups</span><span class="p">)])</span>
-
-        <span class="n">collatzWielandtRows</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="n">estimate</span> <span class="o">=</span> <span class="n">CriticalTimeStepEstimateFromTheFieldMatrix</span><span class="p">(</span>
+            <span class="n">rowSumsPerWeight</span><span class="p">[:,</span> <span class="p">:</span><span class="n">nGroups</span><span class="p">],</span> <span class="n">rowSumsPerWeight</span><span class="p">[:,</span> <span class="n">nGroups</span><span class="p">:],</span> <span class="n">orderOfGroup</span><span class="p">,</span> <span class="n">groupOfDof</span><span class="p">,</span> <span class="n">weights</span>
+        <span class="p">)</span>
         <span class="k">if</span> <span class="n">weightsOfTheEstimate</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="c1"># the rows of the Collatz-Wielandt bound with the weights c_g w_i, c the Perron vector of the field matrix</span>
-            <span class="c1"># of each order, and their image, the weights of the next estimate</span>
-            <span class="n">collatzWielandtRows</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">nDof</span><span class="p">)</span>
-            <span class="k">for</span> <span class="n">groups</span><span class="p">,</span> <span class="n">ofTheOrder</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">groupsOfOrder</span><span class="p">,</span> <span class="n">inAnOrder</span><span class="p">):</span>
-                <span class="n">eigenvalues</span><span class="p">,</span> <span class="n">eigenvectors</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">eig</span><span class="p">(</span><span class="n">Q</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ix_</span><span class="p">(</span><span class="n">groups</span><span class="p">,</span> <span class="n">groups</span><span class="p">)])</span>
-                <span class="n">perronVector</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">real</span><span class="p">(</span><span class="n">eigenvectors</span><span class="p">[:,</span> <span class="n">np</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">eigenvalues</span><span class="p">))]))</span>
-                <span class="n">scaleOfGroup</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">nGroups</span><span class="p">)</span>
-                <span class="n">scaleOfGroup</span><span class="p">[</span><span class="n">groups</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">perronVector</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">perronVector</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">finfo</span><span class="p">(</span><span class="nb">float</span><span class="p">)</span><span class="o">.</span><span class="n">eps</span><span class="p">)</span>
-                <span class="n">image</span> <span class="o">=</span> <span class="n">Z</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ix_</span><span class="p">(</span><span class="n">ofTheOrder</span><span class="p">,</span> <span class="n">groups</span><span class="p">)]</span> <span class="o">@</span> <span class="n">scaleOfGroup</span><span class="p">[</span><span class="n">groups</span><span class="p">]</span>
-                <span class="n">collatzWielandtRows</span><span class="p">[</span><span class="n">ofTheOrder</span><span class="p">]</span> <span class="o">=</span> <span class="n">image</span> <span class="o">/</span> <span class="p">(</span><span class="n">scaleOfGroup</span><span class="p">[</span><span class="n">groupOfDof</span><span class="p">[</span><span class="n">ofTheOrder</span><span class="p">]]</span> <span class="o">*</span> <span class="n">weights</span><span class="p">[</span><span class="n">ofTheOrder</span><span class="p">])</span>
-                <span class="n">weightsOfTheEstimate</span><span class="p">[</span><span class="n">ofTheOrder</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_weightsForTheNextEstimate</span><span class="p">(</span><span class="n">image</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">dofs</span><span class="p">,</span> <span class="n">image</span> <span class="ow">in</span> <span class="n">estimate</span><span class="o">.</span><span class="n">imagesOfTheWeights</span><span class="p">():</span>
+                <span class="n">weightsOfTheEstimate</span><span class="p">[</span><span class="n">dofs</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_weightsForTheNextEstimate</span><span class="p">(</span><span class="n">image</span><span class="p">)</span>
             <span class="n">weightsOfTheEstimate</span><span class="p">[</span><span class="n">groupOfDof</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.0</span>
-
-        <span class="n">rowSumsInTheOwnBlock</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">nDof</span><span class="p">)</span>
-        <span class="n">rowSumsInTheOwnBlock</span><span class="p">[</span><span class="n">inAGroup</span><span class="p">]</span> <span class="o">=</span> <span class="n">rowSumsPerWeight</span><span class="p">[</span><span class="n">inAGroup</span><span class="p">,</span> <span class="n">groupOfDof</span><span class="p">[</span><span class="n">inAGroup</span><span class="p">]]</span>
-        <span class="n">factorOfThePenaltyRows</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="n">nDof</span><span class="p">)</span>
-        <span class="k">for</span> <span class="n">group</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">nGroups</span><span class="p">):</span>
-            <span class="n">ofTheGroup</span> <span class="o">=</span> <span class="n">groupOfDof</span> <span class="o">==</span> <span class="n">group</span>
-            <span class="n">factorOfThePenaltyRows</span><span class="p">[</span><span class="n">ofTheGroup</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">weights</span><span class="p">[</span><span class="n">ofTheGroup</span><span class="p">])</span> <span class="o">/</span> <span class="n">weights</span><span class="p">[</span><span class="n">ofTheGroup</span><span class="p">]</span>
-
-        <span class="k">return</span> <span class="n">CriticalTimeStepEstimateFromTheFieldMatrix</span><span class="p">(</span>
-            <span class="n">Q</span><span class="p">,</span> <span class="n">orderOfGroup</span><span class="p">,</span> <span class="n">groupOfDof</span><span class="p">,</span> <span class="n">rowSumsInTheOwnBlock</span><span class="p">,</span> <span class="n">factorOfThePenaltyRows</span><span class="p">,</span> <span class="n">collatzWielandtRows</span>
-        <span class="p">)</span></div>
+        <span class="k">return</span> <span class="n">estimate</span></div>
 
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_weightsOfThisEstimate</span><span class="p">(</span>

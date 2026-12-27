@@ -168,6 +168,24 @@ the solver option <code class="docutils literal notranslate"><span class="pre">a
 start of every step, so they carry no inertia, whatever they were given before. So does the explicit dynamic solver
 <code class="docutils literal notranslate"><span class="pre">NED</span></code>, which integrates the inertia at the nodes: the tangent it may ask a particle for holds no inertia of the
 Newmark scheme of an implicit dynamic step before it.</p>
+<p>Particles stabilized by V-NSNI (<code class="docutils literal notranslate"><span class="pre">...xVNSNI/...</span></code>) need the property <code class="docutils literal notranslate"><span class="pre">NSNI</span> <span class="pre">relaxation</span> <span class="pre">time</span></code> in an implicit solver and
+are refused without it. Their stabilization is a damping, and its default time, that of a wave through the particle, is
+made for <code class="docutils literal notranslate"><span class="pre">NED</span></code>: against the loading time of an implicit step it is so short that it would hardly stabilize the
+particles. For a loading that moves with the velocity <span class="math notranslate nohighlight">\(v\)</span>, take</p>
+<div class="math notranslate nohighlight">
+\[\theta = \kappa\,\frac{f}{E}\,\frac{\ell}{v} , \qquad \kappa \approx 1 ,\]</div>
+<p>with the strength <span class="math notranslate nohighlight">\(f\)</span> and Young’s modulus <span class="math notranslate nohighlight">\(E\)</span> of the material and the width <span class="math notranslate nohighlight">\(\ell\)</span> of the zone in
+which the deformation localizes, in the time unit of the step (Marmot’s page “Naturally Stabilized Nodal Integration”
+says why). For a nonlocal material, <span class="math notranslate nohighlight">\(\ell\)</span> is its length, whatever the size of the particles is. For a damage
+material whose threshold is a strain, this strain takes the place of <span class="math notranslate nohighlight">\(f/E\)</span>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">relaxationTime</span> <span class="o">=</span> <span class="n">strength</span> <span class="o">/</span> <span class="n">youngsModulus</span> <span class="o">*</span> <span class="n">localizationWidth</span> <span class="o">/</span> <span class="n">loadingVelocity</span>
+<span class="k">for</span> <span class="n">particle</span> <span class="ow">in</span> <span class="n">model</span><span class="o">.</span><span class="n">particles</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
+    <span class="n">particle</span><span class="o">.</span><span class="n">setProperty</span><span class="p">(</span><span class="s2">"NSNI relaxation time"</span><span class="p">,</span> <span class="n">relaxationTime</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The formula is made for materials that soften, where the deformation localizes. For a body that stays elastic, any time
+well below the loading time will do. The loading needs a known velocity: with an arc length control, the pseudo-time
+nearly stops after the peak load, and the damping acts like a stiff penalty.</p>
 <p>A simulation is set up from Python as any EdelweissFE step. The model holds what defines its connectivity – the
 managers that assign material points to cells (<code class="docutils literal notranslate"><span class="pre">mpmManagers</span></code>) and particles to kernel functions
 (<code class="docutils literal notranslate"><span class="pre">particleManagers</span></code>), the managers of the variationally consistent integration (<code class="docutils literal notranslate"><span class="pre">vciManagers</span></code>), and the
@@ -426,7 +444,8 @@ by the fall of their lumped mass since, which <code class="docutils literal notr
 first time gets a mass from zero: then at once), or by the assumed fall per increment from their stiffness, option
 <code class="docutils literal notranslate"><span class="pre">critical-time-step-decrease-per-increment</span></code> (see the theory page on the critical time step of EdelweissFE). Where
 the particles set the time increment, they are estimated in every increment; where the finite elements set it, every
-so many increments as their margin allows. The time
+so many increments as their margin allows. V-NSNI particles are estimated in every increment, whatever their margin is,
+since the damping of their stabilization can grow by orders of magnitude within a few increments (below). The time
 increment is the smaller of it and the elements’ critical time step, scaled by <code class="docutils literal notranslate"><span class="pre">courant-number</span></code>, unless the step asks
 for smaller increments. It is the Gershgorin bound of the absolute value of the mass-scaled tangent per block of fields,
 coupled by the largest eigenvalue of the small matrix of these blocks: the Collatz-Wielandt bound
@@ -446,10 +465,16 @@ bounds the row sums of the absolute value of its own stiffness, node by node, fr
 respect to the increment it interpolates (Marmot), at a cost proportional to its nodes instead of their square. It takes
 the tangent as it is, unsymmetric: the tangent of gradient-enhanced particles couples the stress to the
 nonlocal field far more strongly than the nonlocal field to the strain, and an eigenvalue sees the geometric mean of the
-two couplings, the symmetric part their arithmetic mean. The damping does not lower the estimate: <code class="docutils literal notranslate"><span class="pre">NED</span></code> takes it
-with the mean of the velocities before and after the update, which leaves the stability limit of the central
-differences where it is without damping. The stiffness is that of a zero increment over a unit time increment: a
-rate-independent material does not depend on the time increment, but for a rate-dependent one, e.g. with a
+two couplings, the symmetric part their arithmetic mean. The lumped damping does not lower the estimate: <code class="docutils literal notranslate"><span class="pre">NED</span></code> takes
+it with the mean of the velocities before and after the update, which leaves the stability limit of the central
+differences where it is without damping. The stabilization of V-NSNI particles is a damping inside their internal
+force and does lower it: it acts with the velocity of the increment before, and the scheme is stable for
+<span class="math notranslate nohighlight">\(\lambda_\mathrm{max}(\boldsymbol{M}^{-1}(\Delta t^2 \boldsymbol{K} + 2\Delta t\,\boldsymbol{D})) \le 4\)</span>. The
+particles bound the stiffness and this damping separately, and the estimate solves for the time increment. Where a body
+is stretched so far that too few kernel functions cover a particle, its moment matrix becomes nearly singular, the
+second gradients of its shape functions and with them the damping grow without bound, and the estimate falls
+accordingly: choose a support wide enough for the stretch. The stiffness is that of a zero increment over a unit time
+increment: a rate-independent material does not depend on the time increment, but for a rate-dependent one, e.g. with a
 Duvaut-Lions viscosity, it is the stiffness relaxed over that time, softer than the response within an explicit
 increment, and the estimate may be too large; take a smaller <code class="docutils literal notranslate"><span class="pre">courant-number</span></code> there.</p>
 <p>A penalty constraint on the particles – a support (<code class="docutils literal notranslate"><span class="pre">ParticlePenaltyWeakDirichlet</span></code>), a Cartesian boundary or a
@@ -457,7 +482,7 @@ contact with an analytical surface held by a penalty, a contact of points on the
 a rigid body, or a tie of such points to finite elements, the one whose springs act along every axis
 (<a class="reference internal" href="constraints.html#particle-face-contact"><span class="std std-ref">Contact of particles with finite elements</span></a>) – adds its stiffness to the frequencies of the nodes it couples.
 The constraints bound the row sums of their own stiffness, scaled by the lumped mass, in every increment, and these are
-added to the particles’ row sums inside the field matrix
+added to the particles’ row sums of the stiffness, whose blocks are balanced by the field matrix
 (<a class="reference internal" href="models.html#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix" title="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix"><code class="xref py py-class docutils literal notranslate"><span class="pre">CriticalTimeStepEstimateFromTheFieldMatrix</span></code></a>; theory page on the
 critical time step of EdelweissFE, “The particles: the rows inside their field matrix”):</p>
 <ul class="simple">

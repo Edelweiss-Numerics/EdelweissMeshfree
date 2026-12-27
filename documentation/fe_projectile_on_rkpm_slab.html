@@ -129,7 +129,7 @@ of “What the run shows” is the same model, larger and longer; its sizes are 
 <li><p><strong>Projectile</strong>: a steel cube of 50 mm, <code class="docutils literal notranslate"><span class="pre">C3D20RUL</span></code> (quadratic updated-Lagrangian hexahedra),
 <code class="docutils literal notranslate"><span class="pre">VONMISES/HUGHES-WINGET</span></code>,
 300 m/s towards the slab, free.</p></li>
-<li><p><strong>Slab</strong>: 100 mm thick, <code class="docutils literal notranslate"><span class="pre">GradientEnhanced6FiniteStrainSQCNIxNSNI/3D/Hexa</span></code> particles of GM7 at finite strains
+<li><p><strong>Slab</strong>: 100 mm thick, <code class="docutils literal notranslate"><span class="pre">GradientEnhanced6FiniteStrainSQCNIxVNSNI/3D/Hexa</span></code> particles of GM7 at finite strains
 (<code class="docutils literal notranslate"><span class="pre">GM7/COROTATIONAL</span></code>), held at its edges.</p></li>
 <li><p><strong>Contact</strong>: quadrature points on the faces of the slab particles near the impact against the faceted surface of
 the cube, through EdelweissFE’s contact constraint (<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/model/constraints.html#module-edelweissfe.constraints.surfacetodeformablesurfacepenalty" title="(in EdelweissFE)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">edelweissfe.constraints.surfacetodeformablesurfacepenalty</span></code></a>)
@@ -217,7 +217,7 @@ of the file:</p>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">particleFactory</span><span class="p">(</span><span class="n">number</span><span class="p">,</span> <span class="n">vertexCoordinates</span><span class="p">,</span> <span class="n">volume</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">MarmotParticleWrapper</span><span class="p">(</span>
-            <span class="s2">"GradientEnhanced6FiniteStrainSQCNIxNSNI/3D/Hexa"</span><span class="p">,</span> <span class="n">number</span><span class="p">,</span> <span class="n">vertexCoordinates</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">approximation</span><span class="p">,</span> <span class="n">material</span>
+            <span class="s2">"GradientEnhanced6FiniteStrainSQCNIxVNSNI/3D/Hexa"</span><span class="p">,</span> <span class="n">number</span><span class="p">,</span> <span class="n">vertexCoordinates</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">approximation</span><span class="p">,</span> <span class="n">material</span>
         <span class="p">)</span>
 
     <span class="n">generateBoxHexaParticleGrid</span><span class="p">(</span>
@@ -390,13 +390,12 @@ lasts, and once the particles set the time increment, they are estimated in ever
 tangent of the gradient-enhanced particles as it is, unsymmetric: while the concrete under the nose is crushed, GM7’s
 stress depends on the nonlocal strain through the steep compressive boundary, far more strongly than the nonlocal
 strain depends on the strain, and the bound follows the geometric mean of the two couplings, as the eigenvalues do.</p>
-<p>In this model, the limit of the particles is that of the nonlocal field, set by its micro-inertia. It starts only a
-little above the projectile’s elements, so the elements set the time increment, and the margin of the particles is so
-small that they are estimated in every increment from the start. The penalty springs of the contact and of the
-supports add to the frequencies of the nodes they couple, in every increment: from the first touch on, the contact
-springs at the nose set the time increment, a few percent below the limit of the projectile’s elements and of the
-particles. As the concrete under the nose is crushed, the particles’ own estimate falls, at times below the
-elements’. The tests of this page check this sequence. Check the result by halving the time increment.</p>
+<p>In this model, the limit of the particles starts above that of the projectile’s elements, so the elements set the time
+increment. The particles are stabilized by a damping (V-NSNI), so they are estimated in every increment. The penalty
+springs of the contact and of the supports add to the frequencies of the nodes they couple, in every increment: from the
+first touch on, the contact springs at the nose set the time increment, a few percent below the limit of the
+projectile’s elements and of the particles. As the concrete under the nose is crushed, the particles’ own estimate
+falls. The tests of this page check this sequence. Check the result by halving the time increment.</p>
 </section>
 <section id="running-it">
 <h2>Running it<a class="headerlink" href="#running-it" title="Link to this heading"></a></h2>

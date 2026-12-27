@@ -60,7 +60,6 @@
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix"><code class="docutils literal notranslate"><span class="pre">CriticalTimeStepEstimateFromTheFieldMatrix</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem"><code class="docutils literal notranslate"><span class="pre">MPMDiscreteSystem</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.COEFFICIENT_AT_ROUND_OFF"><code class="docutils literal notranslate"><span class="pre">COEFFICIENT_AT_ROUND_OFF</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.STABLE_FRACTION_OF_THE_TANGENT_LIMIT"><code class="docutils literal notranslate"><span class="pre">STABLE_FRACTION_OF_THE_TANGENT_LIMIT</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -1129,29 +1128,36 @@ the cells are computed, and the particles as entities that carry their own inert
 system, see <a class="reference internal" href="#edelweissmeshfree.models.mpmmodel.MPMModel.buildDiscreteSystem" title="edelweissmeshfree.models.mpmmodel.MPMModel.buildDiscreteSystem"><code class="xref py py-meth docutils literal notranslate"><span class="pre">buildDiscreteSystem()</span></code></a>.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.models.mpmdiscretesystem.</span></span><span class="sig-name descname"><span class="pre">CriticalTimeStepEstimateFromTheFieldMatrix</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fieldMatrix</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">orderOfGroup</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">groupOfDof</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rowSumsInTheOwnBlock</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">factorOfThePenaltyRows</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">collatzWielandtRows</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/models/mpmdiscretesystem.html#CriticalTimeStepEstimateFromTheFieldMatrix"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix" title="Link to this definition"></a></dt>
-<dd><p>The estimate of the critical time step of the particles, from the field matrix <span class="math notranslate nohighlight">\(\boldsymbol{Q}\)</span> of the
-largest row sums of their mass-scaled stiffness per block of fields (see
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.models.mpmdiscretesystem.</span></span><span class="sig-name descname"><span class="pre">CriticalTimeStepEstimateFromTheFieldMatrix</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">stiffnessRows</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dampingRows</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">orderOfGroup</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">groupOfDof</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">weights</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/models/mpmdiscretesystem.html#CriticalTimeStepEstimateFromTheFieldMatrix"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix" title="Link to this definition"></a></dt>
+<dd><p>The estimate of the critical time step of the particles, from the row sums of their mass-scaled stiffness and of
+the damping of their stabilization, per block of fields (see
 <a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia"><code class="xref py py-meth docutils literal notranslate"><span class="pre">MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia()</span></code></a>), in the form the penalty constraints add to.</p>
-<p>A penalty constraint acts on one field, and couples it with itself: its row sums <span class="math notranslate nohighlight">\(r_i\)</span> add to the particles’
-row sums <span class="math notranslate nohighlight">\(Z_{i g}\)</span> within the field block <span class="math notranslate nohighlight">\(g\)</span> of the degree of freedom <span class="math notranslate nohighlight">\(i\)</span>, so the diagonal entry of
-the field matrix becomes <span class="math notranslate nohighlight">\(Q_{gg} = \max_{i \in g} (Z_{ig} + r_i)\)</span>, the other entries stay. Entry by entry,
-the absolute value of the particles’ and the constraints’ stiffness together is at most the sum of their absolute
-values, so the raised field matrix bounds it block by block, and its Perron root, which grows with its entries,
-bounds every eigenvalue – for an unsymmetric tangent as well (theory page on the critical time step of EdelweissFE,
-“The particles: the rows inside their field matrix”). Where the constraints raise no diagonal entry, and the weights
-are constant per field, the estimate is the particles’ own. This holds under one condition: every constraint couples
-degrees of freedom of one field of the particles only (a support, a contact or a tie of the displacement); a
-penalty that coupled two fields, e.g. the displacement with the nonlocal field, would add to an off-diagonal entry
-of the field matrix, which this form does not hold. This is assumed, not checked. A constraint that couples
-particles and finite elements at once is taken with the larger of the elements’ bound and this one; that this
-bounds the two together is not proven (same page, “What the estimate does not see”).</p>
-<p><strong>With carried weights</strong> (see <a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia"><code class="xref py py-meth docutils literal notranslate"><span class="pre">MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia()</span></code></a>, “Weights carried
-from estimate to estimate”), <span class="math notranslate nohighlight">\(\boldsymbol{Q}\)</span> is the field matrix of the weighted matrix
-<span class="math notranslate nohighlight">\(\boldsymbol{W}^{-1}|\boldsymbol{S}|\boldsymbol{W}\)</span>, the row sums are those of its rows, and the
-critical time step of the blocks of each order is the larger of the one from <span class="math notranslate nohighlight">\(\boldsymbol{Q}\)</span> and the one
-from the rows of the Collatz-Wielandt bound with the weights scaled by the Perron vector of <span class="math notranslate nohighlight">\(\boldsymbol{Q}\)</span>,
-to both of which the rows of the penalty constraints add. A constraint’s row <span class="math notranslate nohighlight">\(r_i\)</span> is the row of
+<p><strong>The critical time step of a row.</strong> With any positive weights <span class="math notranslate nohighlight">\(\boldsymbol{v}\)</span>, the largest eigenvalue of
+<span class="math notranslate nohighlight">\(\Delta t^2 \boldsymbol{S} + 2 \Delta t\, \boldsymbol{D}\)</span>, with the mass-scaled stiffness
+<span class="math notranslate nohighlight">\(\boldsymbol{S}\)</span> and damping <span class="math notranslate nohighlight">\(\boldsymbol{D}\)</span>, is at most the largest of <span class="math notranslate nohighlight">\(\Delta t^2 k_i + 2
+\Delta t\, d_i\)</span>, with <span class="math notranslate nohighlight">\(k_i = (|\boldsymbol{S}|\boldsymbol{v})_i / v_i\)</span> and <span class="math notranslate nohighlight">\(d_i =
+(|\boldsymbol{D}|\boldsymbol{v})_i / v_i\)</span> (Collatz-Wielandt). So the central differences are stable up to the
+smallest solution of <span class="math notranslate nohighlight">\(\Delta t^2 k_i + 2 \Delta t\, d_i = 4\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[\Delta t = \min_i \frac{4}{d_i + \sqrt{d_i^2 + 4 k_i}} ,\]</div>
+<p>and forward Euler up to <span class="math notranslate nohighlight">\(2 / \max_i k_i\)</span>.</p>
+<p><strong>The weights.</strong> <span class="math notranslate nohighlight">\(v_i = c_{g(i)} w_i\)</span>, with the given weights <span class="math notranslate nohighlight">\(w_i\)</span>, constant per block of fields or
+carried, and one factor per block, the Perron vector <span class="math notranslate nohighlight">\(\boldsymbol{c}\)</span> of the field matrix
+<span class="math notranslate nohighlight">\(\boldsymbol{Q}\)</span>, the largest weighted row sums per block: it balances the blocks, which differ by orders of
+magnitude, and no row is above <span class="math notranslate nohighlight">\(\rho(\boldsymbol{Q})\)</span> with it. Where several blocks are damped, the field
+matrix depends on the time increment; it is taken at the limit of the stiffness’ own Perron vector. Any vector gives
+a lower bound of the critical time step, so this decides how tight it is, not whether it is safe.</p>
+<p><strong>Penalty constraints.</strong> A penalty constraint acts on one field, and couples it with itself: its row sums
+<span class="math notranslate nohighlight">\(r_i\)</span> add to the particles’ row sums of the stiffness within the field block <span class="math notranslate nohighlight">\(g(i)\)</span> of the degree of
+freedom <span class="math notranslate nohighlight">\(i\)</span>. Entry by entry, the absolute value of the particles’ and the constraints’ stiffness together is
+at most the sum of their absolute values, so the raised rows bound it – for an unsymmetric tangent as well (theory
+page on the critical time step of EdelweissFE, “The particles: the rows inside their field matrix”). This holds
+under one condition: every constraint couples degrees of freedom of one field of the particles only (a support, a
+contact or a tie of the displacement); a penalty that coupled two fields, e.g. the displacement with the nonlocal
+field, would add to the row sums over another block, which this form does not hold. This is assumed, not checked. A
+constraint that couples particles and finite elements at once is taken with the larger of the elements’ bound and
+this one; that this bounds the two together is not proven (same page, “What the estimate does not see”).</p>
+<p>With carried weights, a constraint’s row <span class="math notranslate nohighlight">\(r_i\)</span> is the row of
 <span class="math notranslate nohighlight">\(\boldsymbol{W}^{-1}|\boldsymbol{S}^\mathrm{c}|\boldsymbol{W}\)</span> where the weights are constant on its
 field, and the particles keep them constant in every field a constraint acts on at the estimate. Elsewhere – a constraint
 that acts on another field since the estimate, e.g. a contact paired anew – the row is at most <span class="math notranslate nohighlight">\(r_i
@@ -1162,16 +1168,19 @@ weights constant on that field.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>fieldMatrix</strong> (<em>ndarray</em>) – The field matrix <span class="math notranslate nohighlight">\(\boldsymbol{Q}\)</span> of the particles.</p></li>
+<li><p><strong>stiffnessRows</strong> (<em>ndarray</em>) – The weighted row sums of the stiffness <span class="math notranslate nohighlight">\(\boldsymbol{W}^{-1}|\boldsymbol{S}|\boldsymbol{W}\)</span>, one row
+per degree of freedom, one column per block of fields.</p></li>
+<li><p><strong>dampingRows</strong> (<em>ndarray</em>) – Those of the damping.</p></li>
 <li><p><strong>orderOfGroup</strong> (<em>list</em><em>[</em><em>str</em><em>]</em>) – Whether each block of fields is integrated by central differences (“second”) or by forward Euler (“first”).</p></li>
 <li><p><strong>groupOfDof</strong> (<em>ndarray</em>) – The block of fields of each degree of freedom of the numbering; -1 for one of no block.</p></li>
-<li><p><strong>rowSumsInTheOwnBlock</strong> (<em>ndarray</em>) – The row sum <span class="math notranslate nohighlight">\(Z_{i g(i)} / w_i\)</span> of each degree of freedom within its own block; zero for one of no block.</p></li>
-<li><p><strong>factorOfThePenaltyRows</strong> (<em>ndarray</em>) – The factor <span class="math notranslate nohighlight">\(\max_{j \in g(i)} w_j / w_i\)</span> of the row of a penalty constraint at each degree of freedom:
-one where the weights are constant on the block, as they are without carried weights.</p></li>
-<li><p><strong>collatzWielandtRows</strong> (<em>ndarray</em><em> | </em><em>None</em>) – The rows <span class="math notranslate nohighlight">\((|\boldsymbol{S}|\boldsymbol{v})_i / v_i\)</span> of the Collatz-Wielandt bound with the weights
-<span class="math notranslate nohighlight">\(v_i = c_{g(i)} w_i\)</span>, <span class="math notranslate nohighlight">\(\boldsymbol{c}\)</span> the Perron vector of the field matrix of the order; None
-without carried weights.</p></li>
+<li><p><strong>weights</strong> (<em>ndarray</em>) – The weights <span class="math notranslate nohighlight">\(w_i\)</span>.</p></li>
 </ul>
+</dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.includesADampingOfTheInternalForce" title="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.includesADampingOfTheInternalForce"><code class="xref py py-obj docutils literal notranslate"><span class="pre">includesADampingOfTheInternalForce</span></code></a></dt><dd><p>Whether a damping inside the internal force of the part lowers the estimate, as the stabilization of V-NSNI particles does (theory page on the critical time step, “The damping in the internal force of the particles”).</p>
+</dd>
+</dl>
 </dd>
 </dl>
 <p class="rubric">Methods</p>
@@ -1179,6 +1188,9 @@ without carried weights.</p></li>
 <tbody>
 <tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.criticalTimeStep" title="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.criticalTimeStep"><code class="xref py py-obj docutils literal notranslate"><span class="pre">criticalTimeStep</span></code></a>(rowSumsOfThePenaltyConstraints)</p></td>
 <td><p>The critical time step of the part with the penalty constraints at its degrees of freedom: <code class="docutils literal notranslate"><span class="pre">value</span></code> where no constraint couples them.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.imagesOfTheWeights" title="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.imagesOfTheWeights"><code class="xref py py-obj docutils literal notranslate"><span class="pre">imagesOfTheWeights</span></code></a>()</p></td>
+<td><p>One step of the power iteration of every scheme from the weights <span class="math notranslate nohighlight">\(v_i\)</span> of the estimate: their image under <span class="math notranslate nohighlight">\(\Delta t^2 |\boldsymbol{S}| + 2 \Delta t\, |\boldsymbol{D}|\)</span> at the critical time step (under <span class="math notranslate nohighlight">\(|\boldsymbol{S}|\)</span> for forward Euler), up to a factor.</p></td>
 </tr>
 </tbody>
 </table>
@@ -1199,6 +1211,30 @@ no constraint acts.</p>
 <dd class="field-odd"><p>float</p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.imagesOfTheWeights">
+<span class="sig-name descname"><span class="pre">imagesOfTheWeights</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/models/mpmdiscretesystem.html#CriticalTimeStepEstimateFromTheFieldMatrix.imagesOfTheWeights"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.imagesOfTheWeights" title="Link to this definition"></a></dt>
+<dd><p>One step of the power iteration of every scheme from the weights <span class="math notranslate nohighlight">\(v_i\)</span> of the estimate: their image
+under <span class="math notranslate nohighlight">\(\Delta t^2 |\boldsymbol{S}| + 2 \Delta t\, |\boldsymbol{D}|\)</span> at the critical time step
+(under <span class="math notranslate nohighlight">\(|\boldsymbol{S}|\)</span> for forward Euler), up to a factor.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>For every scheme, its degrees of freedom and the image on them.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>list[tuple[numpy.ndarray, numpy.ndarray]]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.includesADampingOfTheInternalForce">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">includesADampingOfTheInternalForce</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></span><a class="headerlink" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.includesADampingOfTheInternalForce" title="Link to this definition"></a></dt>
+<dd><p>Whether a damping inside the internal force of the part lowers the estimate, as the stabilization of V-NSNI
+particles does (theory page on the critical time step, “The damping in the internal force of the
+particles”).</p>
 </dd></dl>
 
 </dd></dl>
@@ -1426,8 +1462,14 @@ its own lumped mass vanishes (the mass is taken at its centre, its smoothed grad
 <span class="math notranslate nohighlight">\(\boldsymbol{M}\ddot{\boldsymbol{u}} + \boldsymbol{C}\dot{\boldsymbol{u}} + \boldsymbol{K}
 \boldsymbol{u} = \boldsymbol{0}\)</span> is stable for <span class="math notranslate nohighlight">\(\Delta t \le 2/\omega_\mathrm{max}\)</span>, with
 <span class="math notranslate nohighlight">\(\omega_\mathrm{max}^2\)</span> the largest eigenvalue of <span class="math notranslate nohighlight">\(\boldsymbol{M}^{-1}\boldsymbol{K}\)</span>. The damping
-does not lower this limit, since <code class="docutils literal notranslate"><span class="pre">NED</span></code> takes it with the mean of the velocities before and after the update
-(a damping evaluated with the old velocity alone would). The degrees of freedom without inertia but with a
+<span class="math notranslate nohighlight">\(\boldsymbol{C}\)</span> does not lower this limit, since <code class="docutils literal notranslate"><span class="pre">NED</span></code> takes it with the mean of the velocities
+before and after the update. The stabilization of V-NSNI particles is a damping as well, but one inside their
+internal force, <span class="math notranslate nohighlight">\(\boldsymbol{D}\dot{\boldsymbol{u}}\)</span>, formed from the velocity of the increment just
+taken. With it, the scheme is stable for <span class="math notranslate nohighlight">\(\lambda_\mathrm{max}(\boldsymbol{M}^{-1} (\Delta t^2
+\boldsymbol{K} + 2 \Delta t\, \boldsymbol{D})) \le 4\)</span>. Every particle bounds its stiffness and this
+damping separately, so the limit is solved for the time increment instead of assuming one
+(<a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix" title="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix"><code class="xref py py-class docutils literal notranslate"><span class="pre">CriticalTimeStepEstimateFromTheFieldMatrix</span></code></a>); what is said of <span class="math notranslate nohighlight">\(\boldsymbol{K}\)</span> below is done
+with <span class="math notranslate nohighlight">\(\boldsymbol{D}\)</span> alike. The degrees of freedom without inertia but with a
 damping (a first-order nonlocal field) are integrated by forward Euler, stable for <span class="math notranslate nohighlight">\(\Delta t \le
 2/\lambda_\mathrm{max}(\boldsymbol{C}^{-1}\boldsymbol{K})\)</span>. The coupling between the two sets is not
 included.</p>
@@ -1469,13 +1511,13 @@ Perron vector of <span class="math notranslate nohighlight">\(\boldsymbol{Q}\)</
 give <span class="math notranslate nohighlight">\(\hat{\boldsymbol{a}} = \sum_f c_f \hat{\boldsymbol{Z}}_f \ge
 |\boldsymbol{S}|\boldsymbol{v}\)</span> and the Collatz-Wielandt bound <span class="math notranslate nohighlight">\(\max_i \hat{a}_i / v_i\)</span>, which is
 never above <span class="math notranslate nohighlight">\(\rho(\boldsymbol{Q})\)</span>, since every row gives <span class="math notranslate nohighlight">\(\hat{a}_i / v_i \le
-(\boldsymbol{Q}\boldsymbol{c})_g / c_g\)</span>; the smaller of the two is taken, against the round-off of the
-Perron vector. Both hold for every positive <span class="math notranslate nohighlight">\(\boldsymbol{w}\)</span>, whatever state it was refined at: the
-weights carried need not fit the stiffness of now to bound it, only to bound it tightly. At the start, with
-the weights constant per field, the estimate is never below the one without carried weights. The weights for
-the next estimate are <span class="math notranslate nohighlight">\(\hat{\boldsymbol{a}}\)</span>, scaled to a largest weight of one per scheme: one step
-of the power iteration per estimate, which tightens the estimate towards <span class="math notranslate nohighlight">\(\rho(|\boldsymbol{S}|)\)</span>
-over a few estimates as long as the stiffness changes slowly from estimate to estimate.</p>
+(\boldsymbol{Q}\boldsymbol{c})_g / c_g\)</span>. Both hold for every positive <span class="math notranslate nohighlight">\(\boldsymbol{w}\)</span>, whatever
+state it was refined at: the weights carried need not fit the stiffness of now to bound it, only to bound it
+tightly. At the start, with the weights constant per field, the estimate is never below the one without
+carried weights. The weights for the next estimate are <span class="math notranslate nohighlight">\(\hat{\boldsymbol{a}}\)</span>, scaled to a largest
+weight of one per scheme: one step of the power iteration per estimate, which tightens the estimate towards
+<span class="math notranslate nohighlight">\(\rho(|\boldsymbol{S}|)\)</span> over a few estimates as long as the stiffness changes slowly from estimate to
+estimate.</p>
 <p>Where the stiffness changes faster than the weights follow, an estimate with carried weights can be below the
 one with weights constant per field. <code class="docutils literal notranslate"><span class="pre">NED</span></code> starts the weights anew (all zero) whenever an estimate with them
 is below the estimate they started from
@@ -1507,10 +1549,8 @@ the other node <span class="math notranslate nohighlight">\(B\)</span>, with fac
 inequality over the nodes for the gradients, which keeps their directions (2/sqrt(3) of the exact sum for
 gradients spread evenly in 3D, exact for parallel ones). Every inequality bounds from above, so the estimate
 stays a lower bound of the critical time step.</p>
-<p>The result is scaled by <a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.STABLE_FRACTION_OF_THE_TANGENT_LIMIT" title="edelweissmeshfree.models.mpmdiscretesystem.STABLE_FRACTION_OF_THE_TANGENT_LIMIT"><code class="xref py py-data docutils literal notranslate"><span class="pre">STABLE_FRACTION_OF_THE_TANGENT_LIMIT</span></code></a>, since the explicit scheme of the
-particles is not exactly integrated with their tangent: their NSNI stabilization acts on the increment.</p>
-<p>It is returned with the field matrix and the row sums of every degree of freedom in its own block, to which the
-row sums of penalty constraints add (<a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix" title="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix"><code class="xref py py-class docutils literal notranslate"><span class="pre">CriticalTimeStepEstimateFromTheFieldMatrix</span></code></a>).</p>
+<p>The estimate is returned with the row sums of every degree of freedom, to which the row sums of penalty
+constraints add (<a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix" title="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix"><code class="xref py py-class docutils literal notranslate"><span class="pre">CriticalTimeStepEstimateFromTheFieldMatrix</span></code></a>).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -1715,15 +1755,6 @@ the grid and of the kernel functions that no finite element or cell element shar
 <dd><p>A lumped coefficient of a node (a mass, a damping) below this fraction of the largest one of its field is zero up to
 round-off: the particles reach its kernel function only where it vanishes. A solver that divides by it would give the
 node an acceleration of round-off over round-off.</p>
-</dd></dl>
-
-<dl class="py data">
-<dt class="sig sig-object py" id="edelweissmeshfree.models.mpmdiscretesystem.STABLE_FRACTION_OF_THE_TANGENT_LIMIT">
-<span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.models.mpmdiscretesystem.</span></span><span class="sig-name descname"><span class="pre">STABLE_FRACTION_OF_THE_TANGENT_LIMIT</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.85</span></span><a class="headerlink" href="#edelweissmeshfree.models.mpmdiscretesystem.STABLE_FRACTION_OF_THE_TANGENT_LIMIT" title="Link to this definition"></a></dt>
-<dd><p>The fraction of the critical time step of the particles’ tangent that the explicit scheme of the particles is
-stable for. Their NSNI stabilization acts on the increment of the step, not on the total displacement, so the scheme
-is not exactly the central difference method with their tangent: measured on 2D and 3D blocks of particles (support
-factors 1.6 to 3.4, quadratic and cubic kernels), it was stable up to 0.875 to 0.98 of the tangent’s limit.</p>
 </dd></dl>
 
 </section>
