@@ -133,9 +133,10 @@ that order: the particle describes its stiffness to Marmot’s bound and is left
 the stiffness is that of an accepted state after the accept, where <code class="docutils literal notranslate"><span class="pre">NED</span></code> asks for it. The calls, in their
 order, and these contracts are written down once, in Marmot’s documentation: <a class="reference external" href="https://materialmodelingtoolbox.github.io/Marmot/pages/features/meshfreeparticles.html#explicit-life-cycle-of-a-particle">the explicit life cycle of a particle</a>.</p>
 <p>A particle can be <strong>deactivated</strong> in an explicit analysis, e.g. once its material is fully damaged: it keeps its mass
-and moves with the nodes, rigidly, but it computes no stress, adds no internal force and takes no part in the critical
-time step; a support or a contact on its vertices or faces still acts on it. A <code class="docutils literal notranslate"><span class="pre">ParticleDeactivation</span></code> in the model’s
-<code class="docutils literal notranslate"><span class="pre">particleDeactivations</span></code> decides when, with a criterion on a state of the particles, see below.</p>
+and moves with the nodes, rigidly, but it computes no stress and adds no force on the displacement. It stays in the
+averaging of its nonlocal fields, and takes part in the critical time step with that alone. A support or a contact on
+its vertices or faces still acts on it. A <code class="docutils literal notranslate"><span class="pre">ParticleDeactivation</span></code> in the model’s <code class="docutils literal notranslate"><span class="pre">particleDeactivations</span></code> decides
+when, with a criterion on a state of the particles, see below.</p>
 <section id="module-edelweissmeshfree.particles.base.baseparticle">
 <span id="baseparticle-class"></span><h2><code class="docutils literal notranslate"><span class="pre">BaseParticle</span></code> class<a class="headerlink" href="#module-edelweissmeshfree.particles.base.baseparticle" title="Link to this heading"></a></h2>
 <p>Together with meshfree kernel functions (<code class="xref py py-class docutils literal notranslate"><span class="pre">BaseMeshfreeKernelFunction</span></code>), particles represent the basic building blocks of a particle based method. They
@@ -473,11 +474,12 @@ assigned, to the residual contribution; no tangent.</p>
 <span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">deactivate</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/particles/base/baseparticle.html#BaseParticle.deactivate"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate" title="Link to this definition"></a></dt>
 <dd><p>Explicit dynamics: deactivate the particle, for good, at the state it has accepted: from now on it is a mass
 that moves with the nodes, without a stress (see <a class="reference internal" href="#module-edelweissmeshfree.particles.deactivation" title="edelweissmeshfree.particles.deactivation"><code class="xref py py-mod docutils literal notranslate"><span class="pre">deactivation</span></code></a>). It keeps its
-lumped inertia, damping and momentum, adds no internal force, does not take part in the critical time step,
-moves rigidly with its center, keeping its shape, and moves its own points with its center, so that a support or
-a contact on its vertices or faces still acts on it. It refuses an implicit increment (<a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.computeKernels" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.computeKernels"><code class="xref py py-meth docutils literal notranslate"><span class="pre">computeKernels()</span></code></a>).
-The deactivation is part of its accepted state, so it is restored with the state, e.g. from a checkpoint
-(<a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getRestartData" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getRestartData"><code class="xref py py-meth docutils literal notranslate"><span class="pre">getRestartData()</span></code></a>), and a result <code class="docutils literal notranslate"><span class="pre">deactivated</span></code> (1 or 0) of the particle (<a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getResultArray" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getResultArray"><code class="xref py py-meth docutils literal notranslate"><span class="pre">getResultArray()</span></code></a>).</p>
+lumped inertia, damping and momentum, adds no force on the displacement, stays in the averaging of its nonlocal
+fields, with which alone it takes part in the critical time step, moves rigidly with its center, keeping its
+shape, and moves its own points with its center, so that a support or a contact on its vertices or faces still
+acts on it. It refuses an implicit increment (<a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.computeKernels" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.computeKernels"><code class="xref py py-meth docutils literal notranslate"><span class="pre">computeKernels()</span></code></a>). The deactivation is part of its accepted
+state, so it is restored with the state, e.g. from a checkpoint (<a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getRestartData" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getRestartData"><code class="xref py py-meth docutils literal notranslate"><span class="pre">getRestartData()</span></code></a>), and a result
+<code class="docutils literal notranslate"><span class="pre">deactivated</span></code> (1 or 0) of the particle (<a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.getResultArray" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.getResultArray"><code class="xref py py-meth docutils literal notranslate"><span class="pre">getResultArray()</span></code></a>).</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1374,11 +1376,14 @@ the critical time step of the whole analysis. Such a particle is therefore <stro
 (<a class="reference internal" href="#edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate" title="edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate"><code class="xref py py-meth docutils literal notranslate"><span class="pre">deactivate()</span></code></a>): from then on it is a mass that moves
 with the nodes, without a stress. It</p>
 <ul class="simple">
+<li><p>stays in the averaging of the nonlocal fields of a gradient-enhanced particle, with the local field it had: without
+it, the nonlocal field would fall in the particles around it, and with it a damage that follows the field;</p></li>
 <li><p>keeps its mass (its lumped inertia, damping and momentum are those of an active particle);</p></li>
-<li><p>computes no stress and calls its material no more: it adds no internal force, and it does not take part in the
-critical time step;</p></li>
-<li><p>moves rigidly with the increment at its center, keeping its shape (its deformation gradient and every other field
-it carries stay as they were), so it cannot turn inside out;</p></li>
+<li><p>computes no stress and calls its material no more: it adds no force on the displacement, and it takes part in the critical
+time step with the nonlocal averaging only. A strongly stretched particle that reaches nodes hardly any other
+particle covers can limit the time step that way (see Marmot’s page, <code class="docutils literal notranslate"><span class="pre">describeStiffness</span></code>);</p></li>
+<li><p>moves rigidly with the increment at its center, keeping its shape (its deformation gradient stays as it was), so it
+cannot turn inside out;</p></li>
 <li><p>moves its own points (vertices, points on its faces) with its center, so that a support or a contact on them still
 acts on it, conservatively.</p></li>
 </ul>

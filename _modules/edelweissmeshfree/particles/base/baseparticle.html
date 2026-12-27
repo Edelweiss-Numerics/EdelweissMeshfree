@@ -773,11 +773,12 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">deactivate</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Explicit dynamics: deactivate the particle, for good, at the state it has accepted: from now on it is a mass</span>
 <span class="sd">        that moves with the nodes, without a stress (see :mod:`~edelweissmeshfree.particles.deactivation`). It keeps its</span>
-<span class="sd">        lumped inertia, damping and momentum, adds no internal force, does not take part in the critical time step,</span>
-<span class="sd">        moves rigidly with its center, keeping its shape, and moves its own points with its center, so that a support or</span>
-<span class="sd">        a contact on its vertices or faces still acts on it. It refuses an implicit increment (:meth:`computeKernels`).</span>
-<span class="sd">        The deactivation is part of its accepted state, so it is restored with the state, e.g. from a checkpoint</span>
-<span class="sd">        (:meth:`getRestartData`), and a result ``deactivated`` (1 or 0) of the particle (:meth:`getResultArray`)."""</span></div>
+<span class="sd">        lumped inertia, damping and momentum, adds no force on the displacement, stays in the averaging of its nonlocal</span>
+<span class="sd">        fields, with which alone it takes part in the critical time step, moves rigidly with its center, keeping its</span>
+<span class="sd">        shape, and moves its own points with its center, so that a support or a contact on its vertices or faces still</span>
+<span class="sd">        acts on it. It refuses an implicit increment (:meth:`computeKernels`). The deactivation is part of its accepted</span>
+<span class="sd">        state, so it is restored with the state, e.g. from a checkpoint (:meth:`getRestartData`), and a result</span>
+<span class="sd">        ``deactivated`` (1 or 0) of the particle (:meth:`getResultArray`)."""</span></div>
 
 
     <span class="nd">@property</span>

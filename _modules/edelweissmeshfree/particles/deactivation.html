@@ -116,11 +116,14 @@
 <span class="sd">(:meth:`~edelweissmeshfree.particles.base.baseparticle.BaseParticle.deactivate`): from then on it is a mass that moves</span>
 <span class="sd">with the nodes, without a stress. It</span>
 
+<span class="sd">- stays in the averaging of the nonlocal fields of a gradient-enhanced particle, with the local field it had: without</span>
+<span class="sd">  it, the nonlocal field would fall in the particles around it, and with it a damage that follows the field;</span>
 <span class="sd">- keeps its mass (its lumped inertia, damping and momentum are those of an active particle);</span>
-<span class="sd">- computes no stress and calls its material no more: it adds no internal force, and it does not take part in the</span>
-<span class="sd">  critical time step;</span>
-<span class="sd">- moves rigidly with the increment at its center, keeping its shape (its deformation gradient and every other field</span>
-<span class="sd">  it carries stay as they were), so it cannot turn inside out;</span>
+<span class="sd">- computes no stress and calls its material no more: it adds no force on the displacement, and it takes part in the critical</span>
+<span class="sd">  time step with the nonlocal averaging only. A strongly stretched particle that reaches nodes hardly any other</span>
+<span class="sd">  particle covers can limit the time step that way (see Marmot's page, ``describeStiffness``);</span>
+<span class="sd">- moves rigidly with the increment at its center, keeping its shape (its deformation gradient stays as it was), so it</span>
+<span class="sd">  cannot turn inside out;</span>
 <span class="sd">- moves its own points (vertices, points on its faces) with its center, so that a support or a contact on them still</span>
 <span class="sd">  acts on it, conservatively.</span>
 
