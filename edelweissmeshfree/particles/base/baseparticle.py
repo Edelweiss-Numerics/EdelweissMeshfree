@@ -274,6 +274,12 @@ class BaseParticle(BaseNodeCouplingEntity):
             The current total time.
         dTime
             The time increment.
+
+        Raises
+        ------
+        RuntimeError
+            If the particle takes no implicit increment, whatever its size is: it is deactivated (:meth:`deactivate`), or
+            a V-NSNI particle without the property ``NSNI relaxation time``.
         """
 
     @abstractmethod
@@ -422,6 +428,7 @@ class BaseParticle(BaseNodeCouplingEntity):
     def assembleStiffness(
         self,
         K: np.ndarray,
+        timeIncrement: float = 1.0,
     ):
         """Explicit dynamics: add the stiffness of the particle, the tangent of the internal force with respect to the
         degrees of freedom of the kernel functions currently assigned, without inertia, of a zero increment of the
@@ -429,15 +436,19 @@ class BaseParticle(BaseNodeCouplingEntity):
         leaves the particle as it was found. The stiffness the bound of :meth:`addBoundOfAbsoluteStiffnessTimes`
         bounds, e.g. to check that bound against.
 
-        The zero increment is taken over a unit time increment, at time zero: the time increment is only positive, as a
-        material may divide by it, and the tangent of a rate-independent material does not depend on it. For a
-        rate-dependent material, e.g. with a Duvaut-Lions viscosity, it is the tangent relaxed over that time, softer
-        than the response within an explicit increment, and the bound taken from it may be too large.
+        The zero increment is taken over the given time increment, at time zero. The stabilization of a V-NSNI particle
+        is a damping :math:`\\boldsymbol{C}`, which acts on the rate, so the tangent over the time increment
+        :math:`\\Delta t` is :math:`\\boldsymbol{K} + \\boldsymbol{C} / \\Delta t`. The tangent of a rate-independent
+        material does not depend on the time increment. For a rate-dependent material, e.g. with a Duvaut-Lions
+        viscosity, it is the tangent relaxed over that time, and over a unit time increment softer than the response
+        within an explicit increment.
 
         Parameters
         ----------
         K
             The stiffness to augment, column-major, ``nDof x nDof``.
+        timeIncrement
+            The positive time increment.
         """
 
     @abstractmethod
@@ -445,12 +456,15 @@ class BaseParticle(BaseNodeCouplingEntity):
         self,
         W: np.ndarray,
         bound: np.ndarray,
+        boundOfDamping: np.ndarray,
     ):
-        """Explicit dynamics: add an upper bound of :math:`|\\boldsymbol{K}|\\, \\boldsymbol{W}`, the absolute value of
-        the stiffness of :meth:`assembleStiffness` (see there for the state it is of), times nonnegative weights. It
-        leaves the particle as it was found. The stiffness itself is not assembled: the bound costs as much as the
-        nodes, the stiffness as their square. It is what the critical time step of the particles is estimated with,
-        after the accept of an increment
+        """Explicit dynamics: add upper bounds of :math:`|\\boldsymbol{K}|\\, \\boldsymbol{W}` and
+        :math:`|\\boldsymbol{C}|\\, \\boldsymbol{W}`, the absolute values of the stiffness and of the damping of the
+        stabilization (see :meth:`assembleStiffness`, also for the state they are of; the damping is zero for a
+        stabilization that is a stiffness), times nonnegative weights. The material's tangent is taken over a unit time
+        increment. The particle is left as it was found. Neither matrix is assembled: the bounds cost as much as the
+        nodes, the matrices as their square. The critical time step of the particles is estimated with them, after the
+        accept of an increment
         (:meth:`~edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia`).
 
         Parameters
@@ -458,7 +472,9 @@ class BaseParticle(BaseNodeCouplingEntity):
         W
             The nonnegative weights, ``nDof x nColumns``, column-major (Fortran order).
         bound
-            The bound to augment, ``nDof x nColumns``, column-major (Fortran order).
+            The bound of the stiffness to augment, ``nDof x nColumns``, column-major (Fortran order).
+        boundOfDamping
+            The bound of the damping to augment, likewise.
         """
 
     @abstractmethod

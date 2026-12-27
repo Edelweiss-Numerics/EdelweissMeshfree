@@ -42,7 +42,11 @@ MATERIALS = {
         "material": "FiniteStrainJ2Plasticity",
         "properties": np.array([K, G, 1e9, 1e9, 1, 0, 1, RHO]),
     },
-    "GradientEnhancedFiniteStrainSQCNIxNSNI/PlaneStrain/Quad": {
+    "DisplacementSQCNIxVNSNI/PlaneStrain/Quad": {
+        "material": "FiniteStrainJ2Plasticity",
+        "properties": np.array([K, G, 1e9, 1e9, 1, 0, 1, RHO]),
+    },
+    "GradientEnhancedFiniteStrainSQCNIxVNSNI/PlaneStrain/Quad": {
         "material": "GRADIENTENHANCEDCOMPRESSIBLENEOHOOKEDAMAGE",
         "properties": np.array([K, G, 1e-3, 1e-2, 5.0, RHO]),
     },
@@ -56,14 +60,14 @@ MATERIALS = {
         "material": "CompressibleHyperelasticity",
         "properties": np.array([0, 6, G, K, 1, 3, RHO]),
     },
-    "GradientEnhancedFiniteStrainSQCNIxNSNI/Axisymmetric/Quad": {
+    "GradientEnhancedFiniteStrainSQCNIxVNSNI/Axisymmetric/Quad": {
         "material": "GRADIENTENHANCEDCOMPRESSIBLENEOHOOKEDAMAGE",
         "properties": np.array([K, G, 1e-3, 1e-2, 5.0, RHO]),
     },
 }
 
 #: The axisymmetric particles of ``MATERIALS``: their plate is the section r-z of a ring, in an axisymmetric model.
-AXISYMMETRIC = {"DisplacementSQCNI/Axisymmetric/Quad", "GradientEnhancedFiniteStrainSQCNIxNSNI/Axisymmetric/Quad"}
+AXISYMMETRIC = {"DisplacementSQCNI/Axisymmetric/Quad", "GradientEnhancedFiniteStrainSQCNIxVNSNI/Axisymmetric/Quad"}
 
 
 def particlePlate(

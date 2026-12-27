@@ -35,7 +35,7 @@
 #  ---------------------------------------------------------------------
 """Explicit dynamic tension of a concrete bar of gradient-enhanced particles with six nonlocal variables.
 
-A free 3D bar (3 x 3 x 11 ``GradientEnhanced6FiniteStrainSQCNIxNSNI/3D/Hexa`` particles, 10 mm) of GM7 at finite
+A free 3D bar (3 x 3 x 11 ``GradientEnhanced6FiniteStrainSQCNIxVNSNI/3D/Hexa`` particles, 10 mm) of GM7 at finite
 strains (``GM7/COROTATIONAL``, with the micro-inertia eta^2/4 of its nonlocal strain) is pulled apart by an initial
 velocity, a uniform stretching along its axis: no boundary condition, the inertia of the two halves loads the middle.
 The middle layer of particles is slightly weaker (k1 reduced by 5 %), so that the crack has a place to start.
@@ -110,7 +110,7 @@ def run_sim(nIncrements: int = N_INCREMENTS, momentMatrixConditionLimit: float =
         inTheMiddleLayer = abs(np.mean(vertexCoordinates[:, 2])) < 0.5 * PARTICLE_SIZE
         material = {"material": "GM7/COROTATIONAL", "properties": properties(WEAKENING if inTheMiddleLayer else 1.0)}
         return MarmotParticleWrapper(
-            "GradientEnhanced6FiniteStrainSQCNIxNSNI/3D/Hexa", number, vertexCoordinates, 0.0, approximation, material
+            "GradientEnhanced6FiniteStrainSQCNIxVNSNI/3D/Hexa", number, vertexCoordinates, 0.0, approximation, material
         )
 
     width, length = N_ACROSS * PARTICLE_SIZE, N_ALONG * PARTICLE_SIZE

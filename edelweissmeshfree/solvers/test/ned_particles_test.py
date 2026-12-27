@@ -76,10 +76,7 @@ from edelweissmeshfree.meshfree.kernelfunctions.marmot.marmotmeshfreekernelfunct
     MarmotMeshfreeKernelFunctionWrapper,
 )
 from edelweissmeshfree.meshfree.particlekerneldomain import ParticleKernelDomain
-from edelweissmeshfree.models.mpmdiscretesystem import (
-    STABLE_FRACTION_OF_THE_TANGENT_LIMIT,
-    MPMDiscreteSystem,
-)
+from edelweissmeshfree.models.mpmdiscretesystem import MPMDiscreteSystem
 from edelweissmeshfree.models.mpmmodel import MPMModel
 from edelweissmeshfree.models.test._criticaltimestep import (
     exactCriticalTimeStepOfTheSystem,
@@ -217,11 +214,13 @@ def _translatingBody(
     youngsModulus: float = YOUNGS_MODULUS,
     stretching: float = 0.0,
     bondedKernelFunctions: bool = False,
-    particleType: str = "Displacement/SQCNIxNSNI/PlaneStrain/Quad",
+    particleType: str = "DisplacementSQCNIxNSNI/PlaneStrain/Quad",
+    supportOfBondedKernelFunctions: float = 2.4,
 ) -> MPMModel:
     """A block of particles moving to the right, over a grid of kernel functions that reaches beyond it; with a
     stretching, its velocity grows from its left to its right end by that rate times its length. With bonded kernel
-    functions, every particle carries its own, and the active nodes are those of the particles: the grid is left out."""
+    functions, every particle carries its own, whose support is the given number of particle sizes, and the active nodes
+    are those of the particles: the grid is left out."""
 
     dimension = 2
     model = MPMModel(dimension)
@@ -279,7 +278,11 @@ def _translatingBody(
             )
 
         generateKernelMatchingToParticle(
-            model, journal, matchingKernelFunctionFactory, model.particleSets["body_all"], supportScalingFactor=2.4
+            model,
+            journal,
+            matchingKernelFunctionFactory,
+            model.particleSets["body_all"],
+            supportScalingFactor=supportOfBondedKernelFunctions,
         )
 
     particleKernelDomain = ParticleKernelDomain(
@@ -383,12 +386,13 @@ def test_the_velocity_is_carried_by_node_across_a_change_of_the_active_nodes():
 
 
 def test_a_particle_without_the_explicit_path_stops_the_run_with_the_name_of_the_method():
-    """A particle with a mass but without the explicit path (an SQCNI particle of the displacement family) would be
-    integrated with its mass and without its force. Marmot refuses it instead, in the first call of the explicit path,
-    and the refusal reaches Python as an exception that names the method, instead of ending the process."""
+    """A particle with a mass but without the explicit path (a subdomain-integrated one of the displacement family)
+    would be integrated with its mass and without its force. Marmot refuses it instead, in the first call of the
+    explicit path, and the refusal reaches Python as an exception that names the method, instead of ending the
+    process."""
 
     journal = Journal(verbose=False)
-    model = _translatingBody(journal, particleType="DisplacementSQCNI/PlaneStrain/Quad")
+    model = _translatingBody(journal, particleType="DisplacementSQCNIxSDI/PlaneStrain/Quad")
 
     with pytest.raises(StepFailed, match="Particle::updatePhysicsExplicit: not implemented for this particle"):
         _solve(model, journal, [_ned(journal)], [2])
@@ -472,10 +476,15 @@ class _SolverWithANewNumberingForEveryChange(_SolverRecordingTheBuildPath):
 
 def _stretchingBody(journal: Journal, youngsModulus: float = YOUNGS_MODULUS) -> MPMModel:
     """A body with bonded kernel functions that stretches enough for particles to leave the support of kernel functions
-    and to enter that of others, while the active nodes stay the same."""
+    and to enter that of others, while the active nodes stay the same. The support is wide enough that the kernel
+    functions that remain still cover every particle well."""
 
     return _translatingBody(
-        journal, youngsModulus, stretching=1.5 * VELOCITY / (5 * PARTICLE_SIZE), bondedKernelFunctions=True
+        journal,
+        youngsModulus,
+        stretching=1.5 * VELOCITY / (5 * PARTICLE_SIZE),
+        bondedKernelFunctions=True,
+        supportOfBondedKernelFunctions=3.2,
     )
 
 
@@ -673,6 +682,37 @@ def test_the_time_increment_never_exceeds_the_courant_fraction_of_a_fresh_estima
         assert increment["timeIncrementInUse"] <= courantNumber * increment["fresh"], increment["number"]
 
 
+def test_the_time_increment_follows_the_damping_of_vnsni_particles_that_lose_their_cover(monkeypatch):
+    """The body stretches until its particles nearly lose their cover of kernel functions. The second gradients of the
+    shape functions grow, and with them the damping of the V-NSNI particles, which lowers their critical time step by
+    orders of magnitude within a few increments, although it was far above the step's increment before. The particles
+    are estimated in every increment, and no increment exceeds the critical time step it starts from."""
+
+    monkeypatch.setattr(MPMDiscreteSystem, "criticalTimeStepOfEntitiesWithOwnInertia", ESTIMATE_OF_THE_PARTICLES)
+    journal = Journal()
+    model = _translatingBody(
+        journal,
+        stretching=1.5 * VELOCITY / (5 * PARTICLE_SIZE),
+        bondedKernelFunctions=True,
+        particleType="DisplacementSQCNIxVNSNI/PlaneStrain/Quad",
+    )
+    exact = []
+
+    class _SolverRecordingTheExactCriticalTimeStep(_SolverRecordingTheEstimates):
+        def acceptIncrement(self, step, model, timeStep):
+            super().acceptIncrement(step, model, timeStep)
+            exact.append(exactCriticalTimeStepOfTheSystem(self.system))
+
+    solver = _SolverRecordingTheExactCriticalTimeStep(journal)
+    _solve(model, journal, [solver], [N_INCREMENTS])
+
+    assert all(increment["estimated"] for increment in solver.increments)
+    assert exact[0] > 100 * TIME_INCREMENT
+    assert min(exact) < TIME_INCREMENT, "the particles did not come close to losing their cover"
+    for increment, criticalTimeStep in zip(solver.increments, exact):
+        assert increment["timeIncrementInUse"] <= criticalTimeStep, increment["number"]
+
+
 def _writeCheckpointAndResume(tmp_path, tamper=None, **options):
     """Run a few increments of the translating body writing a checkpoint, let ``tamper`` change what the checkpoint holds
     of the solver, and resume from it for the rest of the step, with the given solver options besides
@@ -798,10 +838,9 @@ def test_carried_weights_survive_particles_reaching_other_kernel_functions_and_b
 ):
     """In the stretching body, particles reach other kernel functions of the same nodes: new locations on the same
     numbering. The weights are carried across them, indexed by the degrees of freedom of the numbering, i.e. by node
-    and field; every estimate stays below the exact critical time step of the tangent, scaled by
-    STABLE_FRACTION_OF_THE_TANGENT_LIMIT. The estimate the weights start from (weights constant per field) is never below
-    the estimate without weights, and an estimate with carried weights below it starts them anew: the next estimate is
-    handed zero weights."""
+    and field; every estimate stays below the exact critical time step. The estimate the weights start from (weights
+    constant per field) is never below the estimate without weights, and an estimate with carried weights below it
+    starts them anew: the next estimate is handed zero weights."""
 
     journal = Journal()
     solver = _SolverRecordingTheCarriedWeights(journal)
@@ -820,7 +859,7 @@ def test_carried_weights_survive_particles_reaching_other_kernel_functions_and_b
         assert np.any(handed > 0.0), "the weights were not carried across new locations"
     estimates = _estimates(solver.events)
     for (handed, estimate, withoutWeights, exact), following in zip(estimates, estimates[1:] + [None]):
-        assert estimate <= STABLE_FRACTION_OF_THE_TANGENT_LIMIT * exact
+        assert estimate <= exact
         if not np.any(handed > 0.0):
             assert estimate >= withoutWeights
             start = estimate

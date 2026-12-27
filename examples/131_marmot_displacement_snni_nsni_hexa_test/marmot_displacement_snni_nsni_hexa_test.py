@@ -126,7 +126,7 @@ def run_sim():
 
     def TheParticleFactory(number, vertexCoordinates, volume):
         return MarmotParticleWrapper(
-            "Displacement/SNNIxNSNI/3D/Hexa",
+            "DisplacementSNNIxNSNI/3D/Hexa",
             number,
             vertexCoordinates,
             0.0,

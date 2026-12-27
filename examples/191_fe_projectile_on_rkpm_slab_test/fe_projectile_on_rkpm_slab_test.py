@@ -35,7 +35,7 @@
 """The model of the tutorial "FE projectile on an RKPM slab", small enough to run as a test, and its checks.
 
 A steel projectile of finite elements (``C3D20RUL``, ``VONMISES/HUGHES-WINGET``) hits, at 300 m/s, a concrete slab of
-RKPM particles (``GradientEnhanced6FiniteStrainSQCNIxNSNI/3D/Hexa``, ``GM7/COROTATIONAL``) held at its edges; the two
+RKPM particles (``GradientEnhanced6FiniteStrainSQCNIxVNSNI/3D/Hexa``, ``GM7/COROTATIONAL``) held at its edges; the two
 meet through EdelweissFE's penalty contact (:mod:`edelweissfe.constraints.surfacetodeformablesurfacepenalty`), whose
 contact points are the quadrature points of the faces of the particles
 (:class:`~edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces`), and one
@@ -48,7 +48,7 @@ energy never exceeds the projectile's initial one, action and reaction cancel in
 found inside, the deepest overlap stays far below the search distance, the projectile slows down, and halving the time
 increment changes the nose's motion by little; and, from its "The time increment", that the contact's springs take the
 time increment over from the projectile at the first touch, that the particles are estimated in every increment, and
-that the estimate of the crushed slab falls below the projectile's.
+that crushing the slab lowers their estimate.
 
 Units: N, mm, t, s.
 """
@@ -176,7 +176,7 @@ def buildSlab(model: MPMModel, journal: Journal):
 
     def particleFactory(number, vertexCoordinates, volume):
         return MarmotParticleWrapper(
-            "GradientEnhanced6FiniteStrainSQCNIxNSNI/3D/Hexa", number, vertexCoordinates, 0.0, approximation, material
+            "GradientEnhanced6FiniteStrainSQCNIxVNSNI/3D/Hexa", number, vertexCoordinates, 0.0, approximation, material
         )
 
     generateBoxHexaParticleGrid(
@@ -447,11 +447,11 @@ def test_halving_the_time_increment_changes_the_motion_of_the_nose_little(impact
 def test_the_contact_takes_the_time_increment_over_at_the_first_touch_and_the_particles_are_estimated_in_every_increment(
     impact,
 ):
-    """The particles start with an estimate a little above the projectile's elements, which set the time increment. From
+    """The particles start with an estimate above the projectile's elements, which set the time increment. From
     the first touch on, the springs of the contact at the nose add to the frequencies of the nodes they couple, and the
     critical time step of the parts with them sets the time increment, below the elements' and the particles' own.
-    The particles' margin is that small, and the contact couples their nodes, so they are estimated in every increment.
-    As the concrete under the nose is crushed, their own estimate falls, at times below the elements'."""
+    The particles are stabilized by a damping (V-NSNI), so they are estimated in every increment. As the concrete under
+    the nose is crushed, their own estimate falls."""
 
     rows = impact[0].rows
 
@@ -462,4 +462,4 @@ def test_the_contact_takes_the_time_increment_over_at_the_first_touch_and_the_pa
     ), "the contact sets the time increment from the first touch on"
     counts = [row["estimatesOfTheParticles"] for row in rows]
     assert all(b == a + 1 for a, b in zip(counts, counts[1:])), "the particles are estimated in every increment"
-    assert min(row["particles"] for row in rows) < rows[0]["elements"], "the crushed slab falls below the elements"
+    assert min(row["particles"] for row in rows) < rows[0]["particles"], "the crushed slab lowers the estimate"

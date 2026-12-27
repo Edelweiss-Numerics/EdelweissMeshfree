@@ -35,6 +35,30 @@ start of every step, so they carry no inertia, whatever they were given before. 
 ``NED``, which integrates the inertia at the nodes: the tangent it may ask a particle for holds no inertia of the
 Newmark scheme of an implicit dynamic step before it.
 
+Particles stabilized by V-NSNI (``...xVNSNI/...``) need the property ``NSNI relaxation time`` in an implicit solver and
+are refused without it. Their stabilization is a damping, and its default time, that of a wave through the particle, is
+made for ``NED``: against the loading time of an implicit step it is so short that it would hardly stabilize the
+particles. For a loading that moves with the velocity :math:`v`, take
+
+.. math::
+
+    \theta = \kappa\,\frac{f}{E}\,\frac{\ell}{v} , \qquad \kappa \approx 1 ,
+
+with the strength :math:`f` and Young's modulus :math:`E` of the material and the width :math:`\ell` of the zone in
+which the deformation localizes, in the time unit of the step (Marmot's page "Naturally Stabilized Nodal Integration"
+says why). For a nonlocal material, :math:`\ell` is its length, whatever the size of the particles is. For a damage
+material whose threshold is a strain, this strain takes the place of :math:`f/E`:
+
+.. code-block:: python
+
+    relaxationTime = strength / youngsModulus * localizationWidth / loadingVelocity
+    for particle in model.particles.values():
+        particle.setProperty("NSNI relaxation time", relaxationTime)
+
+The formula is made for materials that soften, where the deformation localizes. For a body that stays elastic, any time
+well below the loading time will do. The loading needs a known velocity: with an arc length control, the pseudo-time
+nearly stops after the peak load, and the damping acts like a stiff penalty.
+
 A simulation is set up from Python as any EdelweissFE step. The model holds what defines its connectivity -- the
 managers that assign material points to cells (``mpmManagers``) and particles to kernel functions
 (``particleManagers``), the managers of the variationally consistent integration (``vciManagers``), and the
@@ -282,7 +306,8 @@ by the fall of their lumped mass since, which ``NED`` follows in every increment
 first time gets a mass from zero: then at once), or by the assumed fall per increment from their stiffness, option
 ``critical-time-step-decrease-per-increment`` (see the theory page on the critical time step of EdelweissFE). Where
 the particles set the time increment, they are estimated in every increment; where the finite elements set it, every
-so many increments as their margin allows. The time
+so many increments as their margin allows. V-NSNI particles are estimated in every increment, whatever their margin is,
+since the damping of their stabilization can grow by orders of magnitude within a few increments (below). The time
 increment is the smaller of it and the elements' critical time step, scaled by ``courant-number``, unless the step asks
 for smaller increments. It is the Gershgorin bound of the absolute value of the mass-scaled tangent per block of fields,
 coupled by the largest eigenvalue of the small matrix of these blocks: the Collatz-Wielandt bound
@@ -302,10 +327,16 @@ bounds the row sums of the absolute value of its own stiffness, node by node, fr
 respect to the increment it interpolates (Marmot), at a cost proportional to its nodes instead of their square. It takes
 the tangent as it is, unsymmetric: the tangent of gradient-enhanced particles couples the stress to the
 nonlocal field far more strongly than the nonlocal field to the strain, and an eigenvalue sees the geometric mean of the
-two couplings, the symmetric part their arithmetic mean. The damping does not lower the estimate: ``NED`` takes it
-with the mean of the velocities before and after the update, which leaves the stability limit of the central
-differences where it is without damping. The stiffness is that of a zero increment over a unit time increment: a
-rate-independent material does not depend on the time increment, but for a rate-dependent one, e.g. with a
+two couplings, the symmetric part their arithmetic mean. The lumped damping does not lower the estimate: ``NED`` takes
+it with the mean of the velocities before and after the update, which leaves the stability limit of the central
+differences where it is without damping. The stabilization of V-NSNI particles is a damping inside their internal
+force and does lower it: it acts with the velocity of the increment before, and the scheme is stable for
+:math:`\lambda_\mathrm{max}(\boldsymbol{M}^{-1}(\Delta t^2 \boldsymbol{K} + 2\Delta t\,\boldsymbol{D})) \le 4`. The
+particles bound the stiffness and this damping separately, and the estimate solves for the time increment. Where a body
+is stretched so far that too few kernel functions cover a particle, its moment matrix becomes nearly singular, the
+second gradients of its shape functions and with them the damping grow without bound, and the estimate falls
+accordingly: choose a support wide enough for the stretch. The stiffness is that of a zero increment over a unit time
+increment: a rate-independent material does not depend on the time increment, but for a rate-dependent one, e.g. with a
 Duvaut-Lions viscosity, it is the stiffness relaxed over that time, softer than the response within an explicit
 increment, and the estimate may be too large; take a smaller ``courant-number`` there.
 
@@ -314,7 +345,7 @@ contact with an analytical surface held by a penalty, a contact of points on the
 a rigid body, or a tie of such points to finite elements, the one whose springs act along every axis
 (:ref:`particle-face-contact`) -- adds its stiffness to the frequencies of the nodes it couples.
 The constraints bound the row sums of their own stiffness, scaled by the lumped mass, in every increment, and these are
-added to the particles' row sums inside the field matrix
+added to the particles' row sums of the stiffness, whose blocks are balanced by the field matrix
 (:class:`~edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix`; theory page on the
 critical time step of EdelweissFE, "The particles: the rows inside their field matrix"):
 

@@ -179,7 +179,7 @@ def run_sim(floor: str):
 
     def theParticleFactory(number, vertexCoordinates, volume):
         return MarmotParticleWrapper(
-            "Displacement/SQCNIxNSNI/PlaneStrain/Quad", number, vertexCoordinates, 0.0, theApproximation, theMaterial
+            "DisplacementSQCNIxNSNI/PlaneStrain/Quad", number, vertexCoordinates, 0.0, theApproximation, theMaterial
         )
 
     generateRectangularQuadParticleGrid(

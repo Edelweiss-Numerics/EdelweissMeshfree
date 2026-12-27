@@ -66,35 +66,56 @@ def exactCriticalTimeStep(model) -> float:
 
 
 def exactCriticalTimeStepOfTheSystem(system, constraints: tuple = ()) -> float:
-    """The critical time step of the explicit scheme for the particles' stiffness of a discrete system as it is, and
-    for the tangent of the given constraints of it, from the eigenvalues of the assembled system:
-    :math:`2/\\omega_\\mathrm{max}` of the central differences on the degrees of freedom with an inertia, whatever their
-    damping, and :math:`2/\\lambda_\\mathrm{max}` of forward Euler on those with a damping alone."""
+    """The critical time step of the explicit scheme for the particles' stiffness and the damping of their stabilization
+    of a discrete system as it is, and for the tangent of the given constraints of it, from the eigenvalues of the
+    assembled system: the largest time increment with :math:`\\lambda_\\mathrm{max}(\\boldsymbol{M}^{-1}(\\Delta t^2
+    \\boldsymbol{K} + 2\\Delta t\\, \\boldsymbol{D})) \\le 4` of the central differences on the degrees of freedom with
+    an inertia, whatever their lumped damping, and :math:`2/\\lambda_\\mathrm{max}` of forward Euler on those with a
+    damping alone. The stiffness a particle describes for a time increment :math:`\\Delta t / 2` is
+    :math:`\\boldsymbol{K} + 2 \\boldsymbol{D} / \\Delta t`, so the first limit is that of this stiffness alone."""
 
     M = np.asarray(system.assembleLumpedMassOfEntitiesWithOwnInertia(serially))
     C = np.asarray(system.assembleLumpedDampingOfEntitiesWithOwnInertia(serially))
-    K = np.zeros((len(M), len(M)))
-    for particle in system.particles:
-        nDof = particle.nDof
-        stiffness = np.zeros(nDof * nDof)
-        particle.assembleStiffness(stiffness)
-        indices = np.asarray(system.locations.ofEntity[particle])
-        K[np.ix_(indices, indices)] += stiffness.reshape(nDof, nDof, order="F")
+
+    ofTheConstraints = np.zeros((len(M), len(M)))
     for constraint in constraints:
         zero = np.zeros(constraint.nDof)
         _, tangent = residualContributionAndTangent(constraint, zero, zero, TimeStep(0, 0.0, 0.0, 0.0, 0.0, 0.0))
         indices = np.asarray(system.locations[constraint])
-        K[np.ix_(indices, indices)] += tangent
+        ofTheConstraints[np.ix_(indices, indices)] += tangent
+
+    def stiffnessOver(timeIncrement: float) -> np.ndarray:
+        K = ofTheConstraints.copy()
+        for particle in system.particles:
+            nDof = particle.nDof
+            stiffness = np.zeros(nDof * nDof)
+            particle.assembleStiffness(stiffness, timeIncrement)
+            indices = np.asarray(system.locations.ofEntity[particle])
+            K[np.ix_(indices, indices)] += stiffness.reshape(nDof, nDof, order="F")
+        return K
+
+    # linear in the inverse of the time increment, for the rate-independent materials of the tests
+    overUnitTime, overTwice = stiffnessOver(1.0), stiffnessOver(2.0)
+    D = 2.0 * (overUnitTime - overTwice)
+    K = 2.0 * overTwice - overUnitTime
+
+    def largestEigenvalue(matrix: np.ndarray, divisor: np.ndarray, dofs: np.ndarray) -> float:
+        scaling = 1.0 / np.sqrt(divisor[dofs])
+        return np.max(np.abs(np.linalg.eigvals(scaling[:, None] * matrix[np.ix_(dofs, dofs)] * scaling[None, :])))
 
     criticalTimeStep = np.inf
-    for ofTheScheme, divisor, criticalTimeStepOfTheLargestEigenvalue in (
-        (M > 0.0, M, lambda largest: 2.0 / np.sqrt(largest)),
-        ((M == 0.0) & (C > 0.0), C, lambda largest: 2.0 / largest),
-    ):
-        if ofTheScheme.any():
-            scaling = 1.0 / np.sqrt(divisor[ofTheScheme])
-            S = scaling[:, None] * K[np.ix_(ofTheScheme, ofTheScheme)] * scaling[None, :]
-            criticalTimeStep = min(
-                criticalTimeStep, criticalTimeStepOfTheLargestEigenvalue(np.max(np.abs(np.linalg.eigvals(S))))
-            )
+    secondOrder, firstOrder = M > 0.0, (M == 0.0) & (C > 0.0)
+    if secondOrder.any():
+        stable, unstable = 0.0, 2.0 / np.sqrt(largestEigenvalue(K, M, secondOrder))
+        criticalTimeStep = unstable
+        if np.any(D):
+            while unstable - stable > 1e-6 * unstable:
+                dt = 0.5 * (stable + unstable)
+                if largestEigenvalue(dt**2 * K + 2.0 * dt * D, M, secondOrder) <= 4.0:
+                    stable = dt
+                else:
+                    unstable = dt
+            criticalTimeStep = stable
+    if firstOrder.any():
+        criticalTimeStep = min(criticalTimeStep, 2.0 / largestEigenvalue(K, C, firstOrder))
     return criticalTimeStep

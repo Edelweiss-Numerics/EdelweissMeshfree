@@ -54,38 +54,44 @@ from edelweissmeshfree.numerics.doflocations import MPMDofLocations
 #: node an acceleration of round-off over round-off.
 COEFFICIENT_AT_ROUND_OFF = 1e-12
 
-#: The fraction of the critical time step of the particles' tangent that the explicit scheme of the particles is
-#: stable for. Their NSNI stabilization acts on the increment of the step, not on the total displacement, so the scheme
-#: is not exactly the central difference method with their tangent: measured on 2D and 3D blocks of particles (support
-#: factors 1.6 to 3.4, quadratic and cubic kernels), it was stable up to 0.875 to 0.98 of the tangent's limit.
-STABLE_FRACTION_OF_THE_TANGENT_LIMIT = 0.85
-
 
 class CriticalTimeStepEstimateFromTheFieldMatrix(CriticalTimeStepEstimateOfTheDofs):
-    """The estimate of the critical time step of the particles, from the field matrix :math:`\\boldsymbol{Q}` of the
-    largest row sums of their mass-scaled stiffness per block of fields (see
+    """The estimate of the critical time step of the particles, from the row sums of their mass-scaled stiffness and of
+    the damping of their stabilization, per block of fields (see
     :meth:`MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia`), in the form the penalty constraints add to.
 
-    A penalty constraint acts on one field, and couples it with itself: its row sums :math:`r_i` add to the particles'
-    row sums :math:`Z_{i g}` within the field block :math:`g` of the degree of freedom :math:`i`, so the diagonal entry of
-    the field matrix becomes :math:`Q_{gg} = \\max_{i \\in g} (Z_{ig} + r_i)`, the other entries stay. Entry by entry,
-    the absolute value of the particles' and the constraints' stiffness together is at most the sum of their absolute
-    values, so the raised field matrix bounds it block by block, and its Perron root, which grows with its entries,
-    bounds every eigenvalue -- for an unsymmetric tangent as well (theory page on the critical time step of EdelweissFE,
-    "The particles: the rows inside their field matrix"). Where the constraints raise no diagonal entry, and the weights
-    are constant per field, the estimate is the particles' own. This holds under one condition: every constraint couples
-    degrees of freedom of one field of the particles only (a support, a contact or a tie of the displacement); a
-    penalty that coupled two fields, e.g. the displacement with the nonlocal field, would add to an off-diagonal entry
-    of the field matrix, which this form does not hold. This is assumed, not checked. A constraint that couples
-    particles and finite elements at once is taken with the larger of the elements' bound and this one; that this
-    bounds the two together is not proven (same page, "What the estimate does not see").
+    **The critical time step of a row.** With any positive weights :math:`\\boldsymbol{v}`, the largest eigenvalue of
+    :math:`\\Delta t^2 \\boldsymbol{S} + 2 \\Delta t\\, \\boldsymbol{D}`, with the mass-scaled stiffness
+    :math:`\\boldsymbol{S}` and damping :math:`\\boldsymbol{D}`, is at most the largest of :math:`\\Delta t^2 k_i + 2
+    \\Delta t\\, d_i`, with :math:`k_i = (|\\boldsymbol{S}|\\boldsymbol{v})_i / v_i` and :math:`d_i =
+    (|\\boldsymbol{D}|\\boldsymbol{v})_i / v_i` (Collatz-Wielandt). So the central differences are stable up to the
+    smallest solution of :math:`\\Delta t^2 k_i + 2 \\Delta t\\, d_i = 4`,
 
-    **With carried weights** (see :meth:`MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia`, "Weights carried
-    from estimate to estimate"), :math:`\\boldsymbol{Q}` is the field matrix of the weighted matrix
-    :math:`\\boldsymbol{W}^{-1}|\\boldsymbol{S}|\\boldsymbol{W}`, the row sums are those of its rows, and the
-    critical time step of the blocks of each order is the larger of the one from :math:`\\boldsymbol{Q}` and the one
-    from the rows of the Collatz-Wielandt bound with the weights scaled by the Perron vector of :math:`\\boldsymbol{Q}`,
-    to both of which the rows of the penalty constraints add. A constraint's row :math:`r_i` is the row of
+    .. math::
+
+        \\Delta t = \\min_i \\frac{4}{d_i + \\sqrt{d_i^2 + 4 k_i}} ,
+
+    and forward Euler up to :math:`2 / \\max_i k_i`.
+
+    **The weights.** :math:`v_i = c_{g(i)} w_i`, with the given weights :math:`w_i`, constant per block of fields or
+    carried, and one factor per block, the Perron vector :math:`\\boldsymbol{c}` of the field matrix
+    :math:`\\boldsymbol{Q}`, the largest weighted row sums per block: it balances the blocks, which differ by orders of
+    magnitude, and no row is above :math:`\\rho(\\boldsymbol{Q})` with it. Where several blocks are damped, the field
+    matrix depends on the time increment; it is taken at the limit of the stiffness' own Perron vector. Any vector gives
+    a lower bound of the critical time step, so this decides how tight it is, not whether it is safe.
+
+    **Penalty constraints.** A penalty constraint acts on one field, and couples it with itself: its row sums
+    :math:`r_i` add to the particles' row sums of the stiffness within the field block :math:`g(i)` of the degree of
+    freedom :math:`i`. Entry by entry, the absolute value of the particles' and the constraints' stiffness together is
+    at most the sum of their absolute values, so the raised rows bound it -- for an unsymmetric tangent as well (theory
+    page on the critical time step of EdelweissFE, "The particles: the rows inside their field matrix"). This holds
+    under one condition: every constraint couples degrees of freedom of one field of the particles only (a support, a
+    contact or a tie of the displacement); a penalty that coupled two fields, e.g. the displacement with the nonlocal
+    field, would add to the row sums over another block, which this form does not hold. This is assumed, not checked. A
+    constraint that couples particles and finite elements at once is taken with the larger of the elements' bound and
+    this one; that this bounds the two together is not proven (same page, "What the estimate does not see").
+
+    With carried weights, a constraint's row :math:`r_i` is the row of
     :math:`\\boldsymbol{W}^{-1}|\\boldsymbol{S}^\\mathrm{c}|\\boldsymbol{W}` where the weights are constant on its
     field, and the particles keep them constant in every field a constraint acts on at the estimate. Elsewhere -- a constraint
     that acts on another field since the estimate, e.g. a contact paired anew -- the row is at most :math:`r_i
@@ -96,99 +102,135 @@ class CriticalTimeStepEstimateFromTheFieldMatrix(CriticalTimeStepEstimateOfTheDo
 
     Parameters
     ----------
-    fieldMatrix
-        The field matrix :math:`\\boldsymbol{Q}` of the particles.
+    stiffnessRows
+        The weighted row sums of the stiffness :math:`\\boldsymbol{W}^{-1}|\\boldsymbol{S}|\\boldsymbol{W}`, one row
+        per degree of freedom, one column per block of fields.
+    dampingRows
+        Those of the damping.
     orderOfGroup
         Whether each block of fields is integrated by central differences ("second") or by forward Euler ("first").
     groupOfDof
         The block of fields of each degree of freedom of the numbering; -1 for one of no block.
-    rowSumsInTheOwnBlock
-        The row sum :math:`Z_{i g(i)} / w_i` of each degree of freedom within its own block; zero for one of no block.
-    factorOfThePenaltyRows
-        The factor :math:`\\max_{j \\in g(i)} w_j / w_i` of the row of a penalty constraint at each degree of freedom:
-        one where the weights are constant on the block, as they are without carried weights.
-    collatzWielandtRows
-        The rows :math:`(|\\boldsymbol{S}|\\boldsymbol{v})_i / v_i` of the Collatz-Wielandt bound with the weights
-        :math:`v_i = c_{g(i)} w_i`, :math:`\\boldsymbol{c}` the Perron vector of the field matrix of the order; None
-        without carried weights.
+    weights
+        The weights :math:`w_i`.
     """
 
     def __init__(
         self,
-        fieldMatrix: np.ndarray,
+        stiffnessRows: np.ndarray,
+        dampingRows: np.ndarray,
         orderOfGroup: list[str],
         groupOfDof: np.ndarray,
-        rowSumsInTheOwnBlock: np.ndarray,
-        factorOfThePenaltyRows: np.ndarray,
-        collatzWielandtRows: np.ndarray | None = None,
+        weights: np.ndarray,
     ):
-        self._fieldMatrix = fieldMatrix
-        self._orderOfGroup = orderOfGroup
+        self._stiffnessRows = stiffnessRows
+        self._dampingRows = dampingRows
         self._groupOfDof = groupOfDof
-        self._rowSumsInTheOwnBlock = rowSumsInTheOwnBlock
-        self._factorOfThePenaltyRows = factorOfThePenaltyRows
-        self._collatzWielandtRows = collatzWielandtRows
+        self._weights = weights
+        #: The factor max w_j / w_i of the row of a penalty constraint at each degree of freedom, over its block: one
+        #: where the weights are constant on the block, as they are without carried weights.
+        self._factorOfThePenaltyRows = np.ones(len(groupOfDof))
+        for group in range(len(orderOfGroup)):
+            ofTheGroup = groupOfDof == group
+            self._factorOfThePenaltyRows[ofTheGroup] = np.max(weights[ofTheGroup]) / weights[ofTheGroup]
+        #: The schemes: the order, the blocks integrated with it, and their degrees of freedom.
+        self._schemes = []
+        for order in ("second", "first"):
+            groups = [group for group, ofGroup in enumerate(orderOfGroup) if ofGroup == order]
+            if groups:
+                self._schemes.append((order, groups, np.flatnonzero(np.isin(groupOfDof, groups))))
+        self._ofTheSchemes = [self._criticalTimeStepOfTheScheme(*scheme, stiffnessRows) for scheme in self._schemes]
         super().__init__(
-            value=self._criticalTimeStepOf(fieldMatrix, collatzWielandtRows), dofs=np.flatnonzero(groupOfDof >= 0)
+            value=float(np.min([criticalTimeStep for criticalTimeStep, _ in self._ofTheSchemes], initial=np.inf)),
+            dofs=np.flatnonzero(groupOfDof >= 0),
         )
 
+    @property
+    def includesADampingOfTheInternalForce(self) -> bool:
+        return bool(np.any(self._dampingRows > 0.0))
+
     def criticalTimeStep(self, rowSumsOfThePenaltyConstraints: np.ndarray) -> float:
-        fieldMatrix = self._fieldMatrix
-        coupled = (rowSumsOfThePenaltyConstraints > 0.0) & (self._groupOfDof >= 0)
-        if not coupled.any():
+        coupled = np.flatnonzero((rowSumsOfThePenaltyConstraints > 0.0) & (self._groupOfDof >= 0))
+        if not coupled.size:
             return self.value
 
-        penaltyRows = rowSumsOfThePenaltyConstraints * self._factorOfThePenaltyRows
-        fieldMatrix = fieldMatrix.copy()
-        sums = self._rowSumsInTheOwnBlock[coupled] + penaltyRows[coupled]
-        groups = self._groupOfDof[coupled]
-        for group in np.unique(groups):
-            fieldMatrix[group, group] = max(fieldMatrix[group, group], np.max(sums[groups == group]))
-        collatzWielandtRows = self._collatzWielandtRows
-        if collatzWielandtRows is not None:
-            collatzWielandtRows = collatzWielandtRows + penaltyRows
-        return self._criticalTimeStepOf(fieldMatrix, collatzWielandtRows)
+        stiffnessRows = self._stiffnessRows.copy()
+        stiffnessRows[coupled, self._groupOfDof[coupled]] += (
+            rowSumsOfThePenaltyConstraints[coupled] * self._factorOfThePenaltyRows[coupled]
+        )
+        return float(np.min([self._criticalTimeStepOfTheScheme(*scheme, stiffnessRows)[0] for scheme in self._schemes]))
 
-    def _criticalTimeStepOf(self, fieldMatrix: np.ndarray, collatzWielandtRows: np.ndarray | None) -> float:
-        """:data:`STABLE_FRACTION_OF_THE_TANGENT_LIMIT` times the smaller of :math:`2/\\sqrt{\\rho}` of the blocks
-        integrated by central differences and :math:`2/\\rho` of those integrated by forward Euler, with :math:`\\rho`
-        the bound of the largest eigenvalue of the blocks of the order: :math:`\\rho(\\boldsymbol{Q})`, or the largest
-        of their Collatz-Wielandt rows if that is smaller.
-
-        Parameters
-        ----------
-        fieldMatrix
-            The field matrix.
-        collatzWielandtRows
-            The rows of the Collatz-Wielandt bound with the weights scaled by the Perron vector; None without carried
-            weights.
+    def imagesOfTheWeights(self) -> list[tuple[np.ndarray, np.ndarray]]:
+        """One step of the power iteration of every scheme from the weights :math:`v_i` of the estimate: their image
+        under :math:`\\Delta t^2 |\\boldsymbol{S}| + 2 \\Delta t\\, |\\boldsymbol{D}|` at the critical time step
+        (under :math:`|\\boldsymbol{S}|` for forward Euler), up to a factor.
 
         Returns
         -------
-        float
-            The critical time step.
+        list[tuple[numpy.ndarray, numpy.ndarray]]
+            For every scheme, its degrees of freedom and the image on them.
         """
 
-        def perronRoot(order: str) -> float:
-            """The bound of the largest eigenvalue of the blocks of the given order: the largest eigenvalue of their
-            nonnegative field matrix, or the largest of their Collatz-Wielandt rows if that is smaller."""
-            groups = [group for group, ofGroup in enumerate(self._orderOfGroup) if ofGroup == order]
-            if not groups:
-                return 0.0
-            rho = float(np.max(np.abs(np.linalg.eigvals(fieldMatrix[np.ix_(groups, groups)]))))
-            if collatzWielandtRows is not None:
-                rho = min(rho, float(np.max(collatzWielandtRows[np.isin(self._groupOfDof, groups)])))
-            return rho
+        images = []
+        for (order, groups, dofs), (criticalTimeStep, factorOfTheBlocks) in zip(self._schemes, self._ofTheSchemes):
+            rows = self._stiffnessRows[np.ix_(dofs, groups)]
+            if order == "second" and np.isfinite(criticalTimeStep):
+                rows = rows + 2.0 / criticalTimeStep * self._dampingRows[np.ix_(dofs, groups)]
+            images.append((dofs, self._weights[dofs] * (rows @ factorOfTheBlocks)))
+        return images
 
-        criticalTimeStep = np.inf
-        omegaSquared = perronRoot("second")
-        if omegaSquared > 0.0:
-            criticalTimeStep = 2.0 / np.sqrt(omegaSquared)
-        rate = perronRoot("first")
-        if rate > 0.0:
-            criticalTimeStep = min(criticalTimeStep, 2.0 / rate)
+    def _criticalTimeStepOfTheScheme(
+        self, order: str, groups: list[int], dofs: np.ndarray, stiffnessRows: np.ndarray
+    ) -> tuple[float, np.ndarray]:
+        """The critical time step of the blocks of fields integrated with one scheme (see the class documentation).
 
-        return STABLE_FRACTION_OF_THE_TANGENT_LIMIT * criticalTimeStep
+        Parameters
+        ----------
+        order
+            The order of the scheme.
+        groups
+            Its blocks of fields.
+        dofs
+            Their degrees of freedom.
+        stiffnessRows
+            The weighted row sums of the stiffness, with the rows of penalty constraints if there are any.
+
+        Returns
+        -------
+        tuple[float, numpy.ndarray]
+            The critical time step, infinite without a stiffness and a damping, and the factor of each block.
+        """
+
+        stiffness = stiffnessRows[np.ix_(dofs, groups)]
+        damping = self._dampingRows[np.ix_(dofs, groups)]
+        blockOfRow = np.searchsorted(groups, self._groupOfDof[dofs])
+
+        def perronVectorOfTheFieldMatrix(rows: np.ndarray) -> np.ndarray:
+            if len(groups) == 1:
+                return np.ones(1)
+            Q = np.array([np.max(rows[blockOfRow == block], axis=0) for block in range(len(groups))])
+            eigenvalues, eigenvectors = np.linalg.eig(Q)
+            perronVector = np.abs(np.real(eigenvectors[:, np.argmax(np.abs(eigenvalues))]))
+            return np.maximum(perronVector / np.max(perronVector), np.finfo(float).eps)
+
+        def criticalTimeStepWith(factorOfTheBlocks: np.ndarray) -> float:
+            k = stiffness @ factorOfTheBlocks / factorOfTheBlocks[blockOfRow]
+            if order == "first":
+                largest = np.max(k)
+                return np.inf if largest == 0.0 else 2.0 / largest
+            d = damping @ factorOfTheBlocks / factorOfTheBlocks[blockOfRow]
+            largest = np.max(d + np.sqrt(d**2 + 4.0 * k))
+            return np.inf if largest == 0.0 else 4.0 / largest  # a row that is not a number stays one
+
+        factorOfTheBlocks = perronVectorOfTheFieldMatrix(stiffness)
+        criticalTimeStep = criticalTimeStepWith(factorOfTheBlocks)
+        if order == "second" and len(groups) > 1 and np.isfinite(criticalTimeStep) and np.any(damping > 0.0):
+            # the damping changes the balance of the blocks: that of dt^2 S + 2 dt D, here divided by dt^2, at this limit
+            atTheLimit = perronVectorOfTheFieldMatrix(stiffness + 2.0 / criticalTimeStep * damping)
+            refined = criticalTimeStepWith(atTheLimit)
+            if refined > criticalTimeStep:
+                return refined, atTheLimit
+        return criticalTimeStep, factorOfTheBlocks
 
 
 class MPMDiscreteSystem(DiscreteSystem):
@@ -587,8 +629,14 @@ class MPMDiscreteSystem(DiscreteSystem):
         :math:`\\boldsymbol{M}\\ddot{\\boldsymbol{u}} + \\boldsymbol{C}\\dot{\\boldsymbol{u}} + \\boldsymbol{K}
         \\boldsymbol{u} = \\boldsymbol{0}` is stable for :math:`\\Delta t \\le 2/\\omega_\\mathrm{max}`, with
         :math:`\\omega_\\mathrm{max}^2` the largest eigenvalue of :math:`\\boldsymbol{M}^{-1}\\boldsymbol{K}`. The damping
-        does not lower this limit, since ``NED`` takes it with the mean of the velocities before and after the update
-        (a damping evaluated with the old velocity alone would). The degrees of freedom without inertia but with a
+        :math:`\\boldsymbol{C}` does not lower this limit, since ``NED`` takes it with the mean of the velocities
+        before and after the update. The stabilization of V-NSNI particles is a damping as well, but one inside their
+        internal force, :math:`\\boldsymbol{D}\\dot{\\boldsymbol{u}}`, formed from the velocity of the increment just
+        taken. With it, the scheme is stable for :math:`\\lambda_\\mathrm{max}(\\boldsymbol{M}^{-1} (\\Delta t^2
+        \\boldsymbol{K} + 2 \\Delta t\\, \\boldsymbol{D})) \\le 4`. Every particle bounds its stiffness and this
+        damping separately, so the limit is solved for the time increment instead of assuming one
+        (:class:`CriticalTimeStepEstimateFromTheFieldMatrix`); what is said of :math:`\\boldsymbol{K}` below is done
+        with :math:`\\boldsymbol{D}` alike. The degrees of freedom without inertia but with a
         damping (a first-order nonlocal field) are integrated by forward Euler, stable for :math:`\\Delta t \\le
         2/\\lambda_\\mathrm{max}(\\boldsymbol{C}^{-1}\\boldsymbol{K})`. The coupling between the two sets is not
         included.
@@ -633,13 +681,13 @@ class MPMDiscreteSystem(DiscreteSystem):
         give :math:`\\hat{\\boldsymbol{a}} = \\sum_f c_f \\hat{\\boldsymbol{Z}}_f \\ge
         |\\boldsymbol{S}|\\boldsymbol{v}` and the Collatz-Wielandt bound :math:`\\max_i \\hat{a}_i / v_i`, which is
         never above :math:`\\rho(\\boldsymbol{Q})`, since every row gives :math:`\\hat{a}_i / v_i \\le
-        (\\boldsymbol{Q}\\boldsymbol{c})_g / c_g`; the smaller of the two is taken, against the round-off of the
-        Perron vector. Both hold for every positive :math:`\\boldsymbol{w}`, whatever state it was refined at: the
-        weights carried need not fit the stiffness of now to bound it, only to bound it tightly. At the start, with
-        the weights constant per field, the estimate is never below the one without carried weights. The weights for
-        the next estimate are :math:`\\hat{\\boldsymbol{a}}`, scaled to a largest weight of one per scheme: one step
-        of the power iteration per estimate, which tightens the estimate towards :math:`\\rho(|\\boldsymbol{S}|)`
-        over a few estimates as long as the stiffness changes slowly from estimate to estimate.
+        (\\boldsymbol{Q}\\boldsymbol{c})_g / c_g`. Both hold for every positive :math:`\\boldsymbol{w}`, whatever
+        state it was refined at: the weights carried need not fit the stiffness of now to bound it, only to bound it
+        tightly. At the start, with the weights constant per field, the estimate is never below the one without
+        carried weights. The weights for the next estimate are :math:`\\hat{\\boldsymbol{a}}`, scaled to a largest
+        weight of one per scheme: one step of the power iteration per estimate, which tightens the estimate towards
+        :math:`\\rho(|\\boldsymbol{S}|)` over a few estimates as long as the stiffness changes slowly from estimate to
+        estimate.
 
         Where the stiffness changes faster than the weights follow, an estimate with carried weights can be below the
         one with weights constant per field. ``NED`` starts the weights anew (all zero) whenever an estimate with them
@@ -675,11 +723,8 @@ class MPMDiscreteSystem(DiscreteSystem):
         gradients spread evenly in 3D, exact for parallel ones). Every inequality bounds from above, so the estimate
         stays a lower bound of the critical time step.
 
-        The result is scaled by :data:`STABLE_FRACTION_OF_THE_TANGENT_LIMIT`, since the explicit scheme of the
-        particles is not exactly integrated with their tangent: their NSNI stabilization acts on the increment.
-
-        It is returned with the field matrix and the row sums of every degree of freedom in its own block, to which the
-        row sums of penalty constraints add (:class:`CriticalTimeStepEstimateFromTheFieldMatrix`).
+        The estimate is returned with the row sums of every degree of freedom, to which the row sums of penalty
+        constraints add (:class:`CriticalTimeStepEstimateFromTheFieldMatrix`).
 
         Parameters
         ----------
@@ -727,9 +772,6 @@ class MPMDiscreteSystem(DiscreteSystem):
                     groupOfDof[inGroup] = len(orderOfGroup)
                     orderOfGroup.append(order)
         nGroups = len(orderOfGroup)
-        orders = [order for order in ("second", "first") if order in orderOfGroup]
-        groupsOfOrder = [[group for group, ofGroup in enumerate(orderOfGroup) if ofGroup == order] for order in orders]
-        inAnOrder = [np.isin(groupOfDof, groups) for groups in groupsOfOrder]
         weights = self._weightsOfThisEstimate(weightsOfTheEstimate, groupOfDof, nGroups)
 
         # Z_if >= sum_{j in f} |S_ij| w_j, assembled column by column. Row f of the scaled weights of the columns holds
@@ -738,7 +780,8 @@ class MPMDiscreteSystem(DiscreteSystem):
         inAGroup = np.flatnonzero(groupOfDof >= 0)
         scaledWeightsOfTheColumns = np.zeros((nGroups, nDof))
         scaledWeightsOfTheColumns[groupOfDof[inAGroup], inAGroup] = (scaling * weights)[inAGroup]
-        rowSums = [self.locations.constructDofVector() for _ in range(nGroups)]
+        # the row sums of the stiffness over the blocks of fields, then those of the damping
+        rowSums = [self.locations.constructDofVector() for _ in range(2 * nGroups)]
         for rowSum in rowSums:
             rowSum[:] = 0.0
         scatterRowSums = [rowSum.createScatterVector() for rowSum in rowSums]
@@ -747,47 +790,29 @@ class MPMDiscreteSystem(DiscreteSystem):
             for particle in particles:
                 indices = self.locations.ofEntity[particle]
                 scaledWeights = np.take(scaledWeightsOfTheColumns, indices, axis=1).T
-                absoluteStiffnessRowSums = np.zeros((len(indices), nGroups), order="F")
-                particle.addBoundOfAbsoluteStiffnessTimes(scaledWeights, absoluteStiffnessRowSums)
-                for group, scatterRowSum in enumerate(scatterRowSums):
+                rowSumsOfTheParticle = np.zeros((len(indices), 2 * nGroups), order="F")
+                particle.addBoundOfAbsoluteStiffnessTimes(
+                    scaledWeights, rowSumsOfTheParticle[:, :nGroups], rowSumsOfTheParticle[:, nGroups:]
+                )
+                for column, scatterRowSum in enumerate(scatterRowSums):
                     ofTheParticle = scatterRowSum[particle]
-                    ofTheParticle += absoluteStiffnessRowSums[:, group]
+                    ofTheParticle += rowSumsOfTheParticle[:, column]
 
         forEachChunk(self.particles, addAbsoluteStiffnessRowSums)
-        Z = np.zeros((nDof, nGroups))
-        for group, (rowSum, scatterRowSum) in enumerate(zip(rowSums, scatterRowSums)):
+        # the row sums of the weighted matrix W^-1 |S| W
+        rowSumsPerWeight = np.zeros((nDof, 2 * nGroups))
+        for column, (rowSum, scatterRowSum) in enumerate(zip(rowSums, scatterRowSums)):
             scatterRowSum.assembleInto(rowSum)
-            Z[:, group] = scaling * np.asarray(rowSum)
+            rowSumsPerWeight[:, column] = scaling * np.asarray(rowSum) / weights
 
-        # the field matrix of the weighted matrix W^-1 |S| W
-        rowSumsPerWeight = Z / weights[:, None]
-        Q = np.array([[np.max(rowSumsPerWeight[groupOfDof == g, f]) for f in range(nGroups)] for g in range(nGroups)])
-
-        collatzWielandtRows = None
-        if weightsOfTheEstimate is not None:
-            # the rows of the Collatz-Wielandt bound with the weights c_g w_i, c the Perron vector of the field matrix
-            # of each order, and their image, the weights of the next estimate
-            collatzWielandtRows = np.zeros(nDof)
-            for groups, ofTheOrder in zip(groupsOfOrder, inAnOrder):
-                eigenvalues, eigenvectors = np.linalg.eig(Q[np.ix_(groups, groups)])
-                perronVector = np.abs(np.real(eigenvectors[:, np.argmax(np.abs(eigenvalues))]))
-                scaleOfGroup = np.zeros(nGroups)
-                scaleOfGroup[groups] = np.maximum(perronVector / np.max(perronVector), np.finfo(float).eps)
-                image = Z[np.ix_(ofTheOrder, groups)] @ scaleOfGroup[groups]
-                collatzWielandtRows[ofTheOrder] = image / (scaleOfGroup[groupOfDof[ofTheOrder]] * weights[ofTheOrder])
-                weightsOfTheEstimate[ofTheOrder] = self._weightsForTheNextEstimate(image)
-            weightsOfTheEstimate[groupOfDof < 0] = 0.0
-
-        rowSumsInTheOwnBlock = np.zeros(nDof)
-        rowSumsInTheOwnBlock[inAGroup] = rowSumsPerWeight[inAGroup, groupOfDof[inAGroup]]
-        factorOfThePenaltyRows = np.ones(nDof)
-        for group in range(nGroups):
-            ofTheGroup = groupOfDof == group
-            factorOfThePenaltyRows[ofTheGroup] = np.max(weights[ofTheGroup]) / weights[ofTheGroup]
-
-        return CriticalTimeStepEstimateFromTheFieldMatrix(
-            Q, orderOfGroup, groupOfDof, rowSumsInTheOwnBlock, factorOfThePenaltyRows, collatzWielandtRows
+        estimate = CriticalTimeStepEstimateFromTheFieldMatrix(
+            rowSumsPerWeight[:, :nGroups], rowSumsPerWeight[:, nGroups:], orderOfGroup, groupOfDof, weights
         )
+        if weightsOfTheEstimate is not None:
+            for dofs, image in estimate.imagesOfTheWeights():
+                weightsOfTheEstimate[dofs] = self._weightsForTheNextEstimate(image)
+            weightsOfTheEstimate[groupOfDof < 0] = 0.0
+        return estimate
 
     def _weightsOfThisEstimate(
         self, weightsOfTheEstimate: np.ndarray | None, groupOfDof: np.ndarray, nGroups: int

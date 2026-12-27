@@ -36,7 +36,7 @@
 """RKPM with the gradient-enhanced finite-strain particles and damage material.
 
 A plane strain block (4 x 8) of stabilized-conforming-nodal-integration quad particles
-(GradientEnhancedFiniteStrainSQCNI and ...SQCNIxNSNI) with a reproducing kernel approximation is compressed by
+(GradientEnhancedFiniteStrainSQCNI and ...SQCNIxVNSNI) with a reproducing kernel approximation is compressed by
 2 %, with two of Marmot's gradient-enhanced finite-strain materials: GradientEnhancedCompressibleNeoHookeDamage
 (loaded to twenty times its damage threshold) and GradientEnhancedFiniteStrainDruckerPrager (Drucker-Prager
 plasticity whose dilatant flow drives the implicit-gradient damage). Boundary conditions are imposed weakly with
@@ -79,24 +79,25 @@ from edelweissmeshfree.particles.marmot.marmotparticlewrapper import (
 from edelweissmeshfree.solvers.deprecated.nqs import NonlinearQuasistaticSolver
 
 KAPPA0 = 1e-3
-COMPRESSION = -0.16  # 2 % of the height
+NONLOCAL_LENGTH = 2.0
+COMPRESSION = -0.16  # 2 % of the height, in a step of the time 1
 
 MATERIALS = {
     # K, G, kappa0, kappaF, l, rho (zero density: no inertia in this quasi-static test)
     "neohooke": {
         "material": "GradientEnhancedCompressibleNeoHookeDamage",
-        "properties": np.array([3500.0, 1500.0, KAPPA0, 1e-2, 2.0, 0.0]),
+        "properties": np.array([3500.0, 1500.0, KAPPA0, 1e-2, NONLOCAL_LENGTH, 0.0]),
     },
     # K, G, c0, phi, psi, H, epsF, omegaMax, l, m, rho
     "druckerprager": {
         "material": "GradientEnhancedFiniteStrainDruckerPrager",
-        "properties": np.array([3500.0, 1500.0, 5.0, 30.0, 10.0, 100.0, 0.02, 0.99, 2.0, 1.0, 0.0]),
+        "properties": np.array([3500.0, 1500.0, 5.0, 30.0, 10.0, 100.0, 0.02, 0.99, NONLOCAL_LENGTH, 1.0, 0.0]),
     },
 }
 
 PARTICLE_TYPES = [
     "GradientEnhancedFiniteStrainSQCNI/PlaneStrain/Quad",
-    "GradientEnhancedFiniteStrainSQCNIxNSNI/PlaneStrain/Quad",
+    "GradientEnhancedFiniteStrainSQCNIxVNSNI/PlaneStrain/Quad",
 ]
 
 # the C++ particle keeps a bare reference to the approximation wrapper -> keep it alive
@@ -135,7 +136,13 @@ def run_sim(particleType, materialName):
     material = MATERIALS[materialName]
 
     def particleFactory(number, vertexCoordinates, volume):
-        return MarmotParticleWrapper(particleType, number, vertexCoordinates, volume, approximation, material)
+        particle = MarmotParticleWrapper(particleType, number, vertexCoordinates, volume, approximation, material)
+        if "xVNSNI" in particleType:
+            # (f / E) l / v, with the velocity v of the loading, the width l of the zone in which the deformation
+            # localizes and the strain f / E at the strength: the damage threshold KAPPA0 of the neo-Hookean solid,
+            # which is close to c0 / E of the Drucker-Prager one
+            particle.setProperty("NSNI relaxation time", KAPPA0 * NONLOCAL_LENGTH / abs(COMPRESSION))
+        return particle
 
     model = generateRectangularQuadParticleGrid(
         model, journal, particleFactory, x0=0.0, y0=0.0, l=l, h=h, nX=nX, nY=nY, name="specimen"

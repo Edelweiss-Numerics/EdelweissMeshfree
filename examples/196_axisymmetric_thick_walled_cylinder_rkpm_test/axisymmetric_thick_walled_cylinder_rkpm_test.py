@@ -70,7 +70,7 @@ gradient-enhanced particle's material.
 (Marmot's documentation). What is left is the error of the approximation of :math:`c_2 / r`, of the order of
 :math:`h^2 |u_r''|` for the particle size :math:`h`, largest at the inner face, where :math:`u_r'' = 2 c_2 / a^3`. So
 the error of the particles' centers against Lamé falls with the square of the particle size, and stays below
-:math:`h^2 |u_r''(a)|`, for the displacement particle (SQCNI) and for the gradient-enhanced one (SQCNI with NSNI)
+:math:`h^2 |u_r''(a)|`, for the displacement particle (SQCNI) and for the gradient-enhanced one (SQCNI with V-NSNI)
 (``test_the_particles_of_a_pressed_tube_follow_lame``).
 
 The step is quasi-static, solved by EdelweissFE's ``NISTParallel``.
@@ -123,7 +123,7 @@ MATERIALS = {
         "material": "CompressibleHyperelasticity",
         "properties": np.array([0, 6, G, K, 1, 3, 2.4e-9]),
     },
-    "GradientEnhancedFiniteStrainSQCNIxNSNI/Axisymmetric/Quad": {
+    "GradientEnhancedFiniteStrainSQCNIxVNSNI/Axisymmetric/Quad": {
         "material": "GRADIENTENHANCEDCOMPRESSIBLENEOHOOKEDAMAGE",
         "properties": np.array([K, G, 1e-3, 1e-2, 2.0, 2.4e-9]),
     },
@@ -165,12 +165,19 @@ def run(particleType: str, nAcross: int) -> tuple[np.ndarray, np.ndarray]:
     size = (B - A) / nAcross
 
     approximation = MarmotMeshfreeApproximationWrapper("ReproducingKernel", 2, completenessOrder=1)
+
+    def particle(number, vertices, volume):
+        particle = MarmotParticleWrapper(particleType, number, vertices, 0.0, approximation, MATERIALS[particleType])
+        if "xVNSNI" in particleType:
+            # Small against the time of the step, 1, so that the stabilization hardly changes the error against Lamé: the
+            # tube stays elastic, and no localized deformation asks for more.
+            particle.setProperty("NSNI relaxation time", 0.1)
+        return particle
+
     generateRectangularQuadParticleGrid(
         model,
         journal,
-        lambda number, vertices, volume: MarmotParticleWrapper(
-            particleType, number, vertices, 0.0, approximation, MATERIALS[particleType]
-        ),
+        particle,
         name="tube",
         x0=A,
         y0=0.0,

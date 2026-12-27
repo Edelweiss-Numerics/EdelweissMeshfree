@@ -206,7 +206,7 @@ def addContactFacets(model: MPMModel, journal: Journal, surface: str, name: str)
 
 
 def addParticleBlock(model: MPMModel, journal: Journal, name: str, x0: float, y0: float, width: float, height: float):
-    """A block of particles, ``Displacement/SQCNIxNSNI/PlaneStrain/Quad``, with its kernel functions and its particle
+    """A block of particles, ``DisplacementSQCNIxNSNI/PlaneStrain/Quad``, with its kernel functions and its particle
     manager."""
 
     grid = dict(
@@ -227,7 +227,7 @@ def addParticleBlock(model: MPMModel, journal: Journal, name: str, x0: float, y0
         model,
         journal,
         lambda number, vertices, volume: MarmotParticleWrapper(
-            "Displacement/SQCNIxNSNI/PlaneStrain/Quad", number, vertices, 0.0, approximation, material
+            "DisplacementSQCNIxNSNI/PlaneStrain/Quad", number, vertices, 0.0, approximation, material
         ),
         **grid,
     )

@@ -92,7 +92,7 @@ def _particle():
         "properties": np.array([1.0, 0.5, 1e9, 1e9, 1, 0, 1, 1.0e-8]),
     }
     particle = _compiled(marmotparticlewrapper).MarmotParticleWrapper(
-        "Displacement/SQCNIxNSNI/PlaneStrain/Quad",
+        "DisplacementSQCNIxNSNI/PlaneStrain/Quad",
         1,
         np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]),
         0.0,

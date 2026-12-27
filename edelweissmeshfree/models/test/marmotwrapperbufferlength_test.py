@@ -64,8 +64,8 @@ def _particleCalls(particle):
         "computeLumpedDamping": (dict(cLumped=np.zeros(n)), lambda b: particle.computeLumpedDamping(b["cLumped"])),
         "assembleStiffness": (dict(K=np.zeros(n * n)), lambda b: particle.assembleStiffness(b["K"])),
         "addBoundOfAbsoluteStiffnessTimes": (
-            {"W rows": np.zeros((n, 2), order="F"), "bound rows": np.zeros((n, 2), order="F")},
-            lambda b: particle.addBoundOfAbsoluteStiffnessTimes(b["W rows"], b["bound rows"]),
+            {name: np.zeros((n, 2), order="F") for name in ("W rows", "bound rows", "boundOfDamping rows")},
+            lambda b: particle.addBoundOfAbsoluteStiffnessTimes(b["W rows"], b["bound rows"], b["boundOfDamping rows"]),
         ),
         "computeBodyLoad": (
             dict(load=np.zeros(nDim), Pc=np.zeros(n), Kc=np.zeros(n * n)),

@@ -62,7 +62,7 @@ def _particle():
 
     vertices = H * np.array([[i, j, k] for k in (0, 1) for j, i in ((0, 0), (0, 1), (1, 1), (1, 0))], dtype=float)
     particle = marmotparticlewrapper.MarmotParticleWrapper(
-        "GradientEnhanced6FiniteStrainSQCNIxNSNI/3D/Hexa",
+        "GradientEnhanced6FiniteStrainSQCNIxVNSNI/3D/Hexa",
         1,
         vertices,
         0.0,
@@ -130,7 +130,9 @@ def test_the_bound_of_the_absolute_stiffness_leaves_the_particle_as_it_was():
     before = np.zeros(nDof)
     particle.computePhysicsKernelsExplicit(before)
 
-    particle.addBoundOfAbsoluteStiffnessTimes(np.ones((nDof, 1), order="F"), np.zeros((nDof, 1), order="F"))
+    particle.addBoundOfAbsoluteStiffnessTimes(
+        np.ones((nDof, 1), order="F"), np.zeros((nDof, 1), order="F"), np.zeros((nDof, 1), order="F")
+    )
 
     after = np.zeros(nDof)
     particle.computePhysicsKernelsExplicit(after)
@@ -169,11 +171,11 @@ def test_a_deactivated_particle_keeps_its_mass_and_has_no_force_but_stays_in_the
     force, mass = np.zeros(nDof), np.zeros(nDof)
     particle.computePhysicsKernelsExplicit(force)
     particle.computeLumpedInertia(mass)
-    bound = np.zeros((nDof, 1), order="F")
-    particle.addBoundOfAbsoluteStiffnessTimes(np.ones((nDof, 1), order="F"), bound)
+    bound, boundOfDamping = np.zeros((nDof, 1), order="F"), np.zeros((nDof, 1), order="F")
+    particle.addBoundOfAbsoluteStiffnessTimes(np.ones((nDof, 1), order="F"), bound, boundOfDamping)
     assert np.all(force[~ofTheNonlocalField] == 0.0)
     np.testing.assert_array_equal(mass, massBefore)
-    assert np.all(bound[~ofTheNonlocalField] == 0.0)
+    assert np.all(bound[~ofTheNonlocalField] == 0.0) and np.all(boundOfDamping[~ofTheNonlocalField] == 0.0)
     assert np.any(bound[ofTheNonlocalField] > 0.0)
 
 
@@ -186,6 +188,24 @@ def test_a_deactivated_particle_refuses_an_implicit_increment_without_a_cutback(
 
     with pytest.raises(RuntimeError, match="deactivated"):
         particle.computeKernels(np.zeros(nDof * nDof), np.zeros(nDof), np.zeros(nDof), np.zeros(nDof), 1.0, 1.0)
+
+
+def test_a_vnsni_particle_needs_its_relaxation_time_in_an_implicit_increment():
+    """The default, the time of a wave through the particle, is made for the explicit scheme: over the time of an
+    implicit increment it would leave the particle without a stabilization."""
+
+    particle = _particle()
+    nDof = particle.nDof
+
+    def implicitIncrement():
+        particle.computeKernels(np.zeros(nDof * nDof), np.zeros(nDof), np.zeros(nDof), np.zeros(nDof), 1.0, 1.0)
+
+    # an error, not a cutback: a smaller increment does not help
+    with pytest.raises(RuntimeError, match=f"Particle {particle.number}.*NSNI relaxation time"):
+        implicitIncrement()
+
+    particle.setProperty("NSNI relaxation time", 0.1)
+    implicitIncrement()
 
 
 def test_the_deactivation_is_part_of_the_accepted_state_and_survives_a_restart():

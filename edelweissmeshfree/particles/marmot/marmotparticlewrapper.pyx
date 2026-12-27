@@ -232,12 +232,11 @@ cdef class MarmotParticleWrapper:
         requireLength("computeKernels", "Pc", Pc.shape[0], nDof)
         requireLength("computeKernels", "dUc", dUc.shape[0], nDof)
 
-        # Marmot refuses it as well, but as a failure of the increment, which would be a cutback: this is no failure
-        if self._marmotParticle.isDeactivated():
-            raise RuntimeError(
-                "Particle {:} is deactivated: a deactivated particle takes the increments of an explicit analysis "
-                "(NED) only, not an implicit one.".format(self._number)
-            )
+        # a refusal is an error, a failure of the increment below a cutback: a smaller increment is refused as well
+        try:
+            self._marmotParticle.checkImplicitIncrementIsPossible()
+        except RuntimeError as e:
+            raise RuntimeError("Particle {:} takes no implicit increment: {:}".format(self._number, e)) from None
 
         self._initializeStateVarsTemp()
         try:
@@ -307,29 +306,33 @@ cdef class MarmotParticleWrapper:
         requireLength("computeLumpedDamping", "cLumped", cLumped.shape[0], self._numberOfDofs())
         self._marmotParticle.computeLumpedDamping(&cLumped[0])
 
-    def assembleStiffness(self, double[::1] K):
+    def assembleStiffness(self, double[::1] K, double timeIncrement=1.0):
         """Add the stiffness; see
         :meth:`edelweissmeshfree.particles.base.baseparticle.BaseParticle.assembleStiffness`: Marmot's assembling
-        visitor of the stiffness the particle describes, which leaves the particle as it was found; over a unit time
-        increment at time zero. ``K`` has ``nDof * nDof`` entries."""
+        visitor of the stiffness the particle describes, which leaves the particle as it was found; over the given
+        time increment at time zero. ``K`` has ``nDof * nDof`` entries."""
 
         cdef Py_ssize_t nDof = self._numberOfDofs()
         requireLength("assembleStiffness", "K", K.shape[0], nDof * nDof)
-        assembleStiffness(dereference(self._marmotParticle), &K[0], 0.0, 1.0)
+        assembleStiffness(dereference(self._marmotParticle), &K[0], 0.0, timeIncrement)
 
-    def addBoundOfAbsoluteStiffnessTimes(self, double[::1, :] W, double[::1, :] bound):
-        """Add an upper bound of the absolute value of the stiffness times the weights; see
+    def addBoundOfAbsoluteStiffnessTimes(
+        self, double[::1, :] W, double[::1, :] bound, double[::1, :] boundOfDamping
+    ):
+        """Add upper bounds of the absolute values of the stiffness and of the damping times the weights; see
         :meth:`edelweissmeshfree.particles.base.baseparticle.BaseParticle.addBoundOfAbsoluteStiffnessTimes`: Marmot's
         visitor of the stiffness the particle describes, which leaves the particle as it was found; over a unit time
-        increment at time zero, as :meth:`assembleStiffness`. ``W`` and ``bound`` both have ``nDof`` rows and the
-        same number of columns."""
+        increment at time zero. ``W``, ``bound`` and ``boundOfDamping`` have ``nDof`` rows and the same number of
+        columns."""
 
         cdef Py_ssize_t nDof = self._numberOfDofs()
         requireLength("addBoundOfAbsoluteStiffnessTimes", "W rows", W.shape[0], nDof)
         requireLength("addBoundOfAbsoluteStiffnessTimes", "bound rows", bound.shape[0], nDof)
         requireLength("addBoundOfAbsoluteStiffnessTimes", "bound columns", bound.shape[1], W.shape[1])
+        requireLength("addBoundOfAbsoluteStiffnessTimes", "boundOfDamping rows", boundOfDamping.shape[0], nDof)
+        requireLength("addBoundOfAbsoluteStiffnessTimes", "boundOfDamping columns", boundOfDamping.shape[1], W.shape[1])
         addBoundOfAbsoluteStiffnessTimes(
-            dereference(self._marmotParticle), &W[0, 0], W.shape[1], &bound[0, 0], 0.0, 1.0
+            dereference(self._marmotParticle), &W[0, 0], W.shape[1], &bound[0, 0], &boundOfDamping[0, 0], 0.0, 1.0
         )
 
     cpdef void _initializeStateVarsTemp(self, ) nogil:

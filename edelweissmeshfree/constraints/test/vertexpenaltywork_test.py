@@ -64,7 +64,7 @@ PENALTY = 1e6
 #: The largest nodal displacement of the cycle; small against the particle size, so that the path dependence of the
 #: particle's deformation gradient (second order in it) stays far below the work an unsymmetric stiffness does.
 AMPLITUDE = 1e-3 * H
-PARTICLE_TYPES = ["DisplacementSQCNIxNSNI/PlaneStrain/Quad", "GradientEnhancedFiniteStrainSQCNIxNSNI/PlaneStrain/Quad"]
+PARTICLE_TYPES = ["DisplacementSQCNIxNSNI/PlaneStrain/Quad", "GradientEnhancedFiniteStrainSQCNIxVNSNI/PlaneStrain/Quad"]
 #: The points a support holds: the arguments that name them, and where they are. The face is a side of the particle,
 #: inside the plate: at its face on the free edge, the two interpolations hardly differ.
 SIDE = 4

@@ -124,7 +124,7 @@ def run_sim(
         del volume
 
         return MarmotParticleWrapper(
-            "Displacement/RS-SNNIxNSNI/3D/Hexa",
+            "DisplacementSQCNI_RUxNSNI/3D/Hexa",
             number,
             vertexCoordinates,
             0.0,

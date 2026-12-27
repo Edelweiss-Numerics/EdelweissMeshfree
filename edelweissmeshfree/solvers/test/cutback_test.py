@@ -267,7 +267,7 @@ def _particleWhoseMaterialFails():
     )
 
     particle = MarmotParticleWrapper(
-        "Displacement/SQCNIxNSNI/PlaneStrain/Quad",
+        "DisplacementSQCNIxNSNI/PlaneStrain/Quad",
         1,
         np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]),
         0.0,
