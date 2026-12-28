@@ -53,10 +53,8 @@ from edelweissmeshfree.constraints.base.mpmexplicitconstraintbase import (
     MPMExplicitConstraintBase,
 )
 from edelweissmeshfree.constraints.base.pointsofparticles import (
-    PointsOfManyParticles,
-    SpringsOnPointsOfParticle,
-    addBoundOfAbsoluteStiffnessOfPointsOfParticle,
-    addForcesOfSpringsOnPointsOfParticle,
+    PointsOfParticles,
+    SpringsOnPoints,
 )
 from edelweissmeshfree.particles.base.baseparticle import (
     BaseParticle,
@@ -68,23 +66,19 @@ GRADIENT_WITHOUT_DIRECTION = 1e-14
 
 
 class PenaltySpringsOnPointsOfParticlesExplicit(MPMExplicitConstraintBase):
-    """The penalty contact of points of particles -- their centers, vertices or face centers -- with an obstacle, in an
-    explicit analysis. Every point that penetrates the obstacle gets a spring of the penalty stiffness :math:`k`
-    (:class:`~edelweissmeshfree.constraints.base.pointsofparticles.SpringsOnPointsOfParticle`): along the unit direction
-    :math:`\\boldsymbol{n}_p` of the gradient of its gap :math:`g_p`, the outward normal of the obstacle, with the force
-    :math:`f_p = -k\\, g_p > 0`, which pushes the point out. The force (:meth:`computeKernelsExplicit`) and the bound of
-    the stiffness for the critical time step (:meth:`addBoundOfAbsoluteStiffnessTimes`) are taken from the same springs
-    (:meth:`_springs`), over the next increment with the smallest gap of each point within it
-    (:meth:`_gapsOverTheNextIncrement`).
+    """The penalty contact of particles with an obstacle, in an explicit analysis, at points of the particles: their
+    centers, vertices or face centers. A point with the gap :math:`g_p < 0` has penetrated the obstacle. A spring of the
+    penalty stiffness :math:`k` then pushes it out with the force :math:`f_p = -k\\, g_p`, along the outward normal
+    :math:`\\boldsymbol{n}_p` of the obstacle, the unit direction of the gradient of the gap.
 
-    One constraint holds all particles that meet the obstacle, and evaluates all their points at once: the points, their
-    gaps and the gradients of the gaps are arrays with one row per point, those of a particle in consecutive rows
-    (:class:`~edelweissmeshfree.constraints.base.pointsofparticles.PointsOfManyParticles`).
+    The springs also limit the time step: an explicit analysis is stable only for time increments below about
+    :math:`2/\\omega_\\mathrm{max}`, and a stiff spring raises the largest frequency :math:`\\omega_\\mathrm{max}`. So the
+    solver asks for the force (:meth:`computeKernelsExplicit`) and for a bound of the stiffness
+    (:meth:`addBoundOfAbsoluteStiffnessTimes`). Both are taken from the same springs (:meth:`_springs`).
 
-    The points, the nodes of the particles' kernel functions and which particles have the obstacle within reach are kept
-    current here (:meth:`updateConnectivity`). A derived class is the physics and a constructor: the gaps of the points
-    at a time step (:meth:`_gapsOfPoints`), negative where a point penetrates, their gradients
-    (:meth:`_gradientsOfTheGaps`), and which points are close enough to the obstacle to take part
+    One constraint holds all particles that meet the obstacle, and evaluates their points at once: every quantity of the
+    points is an array with one row per point. A derived class is the physics: the gaps of points
+    (:meth:`_gapsOfPoints`), their gradients (:meth:`_gradientsOfTheGaps`), and which points are close to the obstacle
     (:meth:`_arePointsWithin`); its constructor sets what the obstacle needs and calls this one.
 
     Parameters
@@ -117,7 +111,7 @@ class PenaltySpringsOnPointsOfParticlesExplicit(MPMExplicitConstraintBase):
     ------
     ValueError
         If there are no particles, if ``location`` is none of the three, or if its points are not named by at least one valid ID
-        (:func:`~edelweissmeshfree.constraints.base.pointsofparticles.pointsOfParticleAtLocation`).
+        (:func:`~edelweissmeshfree.constraints.base.pointsofparticles.pointsAtLocation`).
     """
 
     #: Carries nothing from one increment to the next.
@@ -147,7 +141,7 @@ class PenaltySpringsOnPointsOfParticlesExplicit(MPMExplicitConstraintBase):
         self.reactionForce = 0.0
 
         #: The points of the particles the springs act on, and the nodes they reach.
-        self._points = PointsOfManyParticles(particles, location, faceIDs, vertexIDs)
+        self._points = PointsOfParticles(particles, model.domainSize, location, faceIDs, vertexIDs)
         if not self._points.particles:
             raise ValueError("Constraint '{:}' has no particles.".format(name))
 
@@ -157,17 +151,19 @@ class PenaltySpringsOnPointsOfParticlesExplicit(MPMExplicitConstraintBase):
             sizes = [characteristicLength(particle) for particle in self._points.particles]
             self._reachOfParticle = proximityFactor * np.array(sizes)
 
-        self._takeThePointsWhereTheyAreNow()
+        #: The numbers of the points of the particles that have the obstacle within reach: the others get no spring.
+        self._pointsWithinReach = np.empty(0, dtype=np.intp)
 
-    def _takeThePointsWhereTheyAreNow(self):
+        self._updateCoordinates()
+
+    def _updateCoordinates(self):
         """Take the points where the particles have moved them. The interpolation vectors of the points change with them,
-        and are evaluated anew when they are needed (:meth:`_interpolationMatrix`)."""
+        and are evaluated anew when they are needed (:meth:`_interpolationsOf`)."""
 
-        coordinates = self._points.coordinates()
-        #: The coordinates of the points, one row each, and how many of them each particle has.
-        self._coordinates = coordinates.reshape((-1, self._fieldSize))
-        self._nPointsPerParticle = coordinates.shape[1]
-        self._interpolationMatrixOfThePoints = None
+        #: The coordinates of the points, one row each.
+        self._coordinates = self._points.coordinates()
+        #: The points whose interpolation vectors have been evaluated where they are now, and the vectors.
+        self._evaluatedPoints, self._interpolations = np.empty(0, dtype=np.intp), None
 
     @property
     def name(self) -> str:
@@ -211,14 +207,15 @@ class PenaltySpringsOnPointsOfParticlesExplicit(MPMExplicitConstraintBase):
             True if the nodes of the particles' kernel functions changed.
         """
 
-        self._takeThePointsWhereTheyAreNow()
+        self._updateCoordinates()
         hasChanged = self._points.updateNodes()
 
         # a particle takes part with all its points as soon as one of them is within reach
-        reachOfPoint = np.repeat(self._reachOfParticle, self._nPointsPerParticle)
-        arePointsWithinReach = self._arePointsWithin(reachOfPoint, self._coordinates, model.time)
-        self._isParticleWithinReach = arePointsWithinReach.reshape((len(self._reachOfParticle), -1)).any(axis=1)
-        self.withinReach = bool(self._isParticleWithinReach.any())
+        nPointsPerParticle = self._points.nPointsPerParticle
+        isWithinReach = self._arePointsWithin(np.repeat(self._reachOfParticle, nPointsPerParticle), model.time)
+        isParticleWithinReach = isWithinReach.reshape((-1, nPointsPerParticle)).any(axis=1)
+        self._pointsWithinReach = np.flatnonzero(np.repeat(isParticleWithinReach, nPointsPerParticle))
+        self.withinReach = len(self._pointsWithinReach) > 0
 
         if not self.active:
             self.reactionForce = 0.0
@@ -226,15 +223,13 @@ class PenaltySpringsOnPointsOfParticlesExplicit(MPMExplicitConstraintBase):
         return hasChanged
 
     @abstractmethod
-    def _arePointsWithin(self, distances: np.ndarray, points: np.ndarray, time: float) -> np.ndarray:
-        """Whether each point is within a distance of the obstacle.
+    def _arePointsWithin(self, distances: np.ndarray, time: float) -> np.ndarray:
+        """Whether each point, where it is now (:attr:`_coordinates`), is within a distance of the obstacle.
 
         Parameters
         ----------
         distances
-            The distance for each point; infinite for a point that is always within it.
-        points
-            The points where they are now, one row each.
+            The distance for each point of the constraint; infinite for a point that is always within it.
         time
             The total time now, for an obstacle that moves.
 
@@ -246,129 +241,99 @@ class PenaltySpringsOnPointsOfParticlesExplicit(MPMExplicitConstraintBase):
 
     @abstractmethod
     def _gapsOfPoints(self, points: np.ndarray, timeStep: TimeStep) -> np.ndarray:
-        """The gap of each point to the obstacle where it is at the end of a time step: negative where the point
-        penetrates.
+        """The gaps of some of the points, where they are now, to the obstacle where it is at the end of a time step:
+        negative where a point penetrates.
 
         Parameters
         ----------
         points
-            All points of the constraint, one row each.
+            The numbers of these points, i.e. their rows in :attr:`_coordinates`.
         timeStep
             The time step, for an obstacle that moves.
 
         Returns
         -------
         np.ndarray
-            The gaps.
+            The gaps, one per point of ``points``.
         """
 
     @abstractmethod
     def _gradientsOfTheGaps(self, points: np.ndarray) -> np.ndarray:
-        """The gradient of the gap of each point with respect to its position, which points out of the obstacle.
+        """The gradients of the gaps of some of the points with respect to their positions, which point out of the
+        obstacle.
 
         Parameters
         ----------
         points
-            All points of the constraint, one row each.
+            The numbers of these points, i.e. their rows in :attr:`_coordinates`.
 
         Returns
         -------
         np.ndarray
-            The gradients, one row each.
+            The gradients, ``len(points) x fieldSize``.
         """
 
-    def _interpolationMatrix(self) -> scipy.sparse.csr_matrix:
-        """The interpolation vectors of the points over the nodes of the constraint, one row per point
+    def _interpolationsOf(self, points: np.ndarray) -> scipy.sparse.csr_matrix:
+        """The interpolation vectors of some of the points over the nodes of the constraint, one row per point
         (:meth:`~edelweissmeshfree.constraints.base.mpmconstraintbase.MPMConstraintBase.interpolationVectorAtPointOf`).
-        They are evaluated once for the configuration of the last :meth:`updateConnectivity`: the solver takes the force
-        and, for the critical time step, the stiffness at the same one.
+        They are kept until the points move: the solver takes the force and, for the critical time step, the stiffness
+        at the same configuration.
+
+        Parameters
+        ----------
+        points
+            The numbers of these points, ascending.
 
         Returns
         -------
         scipy.sparse.csr_matrix
-            The matrix.
+            The matrix :math:`I_{pB}`.
         """
 
-        if self._interpolationMatrixOfThePoints is None:
-            self._interpolationMatrixOfThePoints = self._points.interpolationMatrix(
-                self._coordinates.reshape((-1, self._nPointsPerParticle, self._fieldSize)),
-                self.interpolationVectorAtPointOf,
-                takesPart=self._isParticleWithinReach,
+        if self._interpolations is None or not np.all(np.isin(points, self._evaluatedPoints)):
+            self._evaluatedPoints = points
+            self._interpolations = self._points.interpolationMatrix(
+                points, self._coordinates, self.interpolationVectorAtPointOf
             )
-        return self._interpolationMatrixOfThePoints
+        return self._interpolations[np.searchsorted(self._evaluatedPoints, points)]
 
-    def _gapsOverTheNextIncrement(
-        self, points: np.ndarray, timeStep: TimeStep, nextIncrement: NextIncrement
-    ) -> np.ndarray:
-        """The smallest gap each point may have within the next increment
-        (:func:`~edelweissfe.constraints.base.penaltysprings.smallestGapsWithin`). The argument there needs a gap
-        affine in the motion, with the normals held, as within an increment: the gap is linearized about where the
-        point is now, :math:`g_p + \\nabla g_p \\cdot \\Delta\\boldsymbol{x}_p`, with the motion of the point
-        :math:`\\Delta\\boldsymbol{x}_p = \\mathbf{I}_p \\Delta\\boldsymbol{U}` (:meth:`_interpolationMatrix`), and the
-        obstacle where it is at the time step of the state. For a plane it is the gap; for a convex obstacle the
-        signed distance is convex, its linearization a lower bound of it, and the smallest gap of the linearization a
-        lower bound of the smallest one within the increment, also where a straight motion passes the obstacle and the
-        true gap is smallest inside the increment.
+    def _smallestGapsWithin(self, nextIncrement: NextIncrement, points: np.ndarray, timeStep: TimeStep) -> np.ndarray:
+        """The smallest gap of each point within the next increment, so that a point that closes during it already counts
+        in the bound of the stiffness (:func:`~edelweissfe.constraints.base.penaltysprings.smallestGapsWithin`). The gap
+        is linearized at the position now, :math:`g_p + \\nabla g_p \\cdot \\Delta\\boldsymbol{x}_p`, with the motion of
+        the point :math:`\\Delta\\boldsymbol{x}_p = \\sum_B I_{pB}\\, \\Delta\\boldsymbol{U}_B`. For a plane this is exact;
+        for a convex obstacle the linearization is never larger than the gap, so the bound is on the safe side.
 
         Parameters
         ----------
-        points
-            All points of the constraint now, one row each.
-        timeStep
-            The time step now.
         nextIncrement
             The next increment the solver may take, restricted to the constraint.
+        points
+            The numbers of the points.
+        timeStep
+            The time step now.
 
         Returns
         -------
         np.ndarray
-            The smallest gaps.
+            The smallest gaps, one per point of ``points``.
         """
 
-        gradients = self._gradientsOfTheGaps(points)
+        interpolations, gradients = self._interpolationsOf(points), self._gradientsOfTheGaps(points)
 
         def gapsAt(U, dU, timeStep):
-            motion = self._interpolationMatrix() @ np.reshape(dU, (-1, self._fieldSize))
+            motion = interpolations @ np.reshape(dU, (-1, self._fieldSize))
             return self._gapsOfPoints(points, timeStep) + rowDot(gradients, motion)
 
+        # the gaps are measured from the positions now, so the solution and the increment to start from are zero
         zero = np.zeros(self.nDof)
         return smallestGapsWithin(nextIncrement, gapsAt, zero, zero, timeStep)
 
-    def _springsAt(self, points: np.ndarray, gaps: np.ndarray) -> SpringsOnPointsOfParticle:
-        """The springs of the points at the gaps given: one of the penalty stiffness at every point with a negative gap,
-        along the unit direction of the gradient of its gap, with the force :math:`f_p = -k\\, g_p` at that gap. A point
-        whose gradient has no direction (its norm below :data:`GRADIENT_WITHOUT_DIRECTION`) gets no spring: no force,
-        no reaction and no stiffness.
-        With the gaps now, the forces on the points; with the smallest gaps over the next increment, those they could
-        reach there -- the bound reads the stiffness only.
-
-        Parameters
-        ----------
-        points
-            All points of the constraint, one row each.
-        gaps
-            Their gaps.
-
-        Returns
-        -------
-        SpringsOnPointsOfParticle
-            The springs; none if no point penetrates.
-        """
-
-        gradients = self._gradientsOfTheGaps(points)
-        norms = np.linalg.norm(gradients, axis=1)
-        withSpring = np.flatnonzero((gaps < 0.0) & (norms > GRADIENT_WITHOUT_DIRECTION))
-        return SpringsOnPointsOfParticle(
-            self._interpolationMatrix()[withSpring],
-            gradients[withSpring] / norms[withSpring, None],
-            -self._penaltyParameter * gaps[withSpring],
-            np.full(len(withSpring), self._penaltyParameter),
-        )
-
-    def _springs(self, timeStep: TimeStep, nextIncrement: NextIncrement | None = None) -> SpringsOnPointsOfParticle:
-        """The penalty springs at the particles' current positions (:meth:`_springsAt`), at the gaps now, or, given the
-        next increment, at the smallest gaps within it (:meth:`_gapsOverTheNextIncrement`): what the force and the bound
-        of the stiffness are made from. A particle that does not have the obstacle within reach has no springs.
+    def _springs(self, timeStep: TimeStep, nextIncrement: NextIncrement | None = None) -> SpringsOnPoints:
+        """The penalty springs, what the force and the bound of the stiffness are made from: one at every point within
+        reach whose gap is negative, now or, given the next increment, at some time within it. A point whose gradient has
+        no direction (its norm not above :data:`GRADIENT_WITHOUT_DIRECTION`) gets no spring: no force, no reaction and no
+        stiffness.
 
         Parameters
         ----------
@@ -379,18 +344,26 @@ class PenaltySpringsOnPointsOfParticlesExplicit(MPMExplicitConstraintBase):
 
         Returns
         -------
-        SpringsOnPointsOfParticle
-            The springs.
+        SpringsOnPoints
+            The springs, with the forces :math:`f_p = -k\\, g_p` at these gaps; none if no point penetrates.
         """
 
-        points = self._coordinates
+        points = self._pointsWithinReach
         if nextIncrement is None:
             gaps = self._gapsOfPoints(points, timeStep)
         else:
-            gaps = self._gapsOverTheNextIncrement(points, timeStep, nextIncrement)
-        isOutOfReach = np.repeat(~self._isParticleWithinReach, self._nPointsPerParticle)
-        gaps[isOutOfReach] = np.inf
-        return self._springsAt(points, gaps)
+            gaps = self._smallestGapsWithin(nextIncrement, points, timeStep)
+
+        points, gaps = points[gaps < 0.0], gaps[gaps < 0.0]
+        gradients = self._gradientsOfTheGaps(points)
+        norms = np.linalg.norm(gradients, axis=1)
+        hasDirection = norms > GRADIENT_WITHOUT_DIRECTION
+        return SpringsOnPoints(
+            self._interpolationsOf(points[hasDirection]),
+            gradients[hasDirection] / norms[hasDirection, None],
+            -self._penaltyParameter * gaps[hasDirection],
+            np.full(np.count_nonzero(hasDirection), self._penaltyParameter),
+        )
 
     def computeKernelsExplicit(self, U_np: np.ndarray, dU: np.ndarray, P: np.ndarray, timeStep: TimeStep):
         """Add the residual contribution of the penalty forces: the negative of the forces with which the obstacle pushes
@@ -409,9 +382,7 @@ class PenaltySpringsOnPointsOfParticlesExplicit(MPMExplicitConstraintBase):
         """
 
         springs = self._springs(timeStep)
-        addForcesOfSpringsOnPointsOfParticle(
-            P.reshape(-1, self._fieldSize), np.arange(len(self._points.nodes)), springs
-        )
+        springs.addForcesTo(P)
         self.reactionForce = springs.forces.sum()
 
     def addBoundOfAbsoluteStiffnessTimes(
@@ -424,9 +395,8 @@ class PenaltySpringsOnPointsOfParticlesExplicit(MPMExplicitConstraintBase):
         nextIncrement: NextIncrement | None = None,
     ):
         """Add the row sums of the absolute value of the stiffness of the penalty springs (:meth:`_springs`), weighted
-        by column (see
-        :func:`~edelweissmeshfree.constraints.base.pointsofparticles.addBoundOfAbsoluteStiffnessOfPointsOfParticle`),
-        over the next increment if it is given: a point that could close within it has its spring.
+        by column
+        (:meth:`~edelweissmeshfree.constraints.base.pointsofparticles.SpringsOnPoints.addBoundOfAbsoluteStiffnessTo`), over the next increment if it is given: a point that could close within it has its spring.
 
         Parameters
         ----------
@@ -444,6 +414,4 @@ class PenaltySpringsOnPointsOfParticlesExplicit(MPMExplicitConstraintBase):
             The next increment the solver may take; None to bound the state now alone.
         """
 
-        addBoundOfAbsoluteStiffnessOfPointsOfParticle(
-            bound, weights, np.arange(len(self._points.nodes)), self._springs(timeStep, nextIncrement)
-        )
+        self._springs(timeStep, nextIncrement).addBoundOfAbsoluteStiffnessTo(bound, weights)

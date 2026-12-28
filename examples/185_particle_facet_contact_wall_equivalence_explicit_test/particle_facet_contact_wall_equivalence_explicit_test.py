@@ -40,8 +40,7 @@ once onto the top of a block of finite elements at the same place, through Edelw
 face of every particle of the bottom row
 (:class:`~edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces`). The wall acts
 at the same points, with the penalty per unit area times the area a point stands for, so the two must agree to
-round-off: the contact sums the forces of all particles in one block, the wall in one block per particle, so the sums
-are taken in another order. The floor is held: its nodes are fixed, and the contact's reaction on them goes into the
+round-off. The floor is held: its nodes are fixed, and the contact's reaction on them goes into the
 support.
 """
 

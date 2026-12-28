@@ -111,22 +111,22 @@ class ParticlePenaltyCartesianBoundaryConstraintExplicit(PenaltySpringsOnPointsO
         # The side of the boundary each particle is on now, when the constraint is created: 1.0 if the boundary is above
         # the particle, -1.0 if it is below.
         distancesAlongTheAxis = (self._coordinates[:, component] - self._boundary.positionAt(model.time)).reshape(
-            (-1, self._nPointsPerParticle)
+            (-1, self._points.nPointsPerParticle)
         )
         ofTheFirstPoint = distancesAlongTheAxis[:, 0]
         if np.any(distancesAlongTheAxis * ofTheFirstPoint[:, None] < -1e-15):
             raise ValueError("All constrained points of a particle must be on the same side of the boundary.")
-        self._orientationOfPoint = np.repeat(np.where(ofTheFirstPoint < 0.0, 1.0, -1.0), self._nPointsPerParticle)
+        self._orientationOfPoint = np.repeat(
+            np.where(ofTheFirstPoint < 0.0, 1.0, -1.0), self._points.nPointsPerParticle
+        )
 
-    def _arePointsWithin(self, distances: np.ndarray, points: np.ndarray, time: float) -> np.ndarray:
+    def _arePointsWithin(self, distances: np.ndarray, time: float) -> np.ndarray:
         """Whether each point is within a distance of the boundary where it is at a time, on either side.
 
         Parameters
         ----------
         distances
-            The distance for each point.
-        points
-            All points of the constraint, one row each.
+            The distance for each point of the constraint.
         time
             The total time the points are at, for the position of the moving boundary.
 
@@ -136,7 +136,7 @@ class ParticlePenaltyCartesianBoundaryConstraintExplicit(PenaltySpringsOnPointsO
             One truth value per point.
         """
 
-        return np.abs(points[:, self._component] - self._boundary.positionAt(time)) <= distances
+        return np.abs(self._coordinates[:, self._component] - self._boundary.positionAt(time)) <= distances
 
     def _gapsOfPoints(self, points: np.ndarray, timeStep: TimeStep) -> np.ndarray:
         """The gaps of points to the boundary where it is at the end of a time step, negative beyond it: the boundary
@@ -145,7 +145,7 @@ class ParticlePenaltyCartesianBoundaryConstraintExplicit(PenaltySpringsOnPointsO
         Parameters
         ----------
         points
-            All points of the constraint, one row each.
+            The numbers of the points.
         timeStep
             The time step, for the position of the moving boundary.
 
@@ -156,7 +156,7 @@ class ParticlePenaltyCartesianBoundaryConstraintExplicit(PenaltySpringsOnPointsO
         """
 
         boundaryPosition = self._boundary.positionAt(timeStep.totalTime)
-        return -self._orientationOfPoint * (points[:, self._component] - boundaryPosition)
+        return -self._orientationOfPoint[points] * (self._coordinates[points, self._component] - boundaryPosition)
 
     def _gradientsOfTheGaps(self, points: np.ndarray) -> np.ndarray:
         """The gradient of the gap of each point: the unit vector along the component the boundary is normal to,
@@ -165,7 +165,7 @@ class ParticlePenaltyCartesianBoundaryConstraintExplicit(PenaltySpringsOnPointsO
         Parameters
         ----------
         points
-            The points, one row each.
+            The numbers of the points.
 
         Returns
         -------
@@ -174,7 +174,7 @@ class ParticlePenaltyCartesianBoundaryConstraintExplicit(PenaltySpringsOnPointsO
         """
 
         gradients = np.zeros((len(points), self._fieldSize))
-        gradients[:, self._component] = -self._orientationOfPoint
+        gradients[:, self._component] = -self._orientationOfPoint[points]
         return gradients
 
 

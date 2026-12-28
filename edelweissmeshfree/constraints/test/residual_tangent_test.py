@@ -613,58 +613,124 @@ def test_an_explicit_contact_refuses_a_location_without_points(location, ids, mo
         )
 
 
-def test_an_explicit_contact_of_many_particles_acts_like_one_contact_per_particle(model):
+@pytest.mark.parametrize("linearized", [False, True], ids=["N", "G"])
+@pytest.mark.parametrize("obstacle", ["boundary", "surface"])
+def test_an_explicit_contact_of_many_particles_acts_like_one_contact_per_particle(obstacle, linearized, model):
     """One constraint for five particles gives the force, the reaction and the bounds of the stiffness, at the state and
-    over the next increment, that five constraints of one particle each give together. The particles are held with their
-    vertices below and above the boundary y = 0.5. Moved, one below and one above have penetrated it with some of their
-    vertices, one closes only within the next increment, one stays apart from it, and one is out of reach, so that it
-    gets no spring although it lies far beyond the boundary."""
+    over the next increment, that five constraints of one particle each give together, node by node: every particle has
+    nodes of its own choice, named in an order that is not the one of their labels. The obstacle fills y > 0.5, a
+    boundary, or a surface given by its signed distance. Moved, two particles have penetrated it with some of their
+    vertices, one closes only within the next increment, one stays apart, and one is out of reach. This one is as far
+    from the obstacle as the one that stays apart; only its smaller size takes it out of reach. The boundary also holds
+    the particles on its other side: there, the second one starts above it."""
 
-    startAndMotion = [
+    if obstacle == "boundary":
+        contactType, geometry, startOfTheSecond = (
+            ParticlePenaltyCartesianBoundaryConstraintExplicit, (1, 0.5), ((0.6, 0.58), (0.01, -0.06)),
+        )  # fmt: skip
+    else:
+        contactType = ParticlePenaltyContactImplicitSurfaceConstraintExplicit
+        geometry, startOfTheSecond = (lambda x: 0.5 - x[1], lambda x: np.array([0.0, -1.0])), (
+            (0.6, 0.42),
+            (0.01, 0.06),
+        )
+    startsAndMotions = [
         ((0.3, 0.42), (0.0, 0.05)),
-        ((0.6, 0.58), (0.01, -0.06)),
+        startOfTheSecond,
         ((0.7, 0.42), (0.0, 0.02)),
-        ((0.2, 0.40), (0.01, 0.0)),
-        ((0.8, 0.42), (0.0, 0.45)),
+        ((0.2, 0.34), (0.01, 0.0)),
+        ((0.8, 0.34), (0.0, 0.0)),
+    ]
+    volumes = [0.01, 0.02, 0.01, 0.01, 0.0001]
+    nodesOfParticles = [
+        [GRID[i] for i in numbers] for numbers in ([4, 0, 3, 1], [5, 1, 8], [2, 7, 4, 5], [3, 0], [8, 7])
     ]
 
     def moved(makeContacts):
-        particles = [ParticleStandIn(GRID, center, _square(center, 0.05), volume=0.01) for center, _ in startAndMotion]
+        particles = [
+            ParticleStandIn(nodes, center, _square(center, 0.05), volume=volume)
+            for nodes, (center, _), volume in zip(nodesOfParticles, startsAndMotions, volumes)
+        ]
         contacts = makeContacts(particles)
-        for particle, (_, motion) in zip(particles, startAndMotion):
+        for particle, (_, motion) in zip(particles, startsAndMotions):
             particle.center += motion
             particle.vertices += motion
         return [_connected(contact, model) for contact in contacts]
 
     def contactOf(particles):
-        return ParticlePenaltyCartesianBoundaryConstraintExplicit(
-            "c", particles, 1, 0.5, model, "vertex", vertexIDs=[0, 1, 2, 3], penaltyParameter=PENALTY,
-            interpolationLinearizedAboutCenter=True,
+        return contactType(
+            "c", particles, *geometry, model, "vertex", vertexIDs=[0, 1, 2, 3], penaltyParameter=PENALTY,
+            interpolationLinearizedAboutCenter=linearized,
         )  # fmt: skip
 
     [ofAll] = moved(lambda particles: [contactOf(particles)])
     ofEach = moved(lambda particles: [contactOf([particle]) for particle in particles])
     assert [contact.withinReach for contact in ofEach] == [True, True, True, True, False]
+    assert ofAll.nodes == sorted({node for nodes in nodesOfParticles for node in nodes}, key=lambda node: node.label)
 
-    zero = np.zeros(ofAll.nDof)
-    weights = np.random.default_rng(3).uniform(0.5, 2.0, ofAll.nDof)
-    nextIncrement = NextIncrement(np.tile((0.0, 0.02), len(GRID)), np.tile((0.001, 0.0), len(GRID)), TIMESTEP)
+    weightsOfNodes = np.random.default_rng(3).uniform(0.5, 2.0, (len(GRID), 2))
 
-    def forceAndBounds(contact):
-        force, bound, boundOverTheNextIncrement = np.zeros((3, ofAll.nDof))
-        contact.computeKernelsExplicit(zero, zero, force, TIMESTEP)
-        contact.addBoundOfAbsoluteStiffnessTimes(zero, zero, weights, bound, TIMESTEP)
-        contact.addBoundOfAbsoluteStiffnessTimes(
-            zero, zero, weights, boundOverTheNextIncrement, TIMESTEP, nextIncrement
+    def forceAndBoundsAtTheNodesOfTheGrid(contact):
+        zero = np.zeros(contact.nDof)
+        nodes = [GRID.index(node) for node in contact.nodes]
+        towardsTheObstacle = NextIncrement(
+            np.tile((0.0, 0.02), len(nodes)), np.tile((0.001, 0.0), len(nodes)), TIMESTEP
         )
-        return force, bound, boundOverTheNextIncrement
+        force, bound, boundOverTheNextIncrement = np.zeros((3, contact.nDof))
+        contact.computeKernelsExplicit(zero, zero, force, TIMESTEP)
+        contact.addBoundOfAbsoluteStiffnessTimes(zero, zero, weightsOfNodes[nodes].ravel(), bound, TIMESTEP)
+        contact.addBoundOfAbsoluteStiffnessTimes(
+            zero, zero, weightsOfNodes[nodes].ravel(), boundOverTheNextIncrement, TIMESTEP, towardsTheObstacle
+        )
+        atTheGrid = np.zeros((3, len(GRID), 2))
+        atTheGrid[:, nodes] = np.reshape((force, bound, boundOverTheNextIncrement), (3, -1, 2))
+        return atTheGrid
 
     activeContacts = [contact for contact in ofEach if contact.active]
-    sumOverTheParticles = np.sum([forceAndBounds(contact) for contact in activeContacts], axis=0)
-    force, bound, boundOverTheNextIncrement = forceAndBounds(ofAll)
+    sumOverTheParticles = np.sum([forceAndBoundsAtTheNodesOfTheGrid(contact) for contact in activeContacts], axis=0)
+    ofAllAtTheGrid = force, bound, boundOverTheNextIncrement = forceAndBoundsAtTheNodesOfTheGrid(ofAll)
     assert np.any(force) and boundOverTheNextIncrement.sum() > bound.sum() > 0.0
-    np.testing.assert_allclose((force, bound, boundOverTheNextIncrement), sumOverTheParticles, rtol=1e-12, atol=1e-9)
+    np.testing.assert_allclose(ofAllAtTheGrid, sumOverTheParticles, rtol=1e-12, atol=1e-9)
     assert ofAll.reactionForce == pytest.approx(sum(contact.reactionForce for contact in activeContacts), rel=1e-12)
+
+
+def test_an_explicit_contact_evaluates_only_the_points_it_needs(model):
+    """The interpolation vector of a point is evaluated only where the point has a spring: a point that has not
+    penetrated the obstacle may lie where too few kernel functions reach, and has no vector then."""
+
+    evaluated = []
+
+    class Particle(ParticleStandIn):
+        def getInterpolationVector(self, coordinates):
+            evaluated.append(coordinates[1])
+            return super().getInterpolationVector(coordinates)
+
+    particle = Particle(GRID, (0.5, 0.42), _square((0.5, 0.42), 0.05))
+    contact = ParticlePenaltyCartesianBoundaryConstraintExplicit(
+        "c", [particle], 1, 0.5, model, "vertex", vertexIDs=[0, 1, 2, 3], penaltyParameter=PENALTY
+    )
+    particle.vertices += (0.0, 0.05)
+    _connected(contact, model)
+
+    zero = np.zeros(contact.nDof)
+    contact.computeKernelsExplicit(zero, zero, np.zeros(contact.nDof), TIMESTEP)
+    assert len(evaluated) == 2 and min(evaluated) > 0.5
+
+
+def test_a_surface_gets_one_explicit_contact_per_face(model):
+    """The factory makes one contact for all particles of a face of the surface, named after the face, and none for a
+    face without particles."""
+
+    particles = [_movedParticle((0.8, 0.65)), _movedParticle((0.6, 0.65))]
+    surface = EntityBasedSurface("surface", {1: particles, 3: particles[:1], 4: []})
+
+    contacts = ParticleExplicitPenaltyCartesianBoundaryConstraintFactory(
+        "wall", 0.9, 1, surface, "displacement", model, penaltyParameter=PENALTY
+    )
+
+    assert list(contacts) == [contact.name for contact in contacts.values()] == ["wall_face1", "wall_face3"]
+    for contact, numberOfParticles in zip(contacts.values(), (2, 1)):
+        assert len(contact._points.particles) == numberOfParticles
 
 
 def test_an_explicit_contact_without_particles_is_refused(model):

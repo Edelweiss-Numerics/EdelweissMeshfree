@@ -7,9 +7,7 @@ from edelweissfe.timesteppers.timestep import TimeStep
 from edelweissfe.variables.scalarvariable import ScalarVariable
 
 from edelweissmeshfree.constraints.base.mpmconstraintbase import MPMConstraintBase
-from edelweissmeshfree.constraints.base.pointsofparticles import (
-    pointsOfParticleAtLocation,
-)
+from edelweissmeshfree.constraints.base.pointsofparticles import pointsAtLocation
 from edelweissmeshfree.models.mpmmodel import MPMModel
 from edelweissmeshfree.particles.base.baseparticle import BaseParticle
 
@@ -167,9 +165,7 @@ class ParticleLagrangianWeakDirichlet(MPMConstraintBase):
             The coordinates of the center, of the center of the face, or of the vertex.
         """
 
-        [coordinates] = pointsOfParticleAtLocation(
-            self._constrainedParticle, self._location, self._faceID, self._vertexID
-        )
+        [coordinates] = pointsAtLocation(self._location, self._faceID, self._vertexID)(self._constrainedParticle)
         return coordinates
 
     def computeKernels(self, U_np: np.ndarray, dU: np.ndarray, P: np.ndarray, K: np.ndarray, timeStep: TimeStep):

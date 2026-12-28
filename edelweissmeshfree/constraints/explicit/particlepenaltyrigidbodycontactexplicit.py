@@ -78,15 +78,13 @@ class ParticlePenaltyContactImplicitSurfaceConstraintExplicit(PenaltySpringsOnPo
             interpolationLinearizedAboutCenter,
         )
 
-    def _arePointsWithin(self, distances: np.ndarray, points: np.ndarray, time: float) -> np.ndarray:
+    def _arePointsWithin(self, distances: np.ndarray, time: float) -> np.ndarray:
         """Whether the signed distance of each point to the surface is below a distance.
 
         Parameters
         ----------
         distances
-            The distance for each point.
-        points
-            All points of the constraint, one row each.
+            The distance for each point of the constraint.
         time
             The total time; unused, the surface does not move.
 
@@ -96,7 +94,7 @@ class ParticlePenaltyContactImplicitSurfaceConstraintExplicit(PenaltySpringsOnPo
             One truth value per point.
         """
 
-        return self._signedDistancesOf(points) < distances
+        return self._signedDistancesAt(self._coordinates) < distances
 
     def _gapsOfPoints(self, points: np.ndarray, timeStep: TimeStep) -> np.ndarray:
         """The signed distance of each point to the surface, negative inside it.
@@ -104,7 +102,7 @@ class ParticlePenaltyContactImplicitSurfaceConstraintExplicit(PenaltySpringsOnPo
         Parameters
         ----------
         points
-            All points of the constraint, one row each.
+            The numbers of the points.
         timeStep
             The time step; unused, the surface does not move.
 
@@ -114,15 +112,15 @@ class ParticlePenaltyContactImplicitSurfaceConstraintExplicit(PenaltySpringsOnPo
             The signed distances.
         """
 
-        return self._signedDistancesOf(points)
+        return self._signedDistancesAt(self._coordinates[points])
 
-    def _signedDistancesOf(self, points: np.ndarray) -> np.ndarray:
-        """The signed distance of each point to the surface.
+    def _signedDistancesAt(self, coordinates: np.ndarray) -> np.ndarray:
+        """The signed distance to the surface at each of the given positions.
 
         Parameters
         ----------
-        points
-            The points, one row each.
+        coordinates
+            The positions, one row each.
 
         Returns
         -------
@@ -130,7 +128,7 @@ class ParticlePenaltyContactImplicitSurfaceConstraintExplicit(PenaltySpringsOnPo
             The signed distances, negative inside the surface.
         """
 
-        return np.array([self._implicit_function(p) for p in points], dtype=float)
+        return np.array([self._implicit_function(x) for x in coordinates], dtype=float)
 
     def _gradientsOfTheGaps(self, points: np.ndarray) -> np.ndarray:
         """The gradient of the signed distance at each point, pointing out of the surface.
@@ -138,7 +136,7 @@ class ParticlePenaltyContactImplicitSurfaceConstraintExplicit(PenaltySpringsOnPo
         Parameters
         ----------
         points
-            The points, one row each.
+            The numbers of the points.
 
         Returns
         -------
@@ -146,7 +144,7 @@ class ParticlePenaltyContactImplicitSurfaceConstraintExplicit(PenaltySpringsOnPo
             The gradients, one row each.
         """
 
-        return np.array([self._gradient_function(p) for p in points], dtype=float).reshape(
+        return np.array([self._gradient_function(x) for x in self._coordinates[points]], dtype=float).reshape(
             (len(points), self._fieldSize)
         )
 

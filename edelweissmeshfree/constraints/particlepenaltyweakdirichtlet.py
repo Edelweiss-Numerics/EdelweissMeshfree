@@ -1,4 +1,5 @@
 import numpy as np
+import scipy.sparse
 from edelweissfe.config.phenomena import getFieldSize
 from edelweissfe.solvers.base.criticaltimestep import NextIncrement
 from edelweissfe.timesteppers.timestep import TimeStep
@@ -6,10 +7,8 @@ from edelweissfe.variables.scalarvariable import ScalarVariable
 
 from edelweissmeshfree.constraints.base.mpmconstraintbase import MPMConstraintBase
 from edelweissmeshfree.constraints.base.pointsofparticles import (
-    PointsOfManyParticles,
-    SpringsOnPointsOfParticle,
-    addBoundOfAbsoluteStiffnessOfPointsOfParticle,
-    addForcesOfSpringsOnPointsOfParticle,
+    PointsOfParticles,
+    SpringsOnPoints,
 )
 from edelweissmeshfree.models.mpmmodel import MPMModel
 from edelweissmeshfree.particles.base.baseparticle import BaseParticle
@@ -144,7 +143,7 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
         else:
             raise ValueError("Constrain must be 'center', 'faces' or a list of vertex indices.")
         #: The constrained points of all particles.
-        self._points = PointsOfManyParticles(constrainedParticles, location, faceIDs, vertexIDs)
+        self._points = PointsOfParticles(constrainedParticles, model.domainSize, location, faceIDs, vertexIDs)
 
         self.penaltyForce = np.zeros(self._fieldSize)
 
@@ -210,7 +209,7 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
 
     def updateConnectivity(self, model):
         """Collect the nodes of the kernel functions of the constrained particles
-        (:meth:`~edelweissmeshfree.constraints.base.pointsofparticles.PointsOfManyParticles.updateNodes`).
+        (:meth:`~edelweissmeshfree.constraints.base.pointsofparticles.PointsOfParticles.updateNodes`).
 
         Parameters
         ----------
@@ -229,34 +228,60 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
         return self._points.updateNodes()
 
     def computeKernels(self, U_np: np.ndarray, dU: np.ndarray, P: np.ndarray, K: np.ndarray, timeStep: TimeStep):
-        for i, prescribedComponent in self._prescribedStepDelta.items():
-            P_i = P[i :: self._fieldSize]
-            dU_j = dU[i :: self._fieldSize]
+        """Add the residual contribution and the stiffness of the support in an implicit analysis: with the field
+        increment at the constrained points :math:`\\Delta u_{pi} = \\sum_B I_{pB}\\, \\Delta U_{Bi}` and its prescribed
+        value :math:`\\Delta\\bar{u}_i`,
 
-            K_ij = K.reshape((self.nDof, self.nDof))[i :: self._fieldSize, i :: self._fieldSize]
+        .. math::
 
-            for p, nodeIdcs in zip(self._points.particles, self._points.localNodesOfParticle):
-                for constrainedCoordinate in self._points.coordinatesOfParticle(p):
+            P_{Bi} \\mathrel{+}= k \\sum_p I_{pB} \\left( \\Delta u_{pi} - \\Delta\\bar{u}_i \\right) , \\qquad
+            K_{Bi,Ci} \\mathrel{+}= k \\sum_p I_{pB}\\, I_{pC} .
 
-                    interpolation = self.interpolationVectorAtPointOf(p, constrainedCoordinate)
+        Parameters
+        ----------
+        U_np
+            The current solution; unused.
+        dU
+            The solution increment.
+        P
+            The residual contribution to augment.
+        K
+            The stiffness to augment.
+        timeStep
+            The current time step, for the part of the prescribed change of the step it takes.
+        """
 
-                    mpValue = interpolation @ dU_j[nodeIdcs]
+        interpolations = self._interpolationMatrixAt(self._points.coordinates())
+        stiffness = self._penaltyParameter * (interpolations.T @ interpolations).toarray()
+        partOfTheStep = self._f_t(timeStep.stepProgress) - self._f_t(
+            timeStep.stepProgress - timeStep.stepProgressIncrement
+        )
+        K = K.reshape((self.nDof, self.nDof))
 
-                    P_i[nodeIdcs] += (
-                        interpolation
-                        * self._penaltyParameter
-                        * (
-                            mpValue
-                            - prescribedComponent
-                            * (
-                                self._f_t(timeStep.stepProgress)
-                                - self._f_t(timeStep.stepProgress - timeStep.stepProgressIncrement)
-                            )
-                        )
-                    )
-                    K_ij[np.ix_(nodeIdcs, nodeIdcs)] += np.outer(interpolation, interpolation) * self._penaltyParameter
+        for i, prescribedStepDelta in self._prescribedStepDelta.items():
+            component = slice(i, None, self._fieldSize)
+            deviations = interpolations @ dU[component] - prescribedStepDelta * partOfTheStep
+            P[component] += self._penaltyParameter * (interpolations.T @ deviations)
+            K[component, component] += stiffness
+            self.penaltyForce[i] = np.sum(P[component])
 
-            self.penaltyForce[i] = np.sum(P_i)
+    def _interpolationMatrixAt(self, coordinates: np.ndarray) -> scipy.sparse.csr_matrix:
+        """The vectors of the constrained points over the nodes of the constraint, one row per point.
+
+        Parameters
+        ----------
+        coordinates
+            The constrained points now.
+
+        Returns
+        -------
+        scipy.sparse.csr_matrix
+            The matrix :math:`I_{pB}`.
+        """
+
+        return self._points.interpolationMatrix(
+            np.arange(len(coordinates)), coordinates, self.interpolationVectorAtPointOf
+        )
 
     def computeKernelsExplicit(self, U_np: np.ndarray, dU: np.ndarray, P: np.ndarray, timeStep: TimeStep):
         """Add the residual contribution of the support in an explicit analysis: the negative of the forces that hold
@@ -275,9 +300,8 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
             The current time step; unused.
         """
 
-        PAtNodes = P.reshape(-1, self._fieldSize)
         for springs in self._springs():
-            addForcesOfSpringsOnPointsOfParticle(PAtNodes, np.arange(len(self._points.nodes)), springs)
+            springs.addForcesTo(P)
 
         for i in self._prescribedStepDelta:
             self.penaltyForce[i] = np.sum(P[i :: self._fieldSize])
@@ -293,7 +317,7 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
     ):
         """Add the row sums of the absolute value of the stiffness of the support in an explicit analysis, weighted by
         column, from the same springs as its force (:meth:`_springs`,
-        :func:`~edelweissmeshfree.constraints.base.pointsofparticles.addBoundOfAbsoluteStiffnessOfPointsOfParticle`).
+        :meth:`~edelweissmeshfree.constraints.base.pointsofparticles.SpringsOnPoints.addBoundOfAbsoluteStiffnessTo`).
 
         Parameters
         ----------
@@ -312,9 +336,9 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
         """
 
         for springs in self._springs():
-            addBoundOfAbsoluteStiffnessOfPointsOfParticle(bound, weights, np.arange(len(self._points.nodes)), springs)
+            springs.addBoundOfAbsoluteStiffnessTo(bound, weights)
 
-    def _springs(self) -> list[SpringsOnPointsOfParticle]:
+    def _springs(self) -> list[SpringsOnPoints]:
         """The springs of the support in an explicit analysis, per constrained component :math:`i`: one of the penalty
         stiffness :math:`k` at each constrained point of all particles, along the axis :math:`i`, whose gap is the
         displacement of the point from where it is held, :math:`g_p = x_{pi} - X_{pi}`, and whose force
@@ -326,22 +350,21 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
 
         Returns
         -------
-        list[SpringsOnPointsOfParticle]
+        list[SpringsOnPoints]
             The springs along each constrained component.
         """
 
-        points = self._points
-        coordinates = points.coordinates()
+        coordinates = self._points.coordinates()
         if self._interpolationMatrix is None:
-            self._interpolationMatrix = points.interpolationMatrix(coordinates, self.interpolationVectorAtPointOf)
-        displacements = (coordinates - self._initialCoordinates).reshape((-1, self._fieldSize))
+            self._interpolationMatrix = self._interpolationMatrixAt(coordinates)
+        displacements = coordinates - self._initialCoordinates
         stiffness = np.full(len(displacements), self._penaltyParameter)
         springs = []
         for i in self._prescribedStepDelta:
             directions = np.zeros((len(displacements), self._fieldSize))
             directions[:, i] = 1.0
             springs.append(
-                SpringsOnPointsOfParticle(
+                SpringsOnPoints(
                     self._interpolationMatrix, directions, -self._penaltyParameter * displacements[:, i], stiffness
                 )
             )

@@ -10,9 +10,7 @@ from edelweissmeshfree.constraints.base.movingcartesianboundary import (
     MovingCartesianBoundary,
 )
 from edelweissmeshfree.constraints.base.mpmconstraintbase import MPMConstraintBase
-from edelweissmeshfree.constraints.base.pointsofparticles import (
-    pointsOfParticleAtLocation,
-)
+from edelweissmeshfree.constraints.base.pointsofparticles import pointsAtLocation
 from edelweissmeshfree.models.mpmmodel import MPMModel
 from edelweissmeshfree.particles.base.baseparticle import (
     BaseParticle,
@@ -124,7 +122,7 @@ class ParticlePenaltyContactCartesianBoundaryConstraint(MPMConstraintBase):
                 The coordinates of the constraint locations.
             """
 
-            return pointsOfParticleAtLocation(particle, location, faceIDs, vertexIDs)
+            return pointsAtLocation(location, faceIDs, vertexIDs)(particle)
 
         self._getConstraintLocations = _getConstraintLocations
         domainSize = model.domainSize

@@ -34,9 +34,10 @@ from edelweissfe.journal.journal import Journal
 from edelweissfe.points.node import Node
 
 from edelweissmeshfree.constraints.base.pointsofparticles import (
-    addForcesOnPointsOfParticle,
+    PointsOfParticles,
+    SpringsOnPoints,
     locateTheNodesOfParticles,
-    pointsOfParticleAtLocation,
+    pointsAtLocation,
 )
 from edelweissmeshfree.constraints.test._residualtangent import (
     KernelFunctionStandIn,
@@ -64,7 +65,7 @@ RECTANGLE = np.array([[0.0, 0.0], [2.0, 0.0], [2.0, 1.0], [0.0, 1.0]])
 def test_the_points_of_a_particle_at_a_location(location, ids, expected):
     particle = ParticleStandIn([], RECTANGLE.mean(axis=0), RECTANGLE)
 
-    np.testing.assert_array_equal(pointsOfParticleAtLocation(particle, location, **ids), expected)
+    np.testing.assert_array_equal(pointsAtLocation(location, **ids)(particle), expected)
 
 
 @pytest.mark.parametrize(
@@ -84,7 +85,7 @@ def test_a_location_that_names_no_point_is_refused(location, ids, message):
     particle = ParticleStandIn([], RECTANGLE.mean(axis=0), RECTANGLE)
 
     with pytest.raises(ValueError, match=message):
-        pointsOfParticleAtLocation(particle, location, **ids)
+        pointsAtLocation(location, **ids)(particle)
 
 
 @pytest.mark.parametrize(
@@ -127,7 +128,7 @@ def test_the_faces_of_a_hexahedral_particle_are_numbered_as_in_abaqus(faceID, ce
     )
     [particle] = model.particles.values()
 
-    np.testing.assert_allclose(pointsOfParticleAtLocation(particle, "face", faceID), [centerOfTheFace], rtol=1e-14)
+    np.testing.assert_allclose(pointsAtLocation("face", faceID)(particle), [centerOfTheFace], rtol=1e-14)
 
 
 def test_the_nodes_are_located_once_in_the_order_the_particles_name_them():
@@ -147,16 +148,17 @@ def test_a_particle_without_kernel_functions_takes_no_force_and_names_no_node():
     """The nodes of a particle are indices into the block of the constraint, also if there are none: a force on a point
     of a particle without kernel functions is added to no node, instead of failing at an index array of floats."""
 
-    kernelFunction = KernelFunctionStandIn(Node(1, np.zeros(2)))
-    localIndexOfNode = {}
+    withoutNodes = ParticleStandIn([], RECTANGLE.mean(axis=0), RECTANGLE)
+    withANode = ParticleStandIn([Node(1, np.zeros(2))], RECTANGLE.mean(axis=0), RECTANGLE)
+    points = PointsOfParticles([withoutNodes, withANode], 2, "center")
+    points.updateNodes()
 
-    withoutNodes, withANode = locateTheNodesOfParticles([[], [kernelFunction]], localIndexOfNode)
+    interpolations = points.interpolationMatrix(
+        np.array([0, 1]), points.coordinates(), lambda particle, x: np.ones(len(particle.kernelFunctions))
+    )
+    np.testing.assert_array_equal(interpolations.toarray(), [[0.0], [1.0]])
 
-    assert withoutNodes.dtype == np.intp and withoutNodes.size == 0
-    assert withANode.tolist() == [0]
-
-    PAtNodes = np.zeros((1, 2))
-    addForcesOnPointsOfParticle(PAtNodes, withoutNodes, np.zeros((1, 0)), np.array([[3.0, 4.0]]))
-    np.testing.assert_array_equal(PAtNodes, 0.0)
-    addForcesOnPointsOfParticle(PAtNodes, withANode, np.ones((1, 1)), np.array([[3.0, 4.0]]))
-    np.testing.assert_array_equal(PAtNodes, [[-3.0, -4.0]])
+    for forces, expected in (([5.0, 0.0], [0.0, 0.0]), ([0.0, 5.0], [-3.0, -4.0])):
+        P = np.zeros(2)
+        SpringsOnPoints(interpolations, np.full((2, 2), (0.6, 0.8)), np.array(forces), np.ones(2)).addForcesTo(P)
+        np.testing.assert_allclose(P, expected)

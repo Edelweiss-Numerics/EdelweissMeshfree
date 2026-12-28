@@ -90,7 +90,7 @@ option, ``interpolationLinearizedAboutCenter``
   :mod:`edelweissmeshfree.constraints.base.pointsofparticles`, with the penalty springs on points of a particle that
   give a constraint's force and the bound of its stiffness for the critical time step of ``NED`` from the same code. A
   boundary may hold thousands of particles: one constraint for all of them evaluates its springs at once, with arrays of
-  one row per point (:class:`~edelweissmeshfree.constraints.base.pointsofparticles.PointsOfManyParticles`), instead of
+  one row per point (:class:`~edelweissmeshfree.constraints.base.pointsofparticles.PointsOfParticles`), instead of
   one constraint per particle in a loop. A penalty contact of particles with an obstacle in an explicit analysis derives from
   :class:`~edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfParticlesExplicit`, as
   the Cartesian boundary and the contact with an analytical surface do: the base keeps the points, the nodes and the
