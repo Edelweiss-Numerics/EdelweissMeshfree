@@ -411,8 +411,9 @@ class MPMModel(FEModel):
             The material points or the particles.
         """
 
+        time = self.time
         for entity in entities:
-            entity.prepareYourself(self.time, 0.0)
+            entity.prepareYourself(time, 0.0)
 
     def _activeNodesAreFixed(self) -> bool:
         """Whether a change of the connectivity leaves the nodes of the active domain as they are, so that a discrete

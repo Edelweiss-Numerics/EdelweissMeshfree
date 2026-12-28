@@ -58,10 +58,13 @@ class _LocationsOfOneDofPerParticle:
         self.particles = particles
         self.cells = []
         self.cellElements = []
-        self.ofEntity = {particle: np.array([index]) for index, particle in enumerate(particles)}
+        self.ofEntity = {particle: np.array([index], dtype=np.int32) for index, particle in enumerate(particles)}
         self.numbering = SimpleNamespace(
-            nDof=len(particles), idcsOfFieldsInDofVector={"displacement": np.arange(len(particles))}
+            nDof=len(particles), idcsOfFieldsInDofVector={"displacement": slice(0, len(particles))}
         )
+
+    def ofEntities(self, particles: list) -> list[np.ndarray]:
+        return [self.ofEntity[particle] for particle in particles]
 
     def constructDofVector(self) -> DofVector:
         return DofVector(len(self.ofEntity), self)

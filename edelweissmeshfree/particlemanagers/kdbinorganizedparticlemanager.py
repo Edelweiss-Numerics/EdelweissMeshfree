@@ -233,15 +233,12 @@ class KDBinOrganizedParticleManager(BaseParticleManager):
         Every box is grown by the skin on all sides: a search then reports the kernel functions that cover a particle
         *or come within the skin of doing so*, which is what allows a later increment to reuse the answer."""
 
-        kernelFunctions, dim = self._kernelFunctionsInLabelOrder, self._dimension
-        lowerCorners, upperCorners = np.empty((len(kernelFunctions), dim)), np.empty((len(kernelFunctions), dim))
+        def boxesOfChunk(kernelFunctions) -> NDArray[np.float64]:
+            return np.array([kernelFunction.getBoundingBox() for kernelFunction in kernelFunctions])
 
-        def boxesOfChunk(kernelIndices) -> None:
-            for k in kernelIndices:
-                lower, upper = kernelFunctions[k].getBoundingBox()
-                lowerCorners[k], upperCorners[k] = lower[:dim], upper[:dim]
-
-        mapChunksInParallel(range(len(kernelFunctions)), boxesOfChunk)
+        # nKernelFunctions x (lower corner, upper corner) x dimension
+        boxes = np.concatenate(mapChunksInParallel(self._kernelFunctionsInLabelOrder, boxesOfChunk))
+        lowerCorners, upperCorners = boxes[:, 0, : self._dimension], boxes[:, 1, : self._dimension]
 
         skin = self._neighbourListSkin
         self._theBins = BinsOfKernelFunctions(lowerCorners - skin, upperCorners + skin)
@@ -300,9 +297,12 @@ class KDBinOrganizedParticleManager(BaseParticleManager):
             shifts = (randomNumbers - 0.5) * shiftFraction * self._sizesOfParticles[:, None]
 
         def moveChunk(particleIndices) -> None:
-            for i in particleIndices:
-                centre = particles[i].getCenterCoordinates()
-                kernelFunctions[i].moveTo(centre if shifts is None else centre + shifts[i])
+            first, last = particleIndices[0], particleIndices[-1] + 1
+            centres = np.array([particle.getCenterCoordinates() for particle in particles[first:last]])
+            if shifts is not None:
+                centres += shifts[first:last]
+            for kernelFunction, centre in zip(kernelFunctions[first:last], centres):
+                kernelFunction.moveTo(centre)
 
         mapChunksInParallel(range(len(particles)), moveChunk)
 
@@ -461,8 +461,9 @@ class KDBinOrganizedParticleManager(BaseParticleManager):
             first, last = particleIndices[0], particleIndices[-1] + 1
             particleChunk = particles[first:last]
 
+            atleast_2d = np.atleast_2d  # looked up once: a function of a module is an object all threads share
             evaluationPointsOfParticles = [
-                np.atleast_2d(particle.getEvaluationCoordinates()) for particle in particleChunk
+                atleast_2d(particle.getEvaluationCoordinates()) for particle in particleChunk
             ]
             firstPointOfParticle = np.cumsum(
                 [0] + [len(points) for points in evaluationPointsOfParticles], dtype=np.intp
