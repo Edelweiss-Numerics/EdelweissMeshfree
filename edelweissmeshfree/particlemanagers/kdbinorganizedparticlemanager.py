@@ -233,15 +233,14 @@ class KDBinOrganizedParticleManager(BaseParticleManager):
         Every box is grown by the skin on all sides: a search then reports the kernel functions that cover a particle
         *or come within the skin of doing so*, which is what allows a later increment to reuse the answer."""
 
-        kernelFunctions, dim = self._kernelFunctionsInLabelOrder, self._dimension
-        lowerCorners, upperCorners = np.empty((len(kernelFunctions), dim)), np.empty((len(kernelFunctions), dim))
+        def boxesOfChunk(kernelFunctions) -> NDArray[np.float64]:
+            return np.array([kernelFunction.getBoundingBox() for kernelFunction in kernelFunctions])
 
-        def boxesOfChunk(kernelIndices) -> None:
-            for k in kernelIndices:
-                lower, upper = kernelFunctions[k].getBoundingBox()
-                lowerCorners[k], upperCorners[k] = lower[:dim], upper[:dim]
-
-        mapChunksInParallel(range(len(kernelFunctions)), boxesOfChunk)
+        # nKernelFunctions x (lower corner, upper corner) x dimension
+        boxes = np.empty((0, 2, self._dimension))
+        if self._kernelFunctionsInLabelOrder:
+            boxes = np.concatenate(mapChunksInParallel(self._kernelFunctionsInLabelOrder, boxesOfChunk))
+        lowerCorners, upperCorners = boxes[:, 0, : self._dimension], boxes[:, 1, : self._dimension]
 
         skin = self._neighbourListSkin
         self._theBins = BinsOfKernelFunctions(lowerCorners - skin, upperCorners + skin)
@@ -287,20 +286,30 @@ class KDBinOrganizedParticleManager(BaseParticleManager):
         return len(self._particlesWithChangedKernelFunctions) > 0
 
     def _moveKernelFunctionsToTheirParticles(self) -> None:
-        """Move every kernel function onto the centre of the particle it is bonded to."""
+        """Move every kernel function onto the centre of the particle it is bonded to, shifted by a random fraction of
+        the size of the particle if asked for; chunk by chunk, in parallel."""
+
+        if not self._particles:
+            return
 
         self._journal.message("Updating kernel function positions...", "ParticleManager")
+        particles, kernelFunctions = self._particles, self._meshfreeKernelFunctions
+        shiftFraction = self._randomlyShiftPartliceShapeFunctions
+        shifts = None
+        if isinstance(shiftFraction, float):
+            # drawn at once, in the order of the particles: the same shifts for any number of threads
+            randomNumbers = np.random.rand(len(particles), self._dimension)
+            shifts = (randomNumbers - 0.5) * shiftFraction * self._sizesOfParticles[:, None]
 
-        shift = isinstance(self._randomlyShiftPartliceShapeFunctions, float)
-        for particle, kernelFunction, size in zip(
-            self._particles, self._meshfreeKernelFunctions, self._sizesOfParticles
-        ):
-            particleCoordinates = particle.getCenterCoordinates()
-            if shift:
-                particleCoordinates += (
-                    (np.random.rand(self._dimension) - 0.5) * self._randomlyShiftPartliceShapeFunctions * size
-                )
-            kernelFunction.moveTo(particleCoordinates)
+        def moveChunk(particleIndices) -> None:
+            first, last = particleIndices.start, particleIndices.stop
+            centres = np.array([particle.getCenterCoordinates() for particle in particles[first:last]])
+            if shifts is not None:
+                centres += shifts[first:last]
+            for kernelFunction, centre in zip(kernelFunctions[first:last], centres):
+                kernelFunction.moveTo(centre)
+
+        mapChunksInParallel(range(len(particles)), moveChunk)
 
     def _allocateMotionTrackingBuffers(self) -> None:
         """Lay out the contiguous buffers the motion criterion works in.
@@ -334,8 +343,9 @@ class KDBinOrganizedParticleManager(BaseParticleManager):
         dim = self._dimension
 
         def gatherChunk(particleIndices) -> None:
+            atleast_2d = np.atleast_2d  # looked up once per chunk, see the page "Parallelization" of EdelweissFE
             for i in particleIndices:
-                coordinates = np.atleast_2d(particles[i].getEvaluationCoordinates())
+                coordinates = atleast_2d(particles[i].getEvaluationCoordinates())
                 destination[firstCoordinate[i] : firstCoordinate[i + 1], :] = coordinates[:, :dim]
 
         mapChunksInParallel(range(len(particles)), gatherChunk)
@@ -454,11 +464,12 @@ class KDBinOrganizedParticleManager(BaseParticleManager):
         particles = self._particles
 
         def searchChunk(particleIndices) -> _KernelFunctionsOfAChunk:
-            first, last = particleIndices[0], particleIndices[-1] + 1
+            first, last = particleIndices.start, particleIndices.stop
             particleChunk = particles[first:last]
 
+            atleast_2d = np.atleast_2d  # looked up once per chunk, see the page "Parallelization" of EdelweissFE
             evaluationPointsOfParticles = [
-                np.atleast_2d(particle.getEvaluationCoordinates()) for particle in particleChunk
+                atleast_2d(particle.getEvaluationCoordinates()) for particle in particleChunk
             ]
             firstPointOfParticle = np.cumsum(
                 [0] + [len(points) for points in evaluationPointsOfParticles], dtype=np.intp
@@ -472,9 +483,22 @@ class KDBinOrganizedParticleManager(BaseParticleManager):
                 )
             firstKernelAtLastSearch, kernelsAtLastSearch = self._kernelsOfChunkAtLastSearch(first, last)
 
-            # Compared as lists of Python ints: slicing and comparing a list costs far less per particle than comparing
-            # small NumPy arrays. Each chunk converts only its own part, so no thread takes references to ints that
-            # another thread created (in free-threaded Python, every such reference is an atomic operation).
+            # before the first search the record is empty, and equals a chunk in which nothing was found: such a chunk
+            # must reach the error below
+            isRecorded = len(kernelsAtLastSearch) > 0
+            if (
+                isRecorded
+                and np.array_equal(kernelsOfParticles, kernelsAtLastSearch)
+                and np.array_equal(firstKernelOfParticle, firstKernelAtLastSearch)
+            ):  # no particle of the chunk has new kernel functions, as in most chunks
+                for particle in particleChunk:
+                    particle.updateShapeFunctions()
+                return _KernelFunctionsOfAChunk(firstKernelOfParticle, kernelsOfParticles, [])
+
+            # Compared particle by particle, as lists of Python ints: slicing and comparing a list costs far less per
+            # particle than comparing small NumPy arrays. Each chunk converts only its own part, so no thread takes
+            # references to ints that another thread created (in free-threaded Python, every such reference is an
+            # atomic operation).
             found, firstFound = kernelsOfParticles.tolist(), firstKernelOfParticle.tolist()
             atLastSearch, firstAtLastSearch = kernelsAtLastSearch.tolist(), firstKernelAtLastSearch.tolist()
 
@@ -504,6 +528,9 @@ class KDBinOrganizedParticleManager(BaseParticleManager):
         self._particlesWithChangedKernelFunctions = [
             particle for chunk in resultsOfChunks for particle in chunk.particlesWithChangedKernelFunctions
         ]
+        if not self._particlesWithChangedKernelFunctions:
+            return  # what was found is the record of the last search
+
         self._kernelsOfParticlesAtLastSearch = np.concatenate([chunk.kernelsOfParticles for chunk in resultsOfChunks])
         # the offsets of a chunk start at 0; the offsets of all particles are the cumulative numbers of kernel functions
         numbersOfKernels = np.concatenate([np.diff(chunk.firstKernelOfParticle) for chunk in resultsOfChunks])

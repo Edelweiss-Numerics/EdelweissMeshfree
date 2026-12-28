@@ -33,7 +33,6 @@ from types import SimpleNamespace
 
 import numpy as np
 from edelweissfe.numerics.dofvector import DofVector
-from edelweissfe.numerics.scatterdofvector import ScatterDofVectorTemplate
 from edelweissfe.sets.nodeset import NodeSet
 
 from edelweissmeshfree.models.mpmdiscretesystem import (
@@ -59,9 +58,13 @@ class _LocationsOfOneDofPerParticle:
         self.particles = particles
         self.cells = []
         self.cellElements = []
-        self.ofEntity = {particle: np.array([index]) for index, particle in enumerate(particles)}
-        self.numbering = SimpleNamespace(idcsOfFieldsInDofVector={"displacement": np.arange(len(particles))})
-        self.scatterTemplate = ScatterDofVectorTemplate(self.ofEntity, len(particles))
+        self.ofEntity = {particle: np.array([index], dtype=np.int32) for index, particle in enumerate(particles)}
+        self.numbering = SimpleNamespace(
+            nDof=len(particles), idcsOfFieldsInDofVector={"displacement": slice(0, len(particles))}
+        )
+
+    def ofEntities(self, particles: list) -> list[np.ndarray]:
+        return [self.ofEntity[particle] for particle in particles]
 
     def constructDofVector(self) -> DofVector:
         return DofVector(len(self.ofEntity), self)
@@ -79,6 +82,6 @@ def test_a_node_without_inertia_gets_no_mass():
         None,
     )
 
-    M = system.assembleLumpedMassOfEntitiesWithOwnInertia(lambda entities, work: work(entities))
+    M = system.assembleLumpedMassOfEntitiesWithOwnInertia(lambda entities, work: [work(entities)])
 
     np.testing.assert_array_equal(M, [1.0, 0.0, 0.0, 0.25, 10.0 * COEFFICIENT_AT_ROUND_OFF])

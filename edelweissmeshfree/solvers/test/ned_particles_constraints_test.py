@@ -90,11 +90,11 @@ def _gradientOfTheSignedDistance(x):
 #: name -> a function building, from the model, a constraint that acts in an explicit analysis
 ACTING = {
     "ParticlePenaltyCartesianBoundaryConstraintExplicit": lambda model: (
-        ParticlePenaltyCartesianBoundaryConstraintExplicit("constraint", _particle(), 1, BOUNDARY, model)
+        ParticlePenaltyCartesianBoundaryConstraintExplicit("constraint", [_particle()], 1, BOUNDARY, model)
     ),
     "ParticlePenaltyContactImplicitSurfaceConstraintExplicit": lambda model: (
         ParticlePenaltyContactImplicitSurfaceConstraintExplicit(
-            "constraint", _particle(), _signedDistanceBelowTheBoundary, _gradientOfTheSignedDistance, model
+            "constraint", [_particle()], _signedDistanceBelowTheBoundary, _gradientOfTheSignedDistance, model
         )
     ),
     "ParticlePenaltyContactCartesianBoundaryConstraint": lambda model: (

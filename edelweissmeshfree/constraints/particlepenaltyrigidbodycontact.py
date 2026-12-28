@@ -10,9 +10,7 @@ from edelweissmeshfree.constraints.base.mpmconstraintbase import MPMConstraintBa
 from edelweissmeshfree.constraints.base.penaltyspringsexplicit import (
     GRADIENT_WITHOUT_DIRECTION,
 )
-from edelweissmeshfree.constraints.base.pointsofparticles import (
-    pointsOfParticleAtLocation,
-)
+from edelweissmeshfree.constraints.base.pointsofparticles import pointsAtLocation
 from edelweissmeshfree.models.mpmmodel import MPMModel
 from edelweissmeshfree.particles.base.baseparticle import (
     BaseParticle,
@@ -90,8 +88,10 @@ class ParticlePenaltyContactImplicitSurfaceConstraint(MPMConstraintBase):
 
         self.reactionForce = 0.0
 
+        pointsOf = pointsAtLocation(location, faceIDs, vertexIDs)
+
         def _getConstraintLocations():
-            return pointsOfParticleAtLocation(particle, location, faceIDs, vertexIDs)
+            return pointsOf(particle)
 
         self._getConstraintLocations = _getConstraintLocations
         self._constrained_points = self._getConstraintLocations()

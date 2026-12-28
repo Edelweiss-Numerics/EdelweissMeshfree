@@ -65,16 +65,17 @@ second bin of the middle row, which lists ``A`` and ``B``: they are its only can
    |         |         |         |         |
    +---------+---------+---------+---------+
 
-The particles are searched in chunks on the thread pool, and two things make that pay off:
+The bins are filled by rows of bins (the bins along the first dimension), each row by one thread, so that no two threads
+write to the same bin. The particles are searched in chunks on the thread pool, and two things make that pay off:
 
 - The loops of steps 1 and 2 run in compiled code (``binsofkernelfunctions.pyx``): they visit every evaluation point and
   its candidates in every increment, and a few interpreted operations per point would cost more than all the rest of
   an explicit increment.
-- Python objects are touched only for the particles whose kernel functions changed. In free-threaded Python, every
-  reference a worker thread takes to an object created by another thread is an atomic operation on that object, and
-  building new lists of the kernel functions for all particles in every increment takes *longer* with more threads.
-  So the search compares numbers, and a Marmot particle updates its shape functions with the kernel functions Marmot
-  holds, without a Python object.
+- The kernel functions, Python objects all threads share, are touched only for the particles whose kernel functions
+  changed: a loop that takes references to shared objects for every particle does not become faster with more threads
+  (page "Parallelization" of EdelweissFE, "What all threads share"). So the search compares numbers, first those of a
+  whole chunk of particles and only if they differ those of each particle, and a Marmot particle updates its shape
+  functions with the kernel functions Marmot holds, without a Python object.
 
 What remains of the update is mostly the evaluation of the shape functions, in Marmot, which no search can save.
 

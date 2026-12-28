@@ -40,7 +40,7 @@ from edelweissmeshfree.models.mpmdiscretesystem import (
 def serially(entities, work):
     """The loop over the chunks of independent entities, in one chunk."""
 
-    work(entities)
+    return [work(entities)]
 
 
 def estimateOfTheSystem(

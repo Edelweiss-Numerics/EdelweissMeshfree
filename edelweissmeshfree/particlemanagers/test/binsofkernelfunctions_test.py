@@ -40,6 +40,7 @@ import itertools
 import numpy as np
 import pytest
 
+from edelweissmeshfree.particlemanagers import binsofkernelfunctions
 from edelweissmeshfree.particlemanagers.binsofkernelfunctions import (
     BinsOfKernelFunctions,
 )
@@ -66,6 +67,21 @@ def test_every_kernel_is_in_exactly_the_bins_its_box_overlaps(dimension):
 
     for binIndex, kernelsInBin in enumerate(expected):
         assert bins.kernelsInBin(binIndex).tolist() == kernelsInBin
+
+
+@pytest.mark.parametrize("dimension", [1, 2, 3])
+def test_several_threads_sort_the_kernels_as_one_does(dimension, monkeypatch):
+    """Few kernel functions are sorted by one thread. Shared out in small slices, they come into the same bins, in the
+    same order."""
+
+    boxes = _boxes(dimension, 200, np.random.default_rng(30 + dimension))
+    byOneThread = BinsOfKernelFunctions(*boxes)
+    monkeypatch.setattr(binsofkernelfunctions, "KERNELS_PER_SLICE", 7)
+    monkeypatch.setenv("OMP_NUM_THREADS", "4")
+    byFourThreads = BinsOfKernelFunctions(*boxes)
+
+    for binIndex in range(int(np.prod(byOneThread.numberOfBins))):
+        np.testing.assert_array_equal(byFourThreads.kernelsInBin(binIndex), byOneThread.kernelsInBin(binIndex))
 
 
 @pytest.mark.parametrize("dimension", [1, 2, 3])

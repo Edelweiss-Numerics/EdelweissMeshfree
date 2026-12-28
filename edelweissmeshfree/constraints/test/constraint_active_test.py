@@ -76,11 +76,11 @@ CONTACTS = {
         )
     ),
     "ParticlePenaltyCartesianBoundaryConstraintExplicit": lambda particle, model: (
-        ParticlePenaltyCartesianBoundaryConstraintExplicit("contact", particle, 1, BOUNDARY, model)
+        ParticlePenaltyCartesianBoundaryConstraintExplicit("contact", [particle], 1, BOUNDARY, model)
     ),
     "ParticlePenaltyContactImplicitSurfaceConstraintExplicit": lambda particle, model: (
         ParticlePenaltyContactImplicitSurfaceConstraintExplicit(
-            "contact", particle, _signedDistanceBelowTheBoundary, _gradientOfTheSignedDistance, model
+            "contact", [particle], _signedDistanceBelowTheBoundary, _gradientOfTheSignedDistance, model
         )
     ),
 }

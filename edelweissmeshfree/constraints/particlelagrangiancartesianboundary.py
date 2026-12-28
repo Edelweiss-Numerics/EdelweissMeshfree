@@ -10,9 +10,7 @@ from edelweissmeshfree.constraints.base.movingcartesianboundary import (
     MovingCartesianBoundary,
 )
 from edelweissmeshfree.constraints.base.mpmconstraintbase import MPMConstraintBase
-from edelweissmeshfree.constraints.base.pointsofparticles import (
-    pointsOfParticleAtLocation,
-)
+from edelweissmeshfree.constraints.base.pointsofparticles import pointsAtLocation
 from edelweissmeshfree.models.mpmmodel import MPMModel
 from edelweissmeshfree.particles.base.baseparticle import BaseParticle
 
@@ -120,8 +118,10 @@ class ParticleLagrangianContactCartesianBoundaryConstraint(MPMConstraintBase):
 
         self._boundary = MovingCartesianBoundary(boundaryPosition, velocity)
 
+        pointsOf = pointsAtLocation(location, faceID, vertexID)
+
         def _getConstraintLocation():
-            [constraintLocation] = pointsOfParticleAtLocation(particle, location, faceID, vertexID)
+            [constraintLocation] = pointsOf(particle)
             return constraintLocation
 
         self._getConstraintLocation = _getConstraintLocation

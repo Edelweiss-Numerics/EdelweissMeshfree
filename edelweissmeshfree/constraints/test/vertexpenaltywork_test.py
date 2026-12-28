@@ -152,7 +152,10 @@ def _supportWorkAndEnergy(particleType, heldPoints: str, linearized: bool) -> tu
         **namesOfThePoints,
     )
     support.updateConnectivity(model)
-    return _workAndEnergyOverACycle(support, particle, pointsOf=pointsOf)
+    # the support takes its points from the last update, which the explicit solver makes after every motion
+    return _workAndEnergyOverACycle(
+        support, particle, update=lambda: support.updateConnectivity(model), pointsOf=pointsOf
+    )
 
 
 @pytest.mark.parametrize("heldPoints", HELD_POINTS)

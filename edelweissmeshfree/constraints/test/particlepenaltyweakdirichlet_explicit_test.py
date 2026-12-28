@@ -29,6 +29,10 @@ def _support(particle, constrain="center", faceIDs=None) -> ParticlePenaltyWeakD
 
 
 def _evaluate(support) -> np.ndarray:
+    """The residual contribution of the support where the particles are now: as the solver does after every motion, the
+    connectivity is updated first."""
+
+    support.updateConnectivity(None)
     P = np.zeros(support.nDof)
     support.computeKernelsExplicit(np.zeros(support.nDof), np.zeros(support.nDof), P, None)
     return P.reshape(-1, 2)

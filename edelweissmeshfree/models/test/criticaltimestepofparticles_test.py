@@ -47,7 +47,7 @@ def _isStable(model, dt: float, nIncrements: int = 400) -> bool:
     particles' momentum; unstable if the nodal velocity grows by 1e3."""
     system = model.buildDiscreteSystem()
     particles = system.particles
-    M = np.asarray(system.assembleLumpedMassOfEntitiesWithOwnInertia(lambda entities, work: work(entities)))
+    M = np.asarray(system.assembleLumpedMassOfEntitiesWithOwnInertia(lambda entities, work: [work(entities)]))
     Minv = np.where(M > 0.0, 1.0 / np.where(M > 0.0, M, 1.0), 0.0)
     ofEntity = system.locations.ofEntity
 

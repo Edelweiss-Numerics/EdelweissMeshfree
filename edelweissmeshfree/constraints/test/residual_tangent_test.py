@@ -57,6 +57,9 @@ from edelweissfe.utils.residualtangentcheck import (
 )
 from edelweissfe.variables.scalarvariable import ScalarVariable
 
+from edelweissmeshfree.constraints.base.penaltyspringsexplicit import (
+    PenaltySpringsOnPointsOfParticlesExplicit,
+)
 from edelweissmeshfree.constraints.explicit.particlepenaltycartesianboundaryexplicit import (
     ParticleExplicitPenaltyCartesianBoundaryConstraintFactory,
     ParticlePenaltyCartesianBoundaryConstraintExplicit,
@@ -508,13 +511,20 @@ def assertTheBoundIsTheOneOfTheTangentOfTheTwin(explicit, implicit):
     np.testing.assert_allclose(bound, np.abs(KImplicit) @ weights, rtol=1e-13)
 
 
+def _particleArgumentOf(constraintType, particle):
+    """What a contact is made with for one particle: an explicit contact holds many particles, an implicit one one."""
+
+    isExplicit = issubclass(constraintType, PenaltySpringsOnPointsOfParticlesExplicit)
+    return [particle] if isExplicit else particle
+
+
 def test_explicit_cartesian_boundary_acts_like_the_implicit_one(model):
     """At the start of an increment (no displacement yet), the explicit penalty boundary adds the residual
     contribution its implicit counterpart adds, so it follows the same sign rule."""
 
     explicitParticle = _movedParticle((0.8, 0.65))
     explicit = ParticlePenaltyCartesianBoundaryConstraintExplicit(
-        "explicit", explicitParticle, 1, 0.75, model, penaltyParameter=PENALTY
+        "explicit", [explicitParticle], 1, 0.75, model, penaltyParameter=PENALTY
     )
     implicitParticle = _movedParticle((0.8, 0.65))
     implicit = ParticlePenaltyContactCartesianBoundaryConstraint(
@@ -548,7 +558,7 @@ def test_explicit_surface_contact_acts_like_the_implicit_one(model):
             _connected(
                 constraintType(
                     "c",
-                    particle,
+                    _particleArgumentOf(constraintType, particle),
                     distance,
                     gradient,
                     model,
@@ -578,9 +588,9 @@ def test_explicit_surface_contact_acts_like_the_implicit_one(model):
 )
 def test_an_explicit_constraint_refuses_an_implicit_analysis(constraintType, model):
     if constraintType is ParticlePenaltyCartesianBoundaryConstraintExplicit:
-        constraint = constraintType("c", _movedParticle((0.8, 0.65)), 1, 0.75, model)
+        constraint = constraintType("c", [_movedParticle((0.8, 0.65))], 1, 0.75, model)
     else:
-        constraint = constraintType("c", _movedParticle((0.8, 0.65)), *_circle((0.95, 0.8), 0.2), model)
+        constraint = constraintType("c", [_movedParticle((0.8, 0.65))], *_circle((0.95, 0.8), 0.2), model)
     _connected(constraint, model)
 
     zero = np.zeros(constraint.nDof)
@@ -599,8 +609,146 @@ def test_an_explicit_contact_refuses_a_location_without_points(location, ids, mo
 
     with pytest.raises(ValueError, match="location"):
         ParticlePenaltyContactImplicitSurfaceConstraintExplicit(
-            "c", _movedParticle((0.8, 0.65)), *_circle((0.95, 0.8), 0.2), model, location=location, **ids
+            "c", [_movedParticle((0.8, 0.65))], *_circle((0.95, 0.8), 0.2), model, location=location, **ids
         )
+
+
+@pytest.mark.parametrize("linearized", [False, True], ids=["N", "G"])
+@pytest.mark.parametrize("obstacle", ["boundary", "surface"])
+def test_an_explicit_contact_of_many_particles_acts_like_one_contact_per_particle(obstacle, linearized, model):
+    """One constraint for five particles gives the force, the reaction and the bounds of the stiffness, at the state and
+    over the next increment, that five constraints of one particle each give together, node by node: every particle has
+    nodes of its own choice, named in an order that is not the one of their labels. The obstacle fills y > 0.5, a
+    boundary, or a surface given by its signed distance. Moved, two particles have penetrated it with some of their
+    vertices, one closes only within the next increment, one stays apart, and one is out of reach. This one is as far
+    from the obstacle as the one that stays apart; only its smaller size takes it out of reach. The boundary also holds
+    the particles on its other side: there, the second one starts above it."""
+
+    if obstacle == "boundary":
+        contactType, geometry, startOfTheSecond = (
+            ParticlePenaltyCartesianBoundaryConstraintExplicit, (1, 0.5), ((0.6, 0.58), (0.01, -0.06)),
+        )  # fmt: skip
+    else:
+        contactType = ParticlePenaltyContactImplicitSurfaceConstraintExplicit
+        geometry, startOfTheSecond = (lambda x: 0.5 - x[1], lambda x: np.array([0.0, -1.0])), (
+            (0.6, 0.42),
+            (0.01, 0.06),
+        )
+    startsAndMotions = [
+        ((0.3, 0.42), (0.0, 0.05)),
+        startOfTheSecond,
+        ((0.7, 0.42), (0.0, 0.02)),
+        ((0.2, 0.34), (0.01, 0.0)),
+        ((0.8, 0.34), (0.0, 0.0)),
+    ]
+    volumes = [0.01, 0.02, 0.01, 0.01, 0.0001]
+    nodesOfParticles = [
+        [GRID[i] for i in numbers] for numbers in ([4, 0, 3, 1], [5, 1, 8], [2, 7, 4, 5], [3, 0], [8, 7])
+    ]
+
+    def moved(makeContacts):
+        particles = [
+            ParticleStandIn(nodes, center, _square(center, 0.05), volume=volume)
+            for nodes, (center, _), volume in zip(nodesOfParticles, startsAndMotions, volumes)
+        ]
+        contacts = makeContacts(particles)
+        for particle, (_, motion) in zip(particles, startsAndMotions):
+            particle.center += motion
+            particle.vertices += motion
+        return [_connected(contact, model) for contact in contacts]
+
+    def contactOf(particles):
+        return contactType(
+            "c", particles, *geometry, model, "vertex", vertexIDs=[0, 1, 2, 3], penaltyParameter=PENALTY,
+            interpolationLinearizedAboutCenter=linearized,
+        )  # fmt: skip
+
+    [ofAll] = moved(lambda particles: [contactOf(particles)])
+    ofEach = moved(lambda particles: [contactOf([particle]) for particle in particles])
+    assert [contact.withinReach for contact in ofEach] == [True, True, True, True, False]
+    assert ofAll.nodes == sorted({node for nodes in nodesOfParticles for node in nodes}, key=lambda node: node.label)
+
+    weightsOfNodes = np.random.default_rng(3).uniform(0.5, 2.0, (len(GRID), 2))
+
+    def forceAndBoundsAtTheNodesOfTheGrid(contact):
+        zero = np.zeros(contact.nDof)
+        nodes = [GRID.index(node) for node in contact.nodes]
+        towardsTheObstacle = NextIncrement(
+            np.tile((0.0, 0.02), len(nodes)), np.tile((0.001, 0.0), len(nodes)), TIMESTEP
+        )
+        force, bound, boundOverTheNextIncrement = np.zeros((3, contact.nDof))
+        contact.computeKernelsExplicit(zero, zero, force, TIMESTEP)
+        contact.addBoundOfAbsoluteStiffnessTimes(zero, zero, weightsOfNodes[nodes].ravel(), bound, TIMESTEP)
+        contact.addBoundOfAbsoluteStiffnessTimes(
+            zero, zero, weightsOfNodes[nodes].ravel(), boundOverTheNextIncrement, TIMESTEP, towardsTheObstacle
+        )
+        atTheGrid = np.zeros((3, len(GRID), 2))
+        atTheGrid[:, nodes] = np.reshape((force, bound, boundOverTheNextIncrement), (3, -1, 2))
+        return atTheGrid
+
+    activeContacts = [contact for contact in ofEach if contact.active]
+    sumOverTheParticles = np.sum([forceAndBoundsAtTheNodesOfTheGrid(contact) for contact in activeContacts], axis=0)
+    ofAllAtTheGrid = force, bound, boundOverTheNextIncrement = forceAndBoundsAtTheNodesOfTheGrid(ofAll)
+    assert np.any(force) and boundOverTheNextIncrement.sum() > bound.sum() > 0.0
+    np.testing.assert_allclose(ofAllAtTheGrid, sumOverTheParticles, rtol=1e-12, atol=1e-9)
+    assert ofAll.reactionForce == pytest.approx(sum(contact.reactionForce for contact in activeContacts), rel=1e-12)
+
+
+def test_an_explicit_contact_evaluates_only_the_particles_within_reach_and_once(model):
+    """The interpolation vectors are evaluated once per configuration, for the force and the bound of the stiffness, and
+    only for the points of the particles that have the obstacle within reach: a point far from it may lie where too few
+    kernel functions reach, and has no vector then."""
+
+    evaluated = []
+
+    class Particle(ParticleStandIn):
+        def getInterpolationVector(self, coordinates):
+            evaluated.append(coordinates[1])
+            return super().getInterpolationVector(coordinates)
+
+    near, far = [Particle(GRID, center, _square(center, 0.05)) for center in ((0.5, 0.42), (0.5, 0.1))]
+    contact = ParticlePenaltyCartesianBoundaryConstraintExplicit(
+        "c",
+        [far, near],
+        1,
+        0.5,
+        model,
+        "vertex",
+        vertexIDs=[0, 1, 2, 3],
+        penaltyParameter=PENALTY,
+        doProximityCheck=True,
+        proximityFactor=0.1,  # of the edge of a cube of the volume of a particle, here 1
+    )
+    near.vertices += (0.0, 0.05)
+    _connected(contact, model)
+
+    zero = np.zeros(contact.nDof)
+    P, bound = np.zeros(contact.nDof), np.zeros(contact.nDof)
+    contact.computeKernelsExplicit(zero, zero, P, TIMESTEP)
+    contact.addBoundOfAbsoluteStiffnessTimes(zero, zero, np.ones(contact.nDof), bound, TIMESTEP)
+    assert np.any(P) and np.any(bound)
+    assert len(evaluated) == 4 and min(evaluated) > 0.4
+
+
+def test_a_surface_gets_one_explicit_contact_per_face(model):
+    """The factory makes one contact for all particles of a face of the surface, named after the face, and none for a
+    face without particles."""
+
+    particles = [_movedParticle((0.8, 0.65)), _movedParticle((0.6, 0.65))]
+    surface = EntityBasedSurface("surface", {1: particles, 3: particles[:1], 4: []})
+
+    contacts = ParticleExplicitPenaltyCartesianBoundaryConstraintFactory(
+        "wall", 0.9, 1, surface, "displacement", model, penaltyParameter=PENALTY
+    )
+
+    assert list(contacts) == [contact.name for contact in contacts.values()] == ["wall_face1", "wall_face3"]
+    for contact, numberOfParticles in zip(contacts.values(), (2, 1)):
+        assert len(contact._points.particles) == numberOfParticles
+
+
+def test_an_explicit_contact_without_particles_is_refused(model):
+    with pytest.raises(ValueError, match="no particles"):
+        ParticlePenaltyCartesianBoundaryConstraintExplicit("c", [], 1, 0.5, model)
 
 
 #: Obstacles, as a signed distance and its gradient, that the point (0.8, 0.65) has penetrated and that push it in no
@@ -621,7 +769,7 @@ def test_a_penetrating_point_whose_gap_has_no_gradient_gets_no_spring(obstacle, 
     constraint = _connected(
         ParticlePenaltyContactImplicitSurfaceConstraintExplicit(
             "c",
-            _movedParticle((0.8, 0.65)),
+            [_movedParticle((0.8, 0.65))],
             *OBSTACLES_WITHOUT_A_DIRECTION[obstacle],
             model,
             penaltyParameter=PENALTY,
@@ -650,10 +798,10 @@ def test_over_the_next_increment_an_explicit_contact_bounds_a_point_that_could_c
 
     particle = _movedParticle((0.8, 0.65))
     if constraintType is ParticlePenaltyCartesianBoundaryConstraintExplicit:
-        constraint = constraintType("c", particle, 1, 0.75, model, penaltyParameter=PENALTY)
+        constraint = constraintType("c", [particle], 1, 0.75, model, penaltyParameter=PENALTY)
     else:
         constraint = constraintType(
-            "c", particle, *_circle((0.8, 0.95), 0.2), model, penaltyParameter=PENALTY, doProximityCheck=False
+            "c", [particle], *_circle((0.8, 0.95), 0.2), model, penaltyParameter=PENALTY, doProximityCheck=False
         )
     _connected(constraint, model)
 
@@ -689,7 +837,7 @@ def test_over_the_next_increment_a_moving_cartesian_boundary_reaches_a_point_at_
 
     constraint = _connected(
         ParticlePenaltyCartesianBoundaryConstraintExplicit(
-            "c", _movedParticle((0.8, 0.65)), 1, 0.75, model, velocity=-0.2, penaltyParameter=PENALTY
+            "c", [_movedParticle((0.8, 0.65))], 1, 0.75, model, velocity=-0.2, penaltyParameter=PENALTY
         ),
         model,
     )
@@ -721,7 +869,7 @@ def test_over_the_next_increment_a_point_that_passes_inside_a_curved_surface_has
     particle = _movedParticle(center)
     constraint = _connected(
         ParticlePenaltyContactImplicitSurfaceConstraintExplicit(
-            "c", particle, *circle, model, penaltyParameter=PENALTY, doProximityCheck=False
+            "c", [particle], *circle, model, penaltyParameter=PENALTY, doProximityCheck=False
         ),
         model,
     )
@@ -801,7 +949,15 @@ def test_a_moving_cartesian_boundary_moves_with_its_velocity_over_the_total_time
     def constraintOf(constraintType, **options):
         return _connected(
             _withMultipliers(
-                constraintType("c", _movedParticle((0.8, 0.65)), 1, 0.75, model, velocity=-0.1, **options)
+                constraintType(
+                    "c",
+                    _particleArgumentOf(constraintType, _movedParticle((0.8, 0.65))),
+                    1,
+                    0.75,
+                    model,
+                    velocity=-0.1,
+                    **options,
+                )
             ),
             model,
         )
@@ -852,7 +1008,10 @@ def test_a_moving_cartesian_boundary_takes_its_reach_along(constraintType, model
 
     particle = _movedParticle((0.8, 0.65))
     constraint = _connected(
-        constraintType("c", particle, 1, 3.75, model, velocity=-1.0, penaltyParameter=PENALTY), model
+        constraintType(
+            "c", _particleArgumentOf(constraintType, particle), 1, 3.75, model, velocity=-1.0, penaltyParameter=PENALTY
+        ),
+        model,
     )
     assert not constraint.withinReach
 
@@ -869,7 +1028,12 @@ def test_a_moving_cartesian_boundary_that_moves_away_is_out_of_reach(constraintT
     """The boundary starts 0.1 above the particle's center, within reach, and moves up with the velocity 1: at the
     time 3 it is out of reach, and the constraint takes no part."""
 
-    constraint = _connected(constraintType("c", _movedParticle((0.8, 0.65)), 1, 0.75, model, velocity=1.0), model)
+    constraint = _connected(
+        constraintType(
+            "c", _particleArgumentOf(constraintType, _movedParticle((0.8, 0.65))), 1, 0.75, model, velocity=1.0
+        ),
+        model,
+    )
     assert constraint.withinReach
 
     model.time = 3.0
@@ -885,7 +1049,9 @@ def test_a_moving_cartesian_boundary_created_later_holds_the_particle_on_the_sid
     model.time = 2.5
     for constraintType in PENALTY_BOUNDARIES:
         particle = _movedParticle((0.8, 0.65))
-        constraint = constraintType("c", particle, 1, 0.25, model, velocity=0.2, penaltyParameter=PENALTY)
+        constraint = constraintType(
+            "c", _particleArgumentOf(constraintType, particle), 1, 0.25, model, velocity=0.2, penaltyParameter=PENALTY
+        )
         particle.center[:] = (0.8, 0.85)
         _connected(constraint, model)
         assert _forceOfTheBoundaryAt(constraint, 2.5) == pytest.approx(PENALTY * 0.1, rel=1e-10)

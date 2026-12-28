@@ -188,3 +188,28 @@ def test_a_particle_beyond_every_support_is_reported():
 
     with pytest.raises(ValueError, match="no associated kernel functions"):
         manager.updateConnectivity()
+
+
+@pytest.mark.parametrize("nThreads", _threads)
+def test_particles_that_all_lie_beyond_every_support_are_reported(nThreads, monkeypatch):
+    """Nothing is found for any particle, which equals the empty record before the first search, but is no answer."""
+
+    monkeypatch.setenv("OMP_NUM_THREADS", nThreads)
+    kernels, particles = _model(np.random.default_rng(3))
+    for particle in particles:
+        particle.points += 100.0
+    manager = KDBinOrganizedParticleManager(ParticleKernelDomain(particles, kernels), 2, Journal(verbose=False))
+
+    with pytest.raises(ValueError, match="no associated kernel functions"):
+        manager.updateConnectivity()
+
+
+@pytest.mark.parametrize("nThreads", _threads)
+def test_a_domain_without_particles_and_kernel_functions_has_nothing_to_connect(nThreads, monkeypatch):
+    monkeypatch.setenv("OMP_NUM_THREADS", nThreads)
+
+    manager = KDBinOrganizedParticleManager(
+        ParticleKernelDomain([], []), 2, Journal(verbose=False), bondParticlesToKernelFunctions=True
+    )
+
+    assert not manager.updateConnectivity()
