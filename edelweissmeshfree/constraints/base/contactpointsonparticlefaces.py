@@ -138,13 +138,19 @@ import numpy as np
 from edelweissfe.constraints.base.contactpoints import ContactPoints, circumferenceAt
 from edelweissfe.generators.surfaceelementgenerator import canonicalParentFace
 from edelweissfe.models.femodel import FEModel
-from edelweissfe.numerics.parallelizationutilities import mapChunksInParallel
+from edelweissfe.numerics.parallelizationutilities import (
+    forEachSliceInParallel,
+    mapChunksInParallel,
+)
 from edelweissfe.utils.isoparametricshapes import shapeFunctionsAndDerivatives
 from scipy.sparse import csr_matrix
 
 from edelweissmeshfree.constraints.base.pointsofparticles import (
     locateTheNodesOfParticles,
 )
+
+#: The faces are evaluated in slices of this many.
+FACES_PER_SLICE = 4096
 
 #: The vertices of each face of a particle, in the Abaqus numbering of the faces (face ID 1 first) that Marmot's
 #: particles and the generators of EdelweissMeshfree use; by the number of vertices of the particle. They are the
@@ -334,10 +340,11 @@ class ContactPointsOnParticleFaces(ContactPoints):
 
         return np.concatenate(mapChunksInParallel(self._particles, verticesOfChunk))
 
-    def _coordinatesOfFaceVertices(self, verticesOfParticles: np.ndarray) -> np.ndarray:
-        """The current vertices of each face, (nFaces, nFaceVertices, nDim)."""
+    def _coordinatesOfFaceVertices(self, verticesOfParticles: np.ndarray, faces: slice = slice(None)) -> np.ndarray:
+        """The current vertices of each face, or of some of the faces, (nFaces, nFaceVertices, nDim)."""
 
-        return np.take_along_axis(verticesOfParticles[self._particleOfFace], self._verticesOfFace[:, :, None], axis=1)
+        verticesOfParticleOfFace = verticesOfParticles[self._particleOfFace[faces]]
+        return np.take_along_axis(verticesOfParticleOfFace, self._verticesOfFace[faces, :, None], axis=1)
 
     def _jacobians(self, faceVertices: np.ndarray) -> np.ndarray:
         """The area (length in 2D) per unit parametric measure at each quadrature point, (nFaces, nQuadraturePoints)."""
@@ -353,9 +360,15 @@ class ContactPointsOnParticleFaces(ContactPoints):
         return np.einsum("qa,fad->fqd", self._shapeFunctions, faceVertices).reshape((-1, self.nDim))
 
     def _coordinatesOfAllPoints(self) -> np.ndarray:
-        """Where all points are in the current configuration of the particles, (nPoints, nDim)."""
+        """Where all points are in the current configuration of the particles, (nPoints, nDim); the faces are evaluated
+        slice by slice, in parallel."""
 
-        return self._coordinatesOfPointsOnFaces(self._coordinatesOfFaceVertices(self._verticesOfParticles()))
+        vertices = self._verticesOfParticles()
+
+        def coordinatesOnSlice(faces: slice) -> np.ndarray:
+            return self._coordinatesOfPointsOnFaces(self._coordinatesOfFaceVertices(vertices, faces))
+
+        return np.concatenate(forEachSliceInParallel(coordinatesOnSlice, len(self.faceIDs), FACES_PER_SLICE))
 
     def describe(self) -> str:
         """The number of points, particle faces and quadrature points per face, for the journal.
