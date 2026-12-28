@@ -168,7 +168,10 @@ particles on the same numbering, see
 <tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.numerics.doflocations.MPMDofLocations.constructDofVector" title="edelweissmeshfree.numerics.doflocations.MPMDofLocations.constructDofVector"><code class="xref py py-obj docutils literal notranslate"><span class="pre">constructDofVector</span></code></a>()</p></td>
 <td><p>Construct a vector with size=nDof and which has knowledge about the location of each entity.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.numerics.doflocations.MPMDofLocations.withNewLocationsOf" title="edelweissmeshfree.numerics.doflocations.MPMDofLocations.withNewLocationsOf"><code class="xref py py-obj docutils literal notranslate"><span class="pre">withNewLocationsOf</span></code></a>(constraints[, movedEntities])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.numerics.doflocations.MPMDofLocations.ofEntities" title="edelweissmeshfree.numerics.doflocations.MPMDofLocations.ofEntities"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ofEntities</span></code></a>(entities)</p></td>
+<td><p>The indices of the degrees of freedom of several entities, e.g. of a chunk of them in a parallel loop.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.numerics.doflocations.MPMDofLocations.withNewLocationsOf" title="edelweissmeshfree.numerics.doflocations.MPMDofLocations.withNewLocationsOf"><code class="xref py py-obj docutils literal notranslate"><span class="pre">withNewLocationsOf</span></code></a>(constraints[, movedEntities])</p></td>
 <td><p>The locations of the same entities in the same numbering, with the constraints, and the elements that moved, located anew after their connectivity changed.</p></td>
 </tr>
 </tbody>
@@ -278,6 +281,26 @@ the location of each entity.</p>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p>DofVector</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissmeshfree.numerics.doflocations.MPMDofLocations.ofEntities">
+<span class="sig-name descname"><span class="pre">ofEntities</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entities</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#edelweissmeshfree.numerics.doflocations.MPMDofLocations.ofEntities" title="Link to this definition"></a></dt>
+<dd><p>The indices of the degrees of freedom of several entities, e.g. of a chunk of them in a parallel loop.</p>
+<p>Gives the same as <code class="docutils literal notranslate"><span class="pre">[ofEntity[entity]</span> <span class="pre">for</span> <span class="pre">entity</span> <span class="pre">in</span> <span class="pre">entities]</span></code>. But that loop counts a reference to the
+dictionary <a class="reference internal" href="#edelweissmeshfree.numerics.doflocations.MPMDofLocations.ofEntity" title="edelweissmeshfree.numerics.doflocations.MPMDofLocations.ofEntity"><code class="xref py py-attr docutils literal notranslate"><span class="pre">ofEntity</span></code></a> for every entity, <code class="docutils literal notranslate"><span class="pre">map</span></code> only one in total, and all threads share this one
+dictionary (documentation page “Parallelization”, “What all threads share”).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>entities</strong> (<em>Iterable</em>) – The entities.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The indices of each entity, in the order of the entities.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>list[numpy.ndarray]</p>
 </dd>
 </dl>
 </dd></dl>

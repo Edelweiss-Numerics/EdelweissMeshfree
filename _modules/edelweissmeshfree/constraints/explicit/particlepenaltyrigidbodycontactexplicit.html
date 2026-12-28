@@ -80,25 +80,26 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.timesteppers.timestep</span><span class="w"> </span><span class="kn">import</span> <span class="n">TimeStep</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.constraints.base.penaltyspringsexplicit</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-    <span class="n">PenaltySpringsOnPointsOfOneParticleExplicit</span><span class="p">,</span>
+    <span class="n">PenaltySpringsOnPointsOfParticlesExplicit</span><span class="p">,</span>
 <span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.constraints.base.pointsofparticles</span><span class="w"> </span><span class="kn">import</span> <span class="n">particlesPerLocation</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.models.mpmmodel</span><span class="w"> </span><span class="kn">import</span> <span class="n">MPMModel</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.particles.base.baseparticle</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseParticle</span>
 
 
 <div class="viewcode-block" id="ParticlePenaltyContactImplicitSurfaceConstraintExplicit">
 <a class="viewcode-back" href="../../../../documentation/constraints.html#edelweissmeshfree.constraints.explicit.particlepenaltyrigidbodycontactexplicit.ParticlePenaltyContactImplicitSurfaceConstraintExplicit">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">ParticlePenaltyContactImplicitSurfaceConstraintExplicit</span><span class="p">(</span><span class="n">PenaltySpringsOnPointsOfOneParticleExplicit</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">ParticlePenaltyContactImplicitSurfaceConstraintExplicit</span><span class="p">(</span><span class="n">PenaltySpringsOnPointsOfParticlesExplicit</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Penalty contact constraint for arbitrary implicit surfaces in EXPLICIT simulations: the surface gives the signed</span>
 <span class="sd">    distance of a point (:meth:`_gapsOfPoints`), its gradient (:meth:`_gradientsOfTheGaps`) and its reach</span>
-<span class="sd">    (:meth:`_isWithinReach`); the force and the bound of its stiffness for the critical time step are those of</span>
-<span class="sd">    :class:`~edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfOneParticleExplicit`.</span>
+<span class="sd">    (:meth:`_arePointsWithin`); the force and the bound of its stiffness for the critical time step are those of</span>
+<span class="sd">    :class:`~edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfParticlesExplicit`.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
-<span class="sd">    particle</span>
-<span class="sd">        The particle to which the constraint is applied.</span>
+<span class="sd">    particles</span>
+<span class="sd">        The particles to which the constraint is applied.</span>
 <span class="sd">    implicit_function</span>
 <span class="sd">        Returns signed distance. Convention: Negative = Inside (Penetration).</span>
 <span class="sd">    gradient_function</span>
@@ -106,7 +107,7 @@
 <span class="sd">    model</span>
 <span class="sd">        The MPM model instance.</span>
 <span class="sd">    location</span>
-<span class="sd">        Where to apply the constraint on the particle: "center", "face", or "vertex".</span>
+<span class="sd">        Where to apply the constraint on every particle: "center", "face", or "vertex".</span>
 <span class="sd">    faceIDs</span>
 <span class="sd">        List of face IDs to apply constraint if location is "face".</span>
 <span class="sd">    vertexIDs</span>
@@ -114,7 +115,7 @@
 <span class="sd">    penaltyParameter</span>
 <span class="sd">        The penalty stiffness parameter. Higher values reduce penetration but can cause numerical issues.</span>
 <span class="sd">    doProximityCheck</span>
-<span class="sd">        If True, constraints are only activated when particles are within a certain proximity to the surface.</span>
+<span class="sd">        If True, a particle takes part only while it is within a certain proximity to the surface.</span>
 <span class="sd">    proximityFactor</span>
 <span class="sd">        Multiplier for the proximity distance threshold, based on particle size. Default is 2.</span>
 <span class="sd">    interpolationLinearizedAboutCenter</span>
@@ -127,7 +128,7 @@
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
-        <span class="n">particle</span><span class="p">:</span> <span class="n">BaseParticle</span><span class="p">,</span>
+        <span class="n">particles</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">BaseParticle</span><span class="p">],</span>
         <span class="n">implicit_function</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">],</span> <span class="nb">float</span><span class="p">],</span>
         <span class="n">gradient_function</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">],</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">],</span>
         <span class="n">model</span><span class="p">:</span> <span class="n">MPMModel</span><span class="p">,</span>
@@ -143,7 +144,7 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_gradient_function</span> <span class="o">=</span> <span class="n">gradient_function</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span>
             <span class="n">name</span><span class="p">,</span>
-            <span class="n">particle</span><span class="p">,</span>
+            <span class="n">particles</span><span class="p">,</span>
             <span class="n">model</span><span class="p">,</span>
             <span class="n">location</span><span class="p">,</span>
             <span class="n">faceIDs</span><span class="p">,</span>
@@ -154,36 +155,36 @@
             <span class="n">interpolationLinearizedAboutCenter</span><span class="p">,</span>
         <span class="p">)</span>
 
-<div class="viewcode-block" id="ParticlePenaltyContactImplicitSurfaceConstraintExplicit._isWithinReach">
-<a class="viewcode-back" href="../../../../documentation/constraints.html#edelweissmeshfree.constraints.explicit.particlepenaltyrigidbodycontactexplicit.ParticlePenaltyContactImplicitSurfaceConstraintExplicit._isWithinReach">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_isWithinReach</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">points</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">time</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Whether the signed distance of one of the points to the surface is below the reach.</span>
+<div class="viewcode-block" id="ParticlePenaltyContactImplicitSurfaceConstraintExplicit._arePointsWithinReach">
+<a class="viewcode-back" href="../../../../documentation/constraints.html#edelweissmeshfree.constraints.explicit.particlepenaltyrigidbodycontactexplicit.ParticlePenaltyContactImplicitSurfaceConstraintExplicit._arePointsWithinReach">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_arePointsWithinReach</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">reachOfPoints</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">time</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether the signed distance of each point to the surface is below its reach.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
-<span class="sd">        points</span>
-<span class="sd">            The coordinates of each point.</span>
+<span class="sd">        reachOfPoints</span>
+<span class="sd">            The reach of each point of the constraint.</span>
 <span class="sd">        time</span>
 <span class="sd">            The total time; unused, the surface does not move.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
-<span class="sd">        bool</span>
-<span class="sd">            True if the surface is within reach.</span>
+<span class="sd">        np.ndarray</span>
+<span class="sd">            One truth value per point.</span>
 <span class="sd">        """</span>
 
-        <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_implicit_function</span><span class="p">(</span><span class="n">p</span><span class="p">)</span> <span class="o">&lt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">_proximityDist</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">points</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_signedDistancesAt</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_coordinates</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">reachOfPoints</span></div>
 
 
 <div class="viewcode-block" id="ParticlePenaltyContactImplicitSurfaceConstraintExplicit._gapsOfPoints">
 <a class="viewcode-back" href="../../../../documentation/constraints.html#edelweissmeshfree.constraints.explicit.particlepenaltyrigidbodycontactexplicit.ParticlePenaltyContactImplicitSurfaceConstraintExplicit._gapsOfPoints">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_gapsOfPoints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">points</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">timeStep</span><span class="p">:</span> <span class="n">TimeStep</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_gapsOfPoints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">pointIndices</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">timeStep</span><span class="p">:</span> <span class="n">TimeStep</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""The signed distance of each point to the surface, negative inside it.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
-<span class="sd">        points</span>
-<span class="sd">            The points, one row each.</span>
+<span class="sd">        pointIndices</span>
+<span class="sd">            The indices of the points.</span>
 <span class="sd">        timeStep</span>
 <span class="sd">            The time step; unused, the surface does not move.</span>
 
@@ -193,18 +194,37 @@
 <span class="sd">            The signed distances.</span>
 <span class="sd">        """</span>
 
-        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">_implicit_function</span><span class="p">(</span><span class="n">p</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">points</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_signedDistancesAt</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_coordinates</span><span class="p">[</span><span class="n">pointIndices</span><span class="p">])</span></div>
+
+
+<div class="viewcode-block" id="ParticlePenaltyContactImplicitSurfaceConstraintExplicit._signedDistancesAt">
+<a class="viewcode-back" href="../../../../documentation/constraints.html#edelweissmeshfree.constraints.explicit.particlepenaltyrigidbodycontactexplicit.ParticlePenaltyContactImplicitSurfaceConstraintExplicit._signedDistancesAt">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_signedDistancesAt</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">coordinates</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The signed distance to the surface at each of the given positions.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        coordinates</span>
+<span class="sd">            The positions, one row each.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        np.ndarray</span>
+<span class="sd">            The signed distances, negative inside the surface.</span>
+<span class="sd">        """</span>
+
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">_implicit_function</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">coordinates</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="ParticlePenaltyContactImplicitSurfaceConstraintExplicit._gradientsOfTheGaps">
 <a class="viewcode-back" href="../../../../documentation/constraints.html#edelweissmeshfree.constraints.explicit.particlepenaltyrigidbodycontactexplicit.ParticlePenaltyContactImplicitSurfaceConstraintExplicit._gradientsOfTheGaps">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_gradientsOfTheGaps</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">points</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_gradientsOfTheGaps</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">pointIndices</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""The gradient of the signed distance at each point, pointing out of the surface.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
-<span class="sd">        points</span>
-<span class="sd">            The points, one row each.</span>
+<span class="sd">        pointIndices</span>
+<span class="sd">            The indices of the points.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
@@ -212,8 +232,8 @@
 <span class="sd">            The gradients, one row each.</span>
 <span class="sd">        """</span>
 
-        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">_gradient_function</span><span class="p">(</span><span class="n">p</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">points</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span>
-            <span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">points</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">_gradient_function</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_coordinates</span><span class="p">[</span><span class="n">pointIndices</span><span class="p">]],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span>
+            <span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">pointIndices</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span><span class="p">)</span>
         <span class="p">)</span></div>
 </div>
 
@@ -236,79 +256,59 @@
     <span class="n">interpolationLinearizedAboutCenter</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 <span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Factory function to create Explicit Penalty Contact constraints for collections.</span>
+<span class="sd">    Create the :class:`ParticlePenaltyContactImplicitSurfaceConstraintExplicit` of a collection of particles: one</span>
+<span class="sd">    constraint for all of them, or, if the collection is a surface, one per face.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
 <span class="sd">    baseName</span>
-<span class="sd">        Base name for constraints. Unique IDs will be appended.</span>
+<span class="sd">        The name of the constraint; for a surface, followed by the face.</span>
 <span class="sd">    implicit_function</span>
 <span class="sd">        Function that returns signed distance. Convention: Negative = Inside (Penetration).</span>
 <span class="sd">    gradient_function</span>
 <span class="sd">        Function that returns gradient vector. Convention: Points OUTWARD (Normal).</span>
 <span class="sd">    particleCollection</span>
-<span class="sd">        Either a list of particles or an EntityBasedSurface. If EntityBasedSurface, constraints are created for each face.</span>
+<span class="sd">        Either a list of particles or an EntityBasedSurface.</span>
 <span class="sd">    model</span>
 <span class="sd">        The MPM model instance.</span>
 <span class="sd">    location</span>
-<span class="sd">        Where to apply the constraint on the particle: "center", "face", or "vertex</span>
+<span class="sd">        Where to apply the constraint on every particle: "center", "face", or "vertex".</span>
 <span class="sd">    faceIDs</span>
 <span class="sd">        List of face IDs to apply constraint if location is "face". Ignored if particleCollection</span>
-<span class="sd">        is an EntityBasedSurface (constraints will be created for all faces).</span>
+<span class="sd">        is an EntityBasedSurface, which names its faces.</span>
 <span class="sd">    vertexIDs</span>
 <span class="sd">        List of vertex IDs to apply constraint if location is "vertex".</span>
 <span class="sd">    penaltyParameter</span>
 <span class="sd">        The penalty stiffness parameter. Higher values reduce penetration but can cause numerical issues.</span>
 <span class="sd">    doProximityCheck</span>
-<span class="sd">        If True, constraints are only activated when particles are within a certain proximity to the surface.</span>
+<span class="sd">        If True, a particle takes part only while it is within a certain proximity to the surface.</span>
 <span class="sd">    proximityFactor</span>
 <span class="sd">        Multiplier for the proximity distance threshold, based on particle size. Default is 2.</span>
 <span class="sd">    interpolationLinearizedAboutCenter</span>
 <span class="sd">        Passed to every constraint: False (default) the shape functions at the point, N; True the particle's</span>
 <span class="sd">        interpolation linearized about its center, G.</span>
 <span class="sd">    """</span>
+
     <span class="n">constraints</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">()</span>
-
-    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">particleCollection</span><span class="p">,</span> <span class="n">EntityBasedSurface</span><span class="p">):</span>
-        <span class="k">for</span> <span class="n">faceID</span><span class="p">,</span> <span class="n">particles</span> <span class="ow">in</span> <span class="n">particleCollection</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-            <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">p</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">particles</span><span class="p">):</span>
-                <span class="n">name</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">baseName</span><span class="si">}</span><span class="s2">_face</span><span class="si">{</span><span class="n">faceID</span><span class="si">}</span><span class="s2">_</span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">"</span>
-                <span class="n">constraints</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">ParticlePenaltyContactImplicitSurfaceConstraintExplicit</span><span class="p">(</span>
-                    <span class="n">name</span><span class="p">,</span>
-                    <span class="n">p</span><span class="p">,</span>
-                    <span class="n">implicit_function</span><span class="p">,</span>
-                    <span class="n">gradient_function</span><span class="p">,</span>
-                    <span class="n">model</span><span class="p">,</span>
-                    <span class="n">location</span><span class="o">=</span><span class="s2">"face"</span><span class="p">,</span>
-                    <span class="n">faceIDs</span><span class="o">=</span><span class="n">faceID</span><span class="p">,</span>
-                    <span class="n">penaltyParameter</span><span class="o">=</span><span class="n">penaltyParameter</span><span class="p">,</span>
-                    <span class="n">doProximityCheck</span><span class="o">=</span><span class="n">doProximityCheck</span><span class="p">,</span>
-                    <span class="n">proximityFactor</span><span class="o">=</span><span class="n">proximityFactor</span><span class="p">,</span>
-                    <span class="n">interpolationLinearizedAboutCenter</span><span class="o">=</span><span class="n">interpolationLinearizedAboutCenter</span><span class="p">,</span>
-                <span class="p">)</span>
-        <span class="k">return</span> <span class="n">constraints</span>
-
-    <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">particleCollection</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">):</span>
-        <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">p</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">particleCollection</span><span class="p">):</span>
-            <span class="n">name</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">baseName</span><span class="si">}</span><span class="s2">_</span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">"</span>
-            <span class="n">constraints</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">ParticlePenaltyContactImplicitSurfaceConstraintExplicit</span><span class="p">(</span>
-                <span class="n">name</span><span class="p">,</span>
-                <span class="n">p</span><span class="p">,</span>
-                <span class="n">implicit_function</span><span class="p">,</span>
-                <span class="n">gradient_function</span><span class="p">,</span>
-                <span class="n">model</span><span class="p">,</span>
-                <span class="n">location</span><span class="p">,</span>
-                <span class="n">faceIDs</span><span class="p">,</span>
-                <span class="n">vertexIDs</span><span class="p">,</span>
-                <span class="n">penaltyParameter</span><span class="p">,</span>
-                <span class="n">doProximityCheck</span><span class="p">,</span>
-                <span class="n">proximityFactor</span><span class="p">,</span>
-                <span class="n">interpolationLinearizedAboutCenter</span><span class="o">=</span><span class="n">interpolationLinearizedAboutCenter</span><span class="p">,</span>
-            <span class="p">)</span>
-        <span class="k">return</span> <span class="n">constraints</span>
-
-    <span class="k">else</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">"particleCollection must be a list of particles or an EntityBasedSurface."</span><span class="p">)</span></div>
+    <span class="k">for</span> <span class="n">suffix</span><span class="p">,</span> <span class="p">(</span><span class="n">particles</span><span class="p">,</span> <span class="n">locationOnParticles</span><span class="p">,</span> <span class="n">faces</span><span class="p">)</span> <span class="ow">in</span> <span class="n">particlesPerLocation</span><span class="p">(</span>
+        <span class="n">particleCollection</span><span class="p">,</span> <span class="n">location</span><span class="p">,</span> <span class="n">faceIDs</span>
+    <span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="n">baseName</span> <span class="o">+</span> <span class="n">suffix</span>
+        <span class="n">constraints</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">ParticlePenaltyContactImplicitSurfaceConstraintExplicit</span><span class="p">(</span>
+            <span class="n">name</span><span class="p">,</span>
+            <span class="n">particles</span><span class="p">,</span>
+            <span class="n">implicit_function</span><span class="p">,</span>
+            <span class="n">gradient_function</span><span class="p">,</span>
+            <span class="n">model</span><span class="p">,</span>
+            <span class="n">locationOnParticles</span><span class="p">,</span>
+            <span class="n">faces</span><span class="p">,</span>
+            <span class="n">vertexIDs</span><span class="p">,</span>
+            <span class="n">penaltyParameter</span><span class="p">,</span>
+            <span class="n">doProximityCheck</span><span class="p">,</span>
+            <span class="n">proximityFactor</span><span class="p">,</span>
+            <span class="n">interpolationLinearizedAboutCenter</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">constraints</span></div>
 
 </pre></div>
 

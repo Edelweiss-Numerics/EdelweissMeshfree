@@ -60,6 +60,7 @@
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix"><code class="docutils literal notranslate"><span class="pre">CriticalTimeStepEstimateFromTheFieldMatrix</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem"><code class="docutils literal notranslate"><span class="pre">MPMDiscreteSystem</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.COEFFICIENT_AT_ROUND_OFF"><code class="docutils literal notranslate"><span class="pre">COEFFICIENT_AT_ROUND_OFF</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.ROWS_PER_SLICE"><code class="docutils literal notranslate"><span class="pre">ROWS_PER_SLICE</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -1168,9 +1169,9 @@ weights constant on that field.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>stiffnessRows</strong> (<em>ndarray</em>) – The weighted row sums of the stiffness <span class="math notranslate nohighlight">\(\boldsymbol{W}^{-1}|\boldsymbol{S}|\boldsymbol{W}\)</span>, one row
-per degree of freedom, one column per block of fields.</p></li>
-<li><p><strong>dampingRows</strong> (<em>ndarray</em>) – Those of the damping.</p></li>
+<li><p><strong>stiffnessRows</strong> (<em>list</em><em>[</em><em>ndarray</em><em>]</em>) – The weighted row sums of the stiffness <span class="math notranslate nohighlight">\(\boldsymbol{W}^{-1}|\boldsymbol{S}|\boldsymbol{W}\)</span> over the
+columns of each block of fields: a list with one vector per block, each with one value per degree of freedom.</p></li>
+<li><p><strong>dampingRows</strong> (<em>list</em><em>[</em><em>ndarray</em><em>]</em>) – Those of the damping.</p></li>
 <li><p><strong>orderOfGroup</strong> (<em>list</em><em>[</em><em>str</em><em>]</em>) – Whether each block of fields is integrated by central differences (“second”) or by forward Euler (“first”).</p></li>
 <li><p><strong>groupOfDof</strong> (<em>ndarray</em>) – The block of fields of each degree of freedom of the numbering; -1 for one of no block.</p></li>
 <li><p><strong>weights</strong> (<em>ndarray</em>) – The weights <span class="math notranslate nohighlight">\(w_i\)</span>.</p></li>
@@ -1294,8 +1295,8 @@ the cell elements.</p></li>
 <tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.advanceEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.advanceEntitiesWithOwnInertia"><code class="xref py py-obj docutils literal notranslate"><span class="pre">advanceEntitiesWithOwnInertia</span></code></a>(dU, timeStep, ...)</p></td>
 <td><p>Every particle takes the increment of the nodes of the kernel functions it was assigned at the start of the increment (<code class="docutils literal notranslate"><span class="pre">updatePhysicsExplicit</span></code>), and moves; see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.advanceEntitiesWithOwnInertia" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">advanceEntitiesWithOwnInertia()</span></code></a>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleInternalForceAndMomentumOfEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleInternalForceAndMomentumOfEntitiesWithOwnInertia"><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleInternalForceAndMomentumOfEntitiesWithOwnInertia</span></code></a>(...)</p></td>
-<td><p>The internal force of the particles at the state they accepted (<code class="docutils literal notranslate"><span class="pre">computePhysicsKernelsExplicit</span></code>) and their lumped momentum (<code class="docutils literal notranslate"><span class="pre">computeLumpedMomentum</span></code>), at the nodes of their current kernel functions; see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleInternalForceAndMomentumOfEntitiesWithOwnInertia" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleInternalForceAndMomentumOfEntitiesWithOwnInertia()</span></code></a>.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleInternalForceOfEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleInternalForceOfEntitiesWithOwnInertia"><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleInternalForceOfEntitiesWithOwnInertia</span></code></a>(...)</p></td>
+<td><p>The internal force of the particles at the state they accepted (<code class="docutils literal notranslate"><span class="pre">computePhysicsKernelsExplicit</span></code>), at the nodes of their current kernel functions; see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleInternalForceOfEntitiesWithOwnInertia" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleInternalForceOfEntitiesWithOwnInertia()</span></code></a>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia"><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleLumpedDampingOfEntitiesWithOwnInertia</span></code></a>(...)</p></td>
 <td><p>The lumped damping of the particles at the nodes of their current kernel functions, as each particle reports it (<code class="docutils literal notranslate"><span class="pre">computeLumpedDamping</span></code>, e.g. <span class="math notranslate nohighlight">\(\eta\, V_{0,p}\, T_A(\boldsymbol{x}_p)\)</span> on a nonlocal field with the nonlocal viscosity <span class="math notranslate nohighlight">\(\eta\)</span>), summed over the particles; see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleLumpedDampingOfEntitiesWithOwnInertia()</span></code></a>.</p></td>
@@ -1303,40 +1304,43 @@ the cell elements.</p></li>
 <tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia"><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleLumpedMassOfEntitiesWithOwnInertia</span></code></a>(...)</p></td>
 <td><p>The lumped mass of the particles at the nodes of their current kernel functions, <span class="math notranslate nohighlight">\(m_A = \sum_p \rho_0\, V_{0,p}\, T_A(\boldsymbol{x}_p)\)</span>, as each particle reports it (<code class="docutils literal notranslate"><span class="pre">computeLumpedInertia</span></code>), summed over the particles; see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleLumpedMassOfEntitiesWithOwnInertia()</span></code></a>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.carriersOfTheMotion" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.carriersOfTheMotion"><code class="xref py py-obj docutils literal notranslate"><span class="pre">carriersOfTheMotion</span></code></a>()</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMomentumOfEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMomentumOfEntitiesWithOwnInertia"><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleLumpedMomentumOfEntitiesWithOwnInertia</span></code></a>(...)</p></td>
+<td><p>The lumped momentum of the particles (<code class="docutils literal notranslate"><span class="pre">computeLumpedMomentum</span></code>) at the nodes of their current kernel functions; see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMomentumOfEntitiesWithOwnInertia" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleLumpedMomentumOfEntitiesWithOwnInertia()</span></code></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.carriersOfTheMotion" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.carriersOfTheMotion"><code class="xref py py-obj docutils literal notranslate"><span class="pre">carriersOfTheMotion</span></code></a>()</p></td>
 <td><p>Where the model holds the motion of its particles; see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.carriersOfTheMotion" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">carriersOfTheMotion()</span></code></a>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia"><code class="xref py py-obj docutils literal notranslate"><span class="pre">criticalTimeStepOfEntitiesWithOwnInertia</span></code></a>(...)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia"><code class="xref py py-obj docutils literal notranslate"><span class="pre">criticalTimeStepOfEntitiesWithOwnInertia</span></code></a>(...)</p></td>
 <td><p>An estimate of the critical time step of <code class="docutils literal notranslate"><span class="pre">NED</span></code>'s explicit scheme for the particles, a lower bound of it, from their stiffness at the current state and the assembled lumped mass and damping; <code class="docutils literal notranslate"><span class="pre">NED</span></code> decides when it is taken anew (<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia" title="(in EdelweissFE)"><code class="xref py py-class docutils literal notranslate"><span class="pre">CriticalTimeStepOfEntitiesWithOwnInertia</span></code></a>).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.dofsWithNodalInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.dofsWithNodalInertia"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dofsWithNodalInertia</span></code></a>(fieldNames)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.dofsWithNodalInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.dofsWithNodalInertia"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dofsWithNodalInertia</span></code></a>(fieldNames)</p></td>
 <td><p>The degrees of freedom of the given fields whose inertia is that of the nodes: those of the nodes that carry their total solution, i.e. of the finite elements and of the cell elements.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.readEntryOfNodeField" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.readEntryOfNodeField"><code class="xref py py-obj docutils literal notranslate"><span class="pre">readEntryOfNodeField</span></code></a>(dofVector, nodeField, entry)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.readEntryOfNodeField" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.readEntryOfNodeField"><code class="xref py py-obj docutils literal notranslate"><span class="pre">readEntryOfNodeField</span></code></a>(dofVector, nodeField, entry)</p></td>
 <td><p>Read one entry of one node field of the model into a vector of the discrete system, by node; every read of <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.readStateFromModel" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">readStateFromModel()</span></code></a> goes through here.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">readStateFromModel</span></code>(U[, V, A, dynamicFields])</p></td>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">readStateFromModel</span></code>(U[, V, A, dynamicFields])</p></td>
 <td><p>Read the state the model carries from increment to increment into the vectors of a (re)built discrete system, from which the next increment starts (see the documentation page <em>Node field results</em>): the solution <code class="docutils literal notranslate"><span class="pre">U</span></code>, and, for a solver that integrates in time, the velocity <code class="docutils literal notranslate"><span class="pre">V</span></code> and the acceleration <code class="docutils literal notranslate"><span class="pre">A</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.updateMaterialPoints" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.updateMaterialPoints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">updateMaterialPoints</span></code></a>(dU, timeStep, forEachChunk)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.updateMaterialPoints" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.updateMaterialPoints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">updateMaterialPoints</span></code></a>(dU, timeStep, forEachChunk)</p></td>
 <td><p>Update the material points with the trial solution increment, before the solver computes the cells, which integrate them: the material points return to their converged state, every active cell (and cell element) interpolates the solution increment to the material points it holds, and the material points evaluate their material.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">withNewLocations</span></code>()</p></td>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">withNewLocations</span></code>()</p></td>
 <td><p>The discrete system after a change of the connectivity that leaves the numbering as it is, e.g. the contact search of a constraint: the same numbering, and the locations of the constraints that are active now (see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.femodel.FEModel.activeConstraints" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">activeConstraints()</span></code></a>).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.writeEntryOfNodeField" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.writeEntryOfNodeField"><code class="xref py py-obj docutils literal notranslate"><span class="pre">writeEntryOfNodeField</span></code></a>(dofVector, nodeField, ...)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.writeEntryOfNodeField" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.writeEntryOfNodeField"><code class="xref py py-obj docutils literal notranslate"><span class="pre">writeEntryOfNodeField</span></code></a>(dofVector, nodeField, ...)</p></td>
 <td><p>Write a vector of the discrete system to one entry of one node field of the model, by node: on the nodes of the active domain, and zero on all other nodes of the model.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">writeResultsToModel</span></code>(U, dU, P)</p></td>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">writeResultsToModel</span></code>(U, dU, P)</p></td>
 <td><p>Write the results of an accepted increment to the model, once (see the documentation page <em>Node field results</em>): the solution <code class="docutils literal notranslate"><span class="pre">U</span></code>, its increment <code class="docutils literal notranslate"><span class="pre">dU</span></code> and the force <code class="docutils literal notranslate"><span class="pre">P</span></code> to the entries of the same names of the node fields, and the solution to the scalar variables.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">writeVelocityAndAccelerationToModel</span></code>(V, A)</p></td>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">writeVelocityAndAccelerationToModel</span></code>(V, A)</p></td>
 <td><p>Write the velocity and the acceleration to the entries <code class="docutils literal notranslate"><span class="pre">V</span></code> and <code class="docutils literal notranslate"><span class="pre">A</span></code> of every node field, the one way a solver that integrates in time passes them to the model: at acceptance, with <code class="xref py py-meth docutils literal notranslate"><span class="pre">writeResultsToModel()</span></code>, and when it completes the state an increment starts from, e.g. the acceleration the implicit dynamic solver computes from equilibrium at the start of a step.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">writeZeroVelocityAndAccelerationToModel</span></code>()</p></td>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">writeZeroVelocityAndAccelerationToModel</span></code>()</p></td>
 <td><p>Write zero to the entries <code class="docutils literal notranslate"><span class="pre">V</span></code> and <code class="docutils literal notranslate"><span class="pre">A</span></code> of every node field of the model, on every node: the state a quasi-static solver leaves at acceptance.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.zeroIncrementalCoefficients" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.zeroIncrementalCoefficients"><code class="xref py py-obj docutils literal notranslate"><span class="pre">zeroIncrementalCoefficients</span></code></a>(U)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.zeroIncrementalCoefficients" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.zeroIncrementalCoefficients"><code class="xref py py-obj docutils literal notranslate"><span class="pre">zeroIncrementalCoefficients</span></code></a>(U)</p></td>
 <td><p>Set the degrees of freedom of the incremental nodes (<a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.incrementalNodes" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.incrementalNodes"><code class="xref py py-attr docutils literal notranslate"><span class="pre">incrementalNodes</span></code></a>) to zero in the solution vector of a converged increment: their solution is the coefficients of one increment, and the next increment starts them at zero.</p></td>
 </tr>
 </tbody>
@@ -1353,28 +1357,28 @@ independent of each other, so they are advanced in the solver’s loop over chun
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>dU</strong> (<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/dofnumbering.html#edelweissfe.numerics.dofvector.DofVector" title="(in EdelweissFE)"><em>DofVector</em></a>) – The increment of the solution.</p></li>
 <li><p><strong>timeStep</strong> (<em>TimeStep</em>) – The increment.</p></li>
-<li><p><strong>forEachChunk</strong> (<em>Callable</em><em>[</em><em>[</em><em>list</em><em>, </em><em>Callable</em><em>]</em><em>, </em><em>None</em><em>]</em>) – The solver’s loop over chunks of independent entities.</p></li>
+<li><p><strong>forEachChunk</strong> (<em>Callable</em><em>[</em><em>[</em><em>list</em><em>, </em><em>Callable</em><em>]</em><em>, </em><em>list</em><em>]</em>) – The solver’s loop over chunks of independent entities.</p></li>
 </ul>
 </dd>
 </dl>
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleInternalForceAndMomentumOfEntitiesWithOwnInertia">
-<span class="sig-name descname"><span class="pre">assembleInternalForceAndMomentumOfEntitiesWithOwnInertia</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">forEachChunk</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/models/mpmdiscretesystem.html#MPMDiscreteSystem.assembleInternalForceAndMomentumOfEntitiesWithOwnInertia"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleInternalForceAndMomentumOfEntitiesWithOwnInertia" title="Link to this definition"></a></dt>
-<dd><p>The internal force of the particles at the state they accepted (<code class="docutils literal notranslate"><span class="pre">computePhysicsKernelsExplicit</span></code>) and their
-lumped momentum (<code class="docutils literal notranslate"><span class="pre">computeLumpedMomentum</span></code>), at the nodes of their current kernel functions; see
-<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleInternalForceAndMomentumOfEntitiesWithOwnInertia" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleInternalForceAndMomentumOfEntitiesWithOwnInertia()</span></code></a>.
-Each particle adds into its own part of a scatter vector, in the solver’s loop over chunks.</p>
+<dt class="sig sig-object py" id="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleInternalForceOfEntitiesWithOwnInertia">
+<span class="sig-name descname"><span class="pre">assembleInternalForceOfEntitiesWithOwnInertia</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">forEachChunk</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/models/mpmdiscretesystem.html#MPMDiscreteSystem.assembleInternalForceOfEntitiesWithOwnInertia"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleInternalForceOfEntitiesWithOwnInertia" title="Link to this definition"></a></dt>
+<dd><p>The internal force of the particles at the state they accepted (<code class="docutils literal notranslate"><span class="pre">computePhysicsKernelsExplicit</span></code>), at the
+nodes of their current kernel functions; see
+<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleInternalForceOfEntitiesWithOwnInertia" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleInternalForceOfEntitiesWithOwnInertia()</span></code></a>.
+It is summed chunk by chunk (<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/dofnumbering.html#edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk" title="(in EdelweissFE)"><code class="xref py py-func docutils literal notranslate"><span class="pre">assembleChunkByChunk()</span></code></a>).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>forEachChunk</strong> (<em>Callable</em><em>[</em><em>[</em><em>list</em><em>, </em><em>Callable</em><em>]</em><em>, </em><em>None</em><em>]</em>) – The solver’s loop over chunks of independent entities.</p>
+<dd class="field-odd"><p><strong>forEachChunk</strong> (<em>Callable</em><em>[</em><em>[</em><em>list</em><em>, </em><em>Callable</em><em>]</em><em>, </em><em>list</em><em>]</em>) – The solver’s loop over chunks of independent entities.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>The internal force and the lumped momentum; None if the model has no particles.</p>
+<dd class="field-even"><p>The internal force; None if the model has no particles.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>tuple[DofVector, DofVector] | None</p>
+<dd class="field-odd"><p>DofVector | None</p>
 </dd>
 </dl>
 </dd></dl>
@@ -1389,7 +1393,7 @@ the nonlocal viscosity <span class="math notranslate nohighlight">\(\eta\)</span
 up to round-off is zero, as for the mass.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>forEachChunk</strong> (<em>Callable</em><em>[</em><em>[</em><em>list</em><em>, </em><em>Callable</em><em>]</em><em>, </em><em>None</em><em>]</em>) – The solver’s loop over chunks of independent entities.</p>
+<dd class="field-odd"><p><strong>forEachChunk</strong> (<em>Callable</em><em>[</em><em>[</em><em>list</em><em>, </em><em>Callable</em><em>]</em><em>, </em><em>list</em><em>]</em>) – The solver’s loop over chunks of independent entities.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>The lumped damping, one value per degree of freedom; None if the model has no particles.</p>
@@ -1414,11 +1418,29 @@ the mass of the nodes when it integrates the particles’ inertia there.</p>
 every other node gets zero, the mass of a node without inertia, which both solvers take as such.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>forEachChunk</strong> (<em>Callable</em><em>[</em><em>[</em><em>list</em><em>, </em><em>Callable</em><em>]</em><em>, </em><em>None</em><em>]</em>) – The solver’s loop over chunks of independent entities: the particles are evaluated in it, each into its own
-part of a scatter vector.</p>
+<dd class="field-odd"><p><strong>forEachChunk</strong> (<em>Callable</em><em>[</em><em>[</em><em>list</em><em>, </em><em>Callable</em><em>]</em><em>, </em><em>list</em><em>]</em>) – The solver’s loop over chunks of independent entities: the particles are evaluated and summed in it.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>The lumped mass, one value per degree of freedom; None if the model has no particles.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>DofVector | None</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMomentumOfEntitiesWithOwnInertia">
+<span class="sig-name descname"><span class="pre">assembleLumpedMomentumOfEntitiesWithOwnInertia</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">forEachChunk</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/models/mpmdiscretesystem.html#MPMDiscreteSystem.assembleLumpedMomentumOfEntitiesWithOwnInertia"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMomentumOfEntitiesWithOwnInertia" title="Link to this definition"></a></dt>
+<dd><p>The lumped momentum of the particles (<code class="docutils literal notranslate"><span class="pre">computeLumpedMomentum</span></code>) at the nodes of their current kernel
+functions; see
+<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMomentumOfEntitiesWithOwnInertia" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleLumpedMomentumOfEntitiesWithOwnInertia()</span></code></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>forEachChunk</strong> (<em>Callable</em><em>[</em><em>[</em><em>list</em><em>, </em><em>Callable</em><em>]</em><em>, </em><em>list</em><em>]</em>) – The solver’s loop over chunks of independent entities.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The lumped momentum; None if the model has no particles.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>DofVector | None</p>
@@ -1557,7 +1579,7 @@ constraints add (<a class="reference internal" href="#edelweissmeshfree.models.m
 <li><p><strong>lumpedMass</strong> (<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/dofnumbering.html#edelweissfe.numerics.dofvector.DofVector" title="(in EdelweissFE)"><em>DofVector</em></a>) – The lumped mass of the particles at their current configuration
 (<a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleLumpedMassOfEntitiesWithOwnInertia()</span></code></a>), which the solver has just assembled.</p></li>
 <li><p><strong>lumpedDamping</strong> (<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/dofnumbering.html#edelweissfe.numerics.dofvector.DofVector" title="(in EdelweissFE)"><em>DofVector</em></a>) – Their lumped damping (<a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleLumpedDampingOfEntitiesWithOwnInertia()</span></code></a>), likewise.</p></li>
-<li><p><strong>forEachChunk</strong> (<em>Callable</em><em>[</em><em>[</em><em>list</em><em>, </em><em>Callable</em><em>]</em><em>, </em><em>None</em><em>]</em>) – The solver’s loop over chunks of independent entities.</p></li>
+<li><p><strong>forEachChunk</strong> (<em>Callable</em><em>[</em><em>[</em><em>list</em><em>, </em><em>Callable</em><em>]</em><em>, </em><em>list</em><em>]</em>) – The solver’s loop over chunks of independent entities.</p></li>
 <li><p><strong>weightsOfTheEstimate</strong> (<em>ndarray</em><em> | </em><em>None</em>) – The weights the last estimate left, a vector of the numbering, zero where a degree of freedom has none yet
 (all zero: the start, with the weights constant per field); replaced in place by the weights for the next
 estimate. None for the estimate with the weights constant per field alone.</p></li>
@@ -1628,7 +1650,7 @@ solver’s loop over chunks, on its threads for a parallel solver.</p>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>dU</strong> (<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/dofnumbering.html#edelweissfe.numerics.dofvector.DofVector" title="(in EdelweissFE)"><em>DofVector</em></a>) – The trial solution increment.</p></li>
 <li><p><strong>timeStep</strong> (<em>TimeStep</em>) – The time step.</p></li>
-<li><p><strong>forEachChunk</strong> (<em>Callable</em><em>[</em><em>[</em><em>list</em><em>, </em><em>Callable</em><em>]</em><em>, </em><em>None</em><em>]</em>) – The solver’s loop over chunks of independent entities, see
+<li><p><strong>forEachChunk</strong> (<em>Callable</em><em>[</em><em>[</em><em>list</em><em>, </em><em>Callable</em><em>]</em><em>, </em><em>list</em><em>]</em>) – The solver’s loop over chunks of independent entities, see
 <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/solverbase.html#edelweissfe.solvers.base.nonlinearsolverbase.NonlinearSolverBase.forEachChunk" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">forEachChunk()</span></code></a>.</p></li>
 </ul>
 </dd>
@@ -1755,6 +1777,13 @@ the grid and of the kernel functions that no finite element or cell element shar
 <dd><p>A lumped coefficient of a node (a mass, a damping) below this fraction of the largest one of its field is zero up to
 round-off: the particles reach its kernel function only where it vanishes. A solver that divides by it would give the
 node an acceleration of round-off over round-off.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="edelweissmeshfree.models.mpmdiscretesystem.ROWS_PER_SLICE">
+<span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.models.mpmdiscretesystem.</span></span><span class="sig-name descname"><span class="pre">ROWS_PER_SLICE</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">16384</span></span><a class="headerlink" href="#edelweissmeshfree.models.mpmdiscretesystem.ROWS_PER_SLICE" title="Link to this definition"></a></dt>
+<dd><p>The row sums of the estimate of the critical time step are evaluated in slices of this many degrees of freedom, whose
+intermediate arrays fit into the cache of a core.</p>
 </dd></dl>
 
 </section>

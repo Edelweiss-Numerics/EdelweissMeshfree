@@ -368,7 +368,7 @@ critical time step of EdelweissFE, "The particles: the rows inside their field m
   center, :math:`\mathbf{G}`: its stiffness is :math:`k\,\mathbf{N}\mathbf{G}^\mathsf{T}`, and the bound, which
   takes :math:`\mathbf{N}` on both sides, holds only where the two agree -- at the center, or with
   ``interpolationLinearizedAboutCenter``
-  (:class:`~edelweissmeshfree.constraints.base.pointsofparticles.SpringsOnPointsOfParticle`). The contact
+  (:class:`~edelweissmeshfree.constraints.base.pointsofparticles.SpringsOnPoints`). The contact
   points on the faces of particles always use :math:`\mathbf{G}`.
 
 What to know

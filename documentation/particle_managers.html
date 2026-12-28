@@ -274,16 +274,17 @@ second bin of the middle row, which lists <code class="docutils literal notransl
 +---------+---------+---------+---------+
 </pre></div>
 </div>
-<p>The particles are searched in chunks on the thread pool, and two things make that pay off:</p>
+<p>The bins are filled by rows of bins (the bins along the first dimension), each row by one thread, so that no two threads
+write to the same bin. The particles are searched in chunks on the thread pool, and two things make that pay off:</p>
 <ul class="simple">
 <li><p>The loops of steps 1 and 2 run in compiled code (<code class="docutils literal notranslate"><span class="pre">binsofkernelfunctions.pyx</span></code>): they visit every evaluation point and
 its candidates in every increment, and a few interpreted operations per point would cost more than all the rest of
 an explicit increment.</p></li>
-<li><p>Python objects are touched only for the particles whose kernel functions changed. In free-threaded Python, every
-reference a worker thread takes to an object created by another thread is an atomic operation on that object, and
-building new lists of the kernel functions for all particles in every increment takes <em>longer</em> with more threads.
-So the search compares numbers, and a Marmot particle updates its shape functions with the kernel functions Marmot
-holds, without a Python object.</p></li>
+<li><p>The kernel functions, Python objects all threads share, are touched only for the particles whose kernel functions
+changed: a loop that takes references to shared objects for every particle does not become faster with more threads
+(page “Parallelization” of EdelweissFE, “What all threads share”). So the search compares numbers, first those of a
+whole chunk of particles and only if they differ those of each particle, and a Marmot particle updates its shape
+functions with the kernel functions Marmot holds, without a Python object.</p></li>
 </ul>
 <p>What remains of the update is mostly the evaluation of the shape functions, in Marmot, which no search can save.</p>
 </section>
@@ -464,7 +465,8 @@ the last search were <code class="docutils literal notranslate"><span class="pre
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissmeshfree.particlemanagers.kdbinorganizedparticlemanager.KDBinOrganizedParticleManager._moveKernelFunctionsToTheirParticles">
 <span class="sig-name descname"><span class="pre">_moveKernelFunctionsToTheirParticles</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/particlemanagers/kdbinorganizedparticlemanager.html#KDBinOrganizedParticleManager._moveKernelFunctionsToTheirParticles"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.particlemanagers.kdbinorganizedparticlemanager.KDBinOrganizedParticleManager._moveKernelFunctionsToTheirParticles" title="Link to this definition"></a></dt>
-<dd><p>Move every kernel function onto the centre of the particle it is bonded to.</p>
+<dd><p>Move every kernel function onto the centre of the particle it is bonded to, shifted by a random fraction of
+the size of the particle if asked for; chunk by chunk, in parallel.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>None</p>

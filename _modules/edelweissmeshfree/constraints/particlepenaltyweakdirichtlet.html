@@ -74,6 +74,7 @@
              
   <h1>Source code for edelweissmeshfree.constraints.particlepenaltyweakdirichtlet</h1><div class="highlight"><pre>
 <span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">scipy.sparse</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.config.phenomena</span><span class="w"> </span><span class="kn">import</span> <span class="n">getFieldSize</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.solvers.base.criticaltimestep</span><span class="w"> </span><span class="kn">import</span> <span class="n">NextIncrement</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.timesteppers.timestep</span><span class="w"> </span><span class="kn">import</span> <span class="n">TimeStep</span>
@@ -81,11 +82,8 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.constraints.base.mpmconstraintbase</span><span class="w"> </span><span class="kn">import</span> <span class="n">MPMConstraintBase</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.constraints.base.pointsofparticles</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-    <span class="n">SpringsOnPointsOfParticle</span><span class="p">,</span>
-    <span class="n">addBoundOfAbsoluteStiffnessOfPointsOfParticle</span><span class="p">,</span>
-    <span class="n">addForcesOfSpringsOnPointsOfParticle</span><span class="p">,</span>
-    <span class="n">locateTheNodesOfParticles</span><span class="p">,</span>
-    <span class="n">pointsOfParticleAtLocation</span><span class="p">,</span>
+    <span class="n">PointsOfParticles</span><span class="p">,</span>
+    <span class="n">SpringsOnPoints</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.models.mpmmodel</span><span class="w"> </span><span class="kn">import</span> <span class="n">MPMModel</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.particles.base.baseparticle</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseParticle</span>
@@ -128,6 +126,8 @@
 <span class="sd">    The force acts on both sides of :math:`X_i`. It acts in an explicit analysis</span>
 <span class="sd">    (:attr:`actsInExplicitAnalysis`) only if it constrains the displacement and every prescribed change is zero: an</span>
 <span class="sd">    explicit analysis prescribes motion through velocities, not through penalized displacements.</span>
+<span class="sd">    The points and their interpolation vectors, :math:`\boldsymbol{N}` or :math:`\boldsymbol{G}`, are those of the last</span>
+<span class="sd">    :meth:`updateConnectivity`, which the solver calls whenever the particles have moved.</span>
 
 <span class="sd">    A support holds only as well as its penalty is stiff against the material next to it: a penalty that is merely</span>
 <span class="sd">    comparable to the stiffness of a particle lets the support give way and spring back, an error that does not shrink</span>
@@ -204,36 +204,32 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_name</span> <span class="o">=</span> <span class="n">name</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">interpolationLinearizedAboutCenter</span> <span class="o">=</span> <span class="n">interpolationLinearizedAboutCenter</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_model</span> <span class="o">=</span> <span class="n">model</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_constrainedParticles</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">constrainedParticles</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_field</span> <span class="o">=</span> <span class="n">field</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_prescribedStepDelta</span> <span class="o">=</span> <span class="n">prescribedStepDelta</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span> <span class="o">=</span> <span class="n">getFieldSize</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_field</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">domainSize</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_penaltyParameter</span> <span class="o">=</span> <span class="n">penaltyParameter</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_nodes</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">()</span>
-        <span class="c1">#: Per constrained particle, where the nodes of its kernel functions sit in the constraint's block (see</span>
-        <span class="c1">#: :meth:`updateConnectivity`).</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_localNodesOfParticle</span> <span class="o">=</span> <span class="p">[]</span>
-        <span class="c1">#: Per constrained particle, its kernel functions as of the last :meth:`updateConnectivity`.</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_kernelFunctionsOfParticle</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="k">if</span> <span class="n">constrain</span> <span class="o">!=</span> <span class="s2">"faces"</span> <span class="ow">and</span> <span class="n">faceIDs</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"faceIDs are given only with constrain 'faces'."</span><span class="p">)</span>
-        <span class="c1">#: The constrained points of each particle, as</span>
-        <span class="c1">#: :func:`~edelweissmeshfree.constraints.base.pointsofparticles.pointsOfParticleAtLocation` names them.</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_location</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_faceIDs</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_vertexIDs</span> <span class="o">=</span> <span class="s2">"center"</span><span class="p">,</span> <span class="n">faceIDs</span><span class="p">,</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="n">constrain</span> <span class="o">==</span> <span class="s2">"faces"</span><span class="p">:</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_location</span> <span class="o">=</span> <span class="s2">"face"</span>
+            <span class="n">location</span><span class="p">,</span> <span class="n">vertexIDs</span> <span class="o">=</span> <span class="s2">"face"</span><span class="p">,</span> <span class="kc">None</span>
         <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">constrain</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_location</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_vertexIDs</span> <span class="o">=</span> <span class="s2">"vertex"</span><span class="p">,</span> <span class="n">constrain</span>
-        <span class="k">elif</span> <span class="n">constrain</span> <span class="o">!=</span> <span class="s2">"center"</span><span class="p">:</span>
+            <span class="n">location</span><span class="p">,</span> <span class="n">vertexIDs</span> <span class="o">=</span> <span class="s2">"vertex"</span><span class="p">,</span> <span class="n">constrain</span>
+        <span class="k">elif</span> <span class="n">constrain</span> <span class="o">==</span> <span class="s2">"center"</span><span class="p">:</span>
+            <span class="n">location</span><span class="p">,</span> <span class="n">vertexIDs</span> <span class="o">=</span> <span class="s2">"center"</span><span class="p">,</span> <span class="kc">None</span>
+        <span class="k">else</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Constrain must be 'center', 'faces' or a list of vertex indices."</span><span class="p">)</span>
+        <span class="c1">#: The constrained points of all particles.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_points</span> <span class="o">=</span> <span class="n">PointsOfParticles</span><span class="p">(</span><span class="n">constrainedParticles</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">domainSize</span><span class="p">,</span> <span class="n">location</span><span class="p">,</span> <span class="n">faceIDs</span><span class="p">,</span> <span class="n">vertexIDs</span><span class="p">)</span>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">penaltyForce</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span><span class="p">)</span>
 
-        <span class="c1">#: Where the constrained points of each particle are when the constraint is created, the positions an explicit</span>
+        <span class="c1">#: Where the constrained points are when the constraint is created, the positions an explicit</span>
         <span class="c1">#: analysis holds them at.</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_initialCoordinatesOfConstrainedPoints</span> <span class="o">=</span> <span class="p">[</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_constrainedCoordinatesOf</span><span class="p">(</span><span class="n">particle</span><span class="p">)</span> <span class="k">for</span> <span class="n">particle</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_constrainedParticles</span>
-        <span class="p">]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_initialCoordinates</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_points</span><span class="o">.</span><span class="n">coordinates</span><span class="p">()</span>
+        <span class="c1">#: The constrained points, and their interpolation vectors over the nodes of the constraint, one row per point,</span>
+        <span class="c1">#: as of the last update of the connectivity.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_coordinates</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_initialCoordinates</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_interpolationMatrix</span> <span class="o">=</span> <span class="n">scipy</span><span class="o">.</span><span class="n">sparse</span><span class="o">.</span><span class="n">csr_matrix</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_coordinates</span><span class="p">),</span> <span class="mi">0</span><span class="p">))</span>
 
         <span class="k">if</span> <span class="s2">"f_t"</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_f_t</span> <span class="o">=</span> <span class="n">kwargs</span><span class="p">[</span><span class="s2">"f_t"</span><span class="p">]</span>
@@ -260,7 +256,7 @@
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">nodes</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nodes</span><span class="o">.</span><span class="n">keys</span><span class="p">()</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_points</span><span class="o">.</span><span class="n">nodes</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">fields</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
@@ -268,11 +264,11 @@
             <span class="p">[</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">_field</span><span class="p">,</span>
             <span class="p">]</span>
-        <span class="p">]</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_nodes</span><span class="p">)</span>
+        <span class="p">]</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_points</span><span class="o">.</span><span class="n">nodes</span><span class="p">)</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">nDof</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
-        <span class="k">return</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_nodes</span><span class="p">)</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span>
+        <span class="k">return</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_points</span><span class="o">.</span><span class="n">nodes</span><span class="p">)</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">scalarVariables</span><span class="p">(</span>
@@ -297,14 +293,8 @@
 <div class="viewcode-block" id="ParticlePenaltyWeakDirichlet.updateConnectivity">
 <a class="viewcode-back" href="../../../documentation/constraints.html#edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet.updateConnectivity">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">updateConnectivity</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">model</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Collect the nodes of the kernel functions of the constrained particles, each once, ordered by label, and</span>
-<span class="sd">        record where each particle's nodes sit in the constraint's block</span>
-<span class="sd">        (:func:`~edelweissmeshfree.constraints.base.pointsofparticles.locateTheNodesOfParticles`). The nodes stay as</span>
-<span class="sd">        they are, and nothing is collected, if no constrained particle has other kernel functions than at the last</span>
-<span class="sd">        update. The constraint</span>
-<span class="sd">        compares the particles' lists of kernel functions with those of its last update itself, instead of reading the</span>
-<span class="sd">        particle managers' report (``particlesWithChangedKernelFunctions``), which covers their last search only: the</span>
-<span class="sd">        comparison holds whether or not the constraint was updated after every search.</span>
+<span class="w">        </span><span class="sd">"""Take the constrained points where the particles have moved them, collect the nodes of the particles' kernel</span>
+<span class="sd">        functions, and evaluate the interpolation vectors of the points.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
@@ -317,53 +307,53 @@
 <span class="sd">            True if the nodes of the constraint changed.</span>
 <span class="sd">        """</span>
 
-        <span class="n">kernelFunctionsOfParticle</span> <span class="o">=</span> <span class="p">[</span><span class="n">particle</span><span class="o">.</span><span class="n">kernelFunctions</span> <span class="k">for</span> <span class="n">particle</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_constrainedParticles</span><span class="p">]</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nodes</span> <span class="ow">and</span> <span class="n">kernelFunctionsOfParticle</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">_kernelFunctionsOfParticle</span><span class="p">:</span>
-            <span class="k">return</span> <span class="kc">False</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_kernelFunctionsOfParticle</span> <span class="o">=</span> <span class="n">kernelFunctionsOfParticle</span>
-
-        <span class="c1"># the nodes ordered by label, so that the block, and with it the numbering of the model, does not depend on the</span>
-        <span class="c1"># order of the particles</span>
-        <span class="n">nodesByLabel</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">({</span><span class="n">kf</span><span class="o">.</span><span class="n">node</span> <span class="k">for</span> <span class="n">kfs</span> <span class="ow">in</span> <span class="n">kernelFunctionsOfParticle</span> <span class="k">for</span> <span class="n">kf</span> <span class="ow">in</span> <span class="n">kfs</span><span class="p">},</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">node</span><span class="p">:</span> <span class="n">node</span><span class="o">.</span><span class="n">label</span><span class="p">)</span>
-        <span class="n">nodes</span> <span class="o">=</span> <span class="p">{</span><span class="n">node</span><span class="p">:</span> <span class="n">index</span> <span class="k">for</span> <span class="n">index</span><span class="p">,</span> <span class="n">node</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">nodesByLabel</span><span class="p">)}</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_localNodesOfParticle</span> <span class="o">=</span> <span class="n">locateTheNodesOfParticles</span><span class="p">(</span><span class="n">kernelFunctionsOfParticle</span><span class="p">,</span> <span class="n">nodes</span><span class="p">)</span>
-        <span class="n">hasChanged</span> <span class="o">=</span> <span class="n">nodes</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nodes</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_nodes</span> <span class="o">=</span> <span class="n">nodes</span>
-
+        <span class="n">hasChanged</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_points</span><span class="o">.</span><span class="n">updateNodes</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_coordinates</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_points</span><span class="o">.</span><span class="n">coordinates</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_interpolationMatrix</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_points</span><span class="o">.</span><span class="n">interpolationMatrix</span><span class="p">(</span>
+            <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_coordinates</span><span class="p">)),</span> <span class="bp">self</span><span class="o">.</span><span class="n">_coordinates</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">interpolationVectorAtPointOf</span>
+        <span class="p">)</span>
         <span class="k">return</span> <span class="n">hasChanged</span></div>
 
 
 <div class="viewcode-block" id="ParticlePenaltyWeakDirichlet.computeKernels">
 <a class="viewcode-back" href="../../../documentation/constraints.html#edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet.computeKernels">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">computeKernels</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">U_np</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">dU</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">P</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">K</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">timeStep</span><span class="p">:</span> <span class="n">TimeStep</span><span class="p">):</span>
-        <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">prescribedComponent</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_prescribedStepDelta</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-            <span class="n">P_i</span> <span class="o">=</span> <span class="n">P</span><span class="p">[</span><span class="n">i</span> <span class="p">::</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span><span class="p">]</span>
-            <span class="n">dU_j</span> <span class="o">=</span> <span class="n">dU</span><span class="p">[</span><span class="n">i</span> <span class="p">::</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span><span class="p">]</span>
+<span class="w">        </span><span class="sd">"""Add the residual contribution and the stiffness of the support in an implicit analysis: with the field</span>
+<span class="sd">        increment at the constrained points :math:`\\Delta u_{pi} = \\sum_B I_{pB}\\, \\Delta U_{Bi}` and its prescribed</span>
+<span class="sd">        value :math:`\\Delta\\bar{u}_i`,</span>
 
-            <span class="n">K_ij</span> <span class="o">=</span> <span class="n">K</span><span class="o">.</span><span class="n">reshape</span><span class="p">((</span><span class="bp">self</span><span class="o">.</span><span class="n">nDof</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nDof</span><span class="p">))[</span><span class="n">i</span> <span class="p">::</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span><span class="p">,</span> <span class="n">i</span> <span class="p">::</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span><span class="p">]</span>
+<span class="sd">        .. math::</span>
 
-            <span class="k">for</span> <span class="n">p</span><span class="p">,</span> <span class="n">nodeIdcs</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_constrainedParticles</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_localNodesOfParticle</span><span class="p">):</span>
-                <span class="k">for</span> <span class="n">constrainedCoordinate</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_constrainedCoordinatesOf</span><span class="p">(</span><span class="n">p</span><span class="p">):</span>
+<span class="sd">            P_{Bi} \\mathrel{+}= k \\sum_p I_{pB} \\left( \\Delta u_{pi} - \\Delta\\bar{u}_i \\right) , \\qquad</span>
+<span class="sd">            K_{Bi,Ci} \\mathrel{+}= k \\sum_p I_{pB}\\, I_{pC} .</span>
 
-                    <span class="n">interpolation</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">interpolationVectorAtPointOf</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">constrainedCoordinate</span><span class="p">)</span>
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        U_np</span>
+<span class="sd">            The current solution; unused.</span>
+<span class="sd">        dU</span>
+<span class="sd">            The solution increment.</span>
+<span class="sd">        P</span>
+<span class="sd">            The residual contribution to augment.</span>
+<span class="sd">        K</span>
+<span class="sd">            The stiffness to augment.</span>
+<span class="sd">        timeStep</span>
+<span class="sd">            The current time step, for the part of the prescribed change of the step it takes.</span>
+<span class="sd">        """</span>
 
-                    <span class="n">mpValue</span> <span class="o">=</span> <span class="n">interpolation</span> <span class="o">@</span> <span class="n">dU_j</span><span class="p">[</span><span class="n">nodeIdcs</span><span class="p">]</span>
+        <span class="n">interpolations</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_interpolationMatrix</span>
+        <span class="n">stiffness</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_penaltyParameter</span> <span class="o">*</span> <span class="p">(</span><span class="n">interpolations</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">interpolations</span><span class="p">)</span><span class="o">.</span><span class="n">toarray</span><span class="p">()</span>
+        <span class="n">partOfTheStep</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_f_t</span><span class="p">(</span><span class="n">timeStep</span><span class="o">.</span><span class="n">stepProgress</span><span class="p">)</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">_f_t</span><span class="p">(</span>
+            <span class="n">timeStep</span><span class="o">.</span><span class="n">stepProgress</span> <span class="o">-</span> <span class="n">timeStep</span><span class="o">.</span><span class="n">stepProgressIncrement</span>
+        <span class="p">)</span>
+        <span class="n">K</span> <span class="o">=</span> <span class="n">K</span><span class="o">.</span><span class="n">reshape</span><span class="p">((</span><span class="bp">self</span><span class="o">.</span><span class="n">nDof</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nDof</span><span class="p">))</span>
 
-                    <span class="n">P_i</span><span class="p">[</span><span class="n">nodeIdcs</span><span class="p">]</span> <span class="o">+=</span> <span class="p">(</span>
-                        <span class="n">interpolation</span>
-                        <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_penaltyParameter</span>
-                        <span class="o">*</span> <span class="p">(</span>
-                            <span class="n">mpValue</span>
-                            <span class="o">-</span> <span class="n">prescribedComponent</span>
-                            <span class="o">*</span> <span class="p">(</span>
-                                <span class="bp">self</span><span class="o">.</span><span class="n">_f_t</span><span class="p">(</span><span class="n">timeStep</span><span class="o">.</span><span class="n">stepProgress</span><span class="p">)</span>
-                                <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">_f_t</span><span class="p">(</span><span class="n">timeStep</span><span class="o">.</span><span class="n">stepProgress</span> <span class="o">-</span> <span class="n">timeStep</span><span class="o">.</span><span class="n">stepProgressIncrement</span><span class="p">)</span>
-                            <span class="p">)</span>
-                        <span class="p">)</span>
-                    <span class="p">)</span>
-                    <span class="n">K_ij</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ix_</span><span class="p">(</span><span class="n">nodeIdcs</span><span class="p">,</span> <span class="n">nodeIdcs</span><span class="p">)]</span> <span class="o">+=</span> <span class="n">np</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">interpolation</span><span class="p">,</span> <span class="n">interpolation</span><span class="p">)</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_penaltyParameter</span>
-
-            <span class="bp">self</span><span class="o">.</span><span class="n">penaltyForce</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">P_i</span><span class="p">)</span></div>
+        <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">prescribedStepDelta</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_prescribedStepDelta</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="n">component</span> <span class="o">=</span> <span class="nb">slice</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span><span class="p">)</span>
+            <span class="n">deviations</span> <span class="o">=</span> <span class="n">interpolations</span> <span class="o">@</span> <span class="n">dU</span><span class="p">[</span><span class="n">component</span><span class="p">]</span> <span class="o">-</span> <span class="n">prescribedStepDelta</span> <span class="o">*</span> <span class="n">partOfTheStep</span>
+            <span class="n">P</span><span class="p">[</span><span class="n">component</span><span class="p">]</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_penaltyParameter</span> <span class="o">*</span> <span class="p">(</span><span class="n">interpolations</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">deviations</span><span class="p">)</span>
+            <span class="n">K</span><span class="p">[</span><span class="n">component</span><span class="p">,</span> <span class="n">component</span><span class="p">]</span> <span class="o">+=</span> <span class="n">stiffness</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">penaltyForce</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">P</span><span class="p">[</span><span class="n">component</span><span class="p">])</span></div>
 
 
 <div class="viewcode-block" id="ParticlePenaltyWeakDirichlet.computeKernelsExplicit">
@@ -371,7 +361,7 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">computeKernelsExplicit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">U_np</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">dU</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">P</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">timeStep</span><span class="p">:</span> <span class="n">TimeStep</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Add the residual contribution of the support in an explicit analysis: the negative of the forces that hold</span>
 <span class="sd">        the constrained components of the constrained points at their initial positions, measured where the points are</span>
-<span class="sd">        now (see the class documentation), from its springs (:meth:`_springsOfEachParticle`).</span>
+<span class="sd">        now (see the class documentation), from its springs (:meth:`_springs`).</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
@@ -385,9 +375,8 @@
 <span class="sd">            The current time step; unused.</span>
 <span class="sd">        """</span>
 
-        <span class="n">PAtNodes</span> <span class="o">=</span> <span class="n">P</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span><span class="p">)</span>
-        <span class="k">for</span> <span class="n">localNodes</span><span class="p">,</span> <span class="n">springs</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_springsOfEachParticle</span><span class="p">():</span>
-            <span class="n">addForcesOfSpringsOnPointsOfParticle</span><span class="p">(</span><span class="n">PAtNodes</span><span class="p">,</span> <span class="n">localNodes</span><span class="p">,</span> <span class="n">springs</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">springs</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_springs</span><span class="p">():</span>
+            <span class="n">springs</span><span class="o">.</span><span class="n">addForcesTo</span><span class="p">(</span><span class="n">P</span><span class="p">)</span>
 
         <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_prescribedStepDelta</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">penaltyForce</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">P</span><span class="p">[</span><span class="n">i</span> <span class="p">::</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span><span class="p">])</span></div>
@@ -405,8 +394,8 @@
         <span class="n">nextIncrement</span><span class="p">:</span> <span class="n">NextIncrement</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Add the row sums of the absolute value of the stiffness of the support in an explicit analysis, weighted by</span>
-<span class="sd">        column, from the same springs as its force (:meth:`_springsOfEachParticle`,</span>
-<span class="sd">        :func:`~edelweissmeshfree.constraints.base.pointsofparticles.addBoundOfAbsoluteStiffnessOfPointsOfParticle`).</span>
+<span class="sd">        column, from the same springs as its force (:meth:`_springs`,</span>
+<span class="sd">        :meth:`~edelweissmeshfree.constraints.base.pointsofparticles.SpringsOnPoints.addBoundOfAbsoluteStiffnessTo`).</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
@@ -424,70 +413,41 @@
 <span class="sd">            The next increment the solver may take; unused: the springs of a support act at every state.</span>
 <span class="sd">        """</span>
 
-        <span class="k">for</span> <span class="n">localNodes</span><span class="p">,</span> <span class="n">springs</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_springsOfEachParticle</span><span class="p">():</span>
-            <span class="n">addBoundOfAbsoluteStiffnessOfPointsOfParticle</span><span class="p">(</span><span class="n">bound</span><span class="p">,</span> <span class="n">weights</span><span class="p">,</span> <span class="n">localNodes</span><span class="p">,</span> <span class="n">springs</span><span class="p">)</span></div>
+        <span class="k">for</span> <span class="n">springs</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_springs</span><span class="p">():</span>
+            <span class="n">springs</span><span class="o">.</span><span class="n">addBoundOfAbsoluteStiffnessTo</span><span class="p">(</span><span class="n">bound</span><span class="p">,</span> <span class="n">weights</span><span class="p">)</span></div>
 
 
-<div class="viewcode-block" id="ParticlePenaltyWeakDirichlet._springsOfEachParticle">
-<a class="viewcode-back" href="../../../documentation/constraints.html#edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet._springsOfEachParticle">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_springsOfEachParticle</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">SpringsOnPointsOfParticle</span><span class="p">]]:</span>
-<span class="w">        </span><span class="sd">"""The springs of the support in an explicit analysis, per constrained particle and per constrained component</span>
-<span class="sd">        :math:`i`: one of the penalty stiffness :math:`k` at each constrained point, along the axis :math:`i`, whose gap</span>
-<span class="sd">        is the displacement of the point from where it is held, :math:`g_p = x_{pi} - X_{pi}`, and whose force</span>
-<span class="sd">        :math:`f_p = -k\\, g_p` pulls it back; with the vector the force is distributed with</span>
-<span class="sd">        (:meth:`~edelweissmeshfree.constraints.base.mpmconstraintbase.MPMConstraintBase.interpolationVectorAtPointOf`).</span>
-<span class="sd">        What the force (:meth:`computeKernelsExplicit`) and the bound of the stiffness</span>
-<span class="sd">        (:meth:`addBoundOfAbsoluteStiffnessTimes`) are made from.</span>
+<div class="viewcode-block" id="ParticlePenaltyWeakDirichlet._springs">
+<a class="viewcode-back" href="../../../documentation/constraints.html#edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet._springs">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_springs</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">SpringsOnPoints</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""The springs of the support in an explicit analysis, per constrained component :math:`i`: one of the penalty</span>
+<span class="sd">        stiffness :math:`k` at each constrained point of all particles, along the axis :math:`i`, whose gap is the</span>
+<span class="sd">        displacement of the point from where it is held, :math:`g_p = x_{pi} - X_{pi}`, and whose force</span>
+<span class="sd">        :math:`f_p = -k\\, g_p` pulls it back. What the force (:meth:`computeKernelsExplicit`) and the bound of the</span>
+<span class="sd">        stiffness (:meth:`addBoundOfAbsoluteStiffnessTimes`) are made from.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
-<span class="sd">        list[tuple[numpy.ndarray, SpringsOnPointsOfParticle]]</span>
-<span class="sd">            Where the nodes of the particle's kernel functions sit in the block, and the springs.</span>
+<span class="sd">        list[SpringsOnPoints]</span>
+<span class="sd">            The springs along each constrained component.</span>
 <span class="sd">        """</span>
 
-        <span class="n">springsOfEachParticle</span> <span class="o">=</span> <span class="p">[]</span>
-        <span class="k">for</span> <span class="n">particle</span><span class="p">,</span> <span class="n">localNodes</span><span class="p">,</span> <span class="n">initialCoordinates</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_constrainedParticles</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_localNodesOfParticle</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_initialCoordinatesOfConstrainedPoints</span>
-        <span class="p">):</span>
-            <span class="n">coordinates</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_constrainedCoordinatesOf</span><span class="p">(</span><span class="n">particle</span><span class="p">)</span>
-            <span class="n">interpolations</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">interpolationVectorAtPointOf</span><span class="p">(</span><span class="n">particle</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">coordinates</span><span class="p">])</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span>
-                <span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">coordinates</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="n">localNodes</span><span class="p">))</span>
-            <span class="p">)</span>
-            <span class="n">stiffness</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">coordinates</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">_penaltyParameter</span><span class="p">)</span>
-            <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_prescribedStepDelta</span><span class="p">:</span>
-                <span class="n">directions</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">coordinates</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span><span class="p">))</span>
-                <span class="n">directions</span><span class="p">[:,</span> <span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="mf">1.0</span>
-                <span class="n">gaps</span> <span class="o">=</span> <span class="n">coordinates</span><span class="p">[:,</span> <span class="n">i</span><span class="p">]</span> <span class="o">-</span> <span class="n">initialCoordinates</span><span class="p">[:,</span> <span class="n">i</span><span class="p">]</span>
-                <span class="n">springsOfEachParticle</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-                    <span class="p">(</span>
-                        <span class="n">localNodes</span><span class="p">,</span>
-                        <span class="n">SpringsOnPointsOfParticle</span><span class="p">(</span>
-                            <span class="n">interpolations</span><span class="p">,</span> <span class="n">directions</span><span class="p">,</span> <span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">_penaltyParameter</span> <span class="o">*</span> <span class="n">gaps</span><span class="p">,</span> <span class="n">stiffness</span>
-                        <span class="p">),</span>
-                    <span class="p">)</span>
+        <span class="n">displacements</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_coordinates</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">_initialCoordinates</span>
+        <span class="n">stiffness</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">displacements</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">_penaltyParameter</span><span class="p">)</span>
+        <span class="n">springs</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_prescribedStepDelta</span><span class="p">:</span>
+            <span class="n">directions</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">displacements</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span><span class="p">))</span>
+            <span class="n">directions</span><span class="p">[:,</span> <span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="mf">1.0</span>
+            <span class="n">springs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="n">SpringsOnPoints</span><span class="p">(</span>
+                    <span class="n">interpolations</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_interpolationMatrix</span><span class="p">,</span>
+                    <span class="n">directions</span><span class="o">=</span><span class="n">directions</span><span class="p">,</span>
+                    <span class="n">forces</span><span class="o">=-</span><span class="bp">self</span><span class="o">.</span><span class="n">_penaltyParameter</span> <span class="o">*</span> <span class="n">displacements</span><span class="p">[:,</span> <span class="n">i</span><span class="p">],</span>
+                    <span class="n">stiffness</span><span class="o">=</span><span class="n">stiffness</span><span class="p">,</span>
                 <span class="p">)</span>
-        <span class="k">return</span> <span class="n">springsOfEachParticle</span></div>
+            <span class="p">)</span>
 
-
-<div class="viewcode-block" id="ParticlePenaltyWeakDirichlet._constrainedCoordinatesOf">
-<a class="viewcode-back" href="../../../documentation/constraints.html#edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet._constrainedCoordinatesOf">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_constrainedCoordinatesOf</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">particle</span><span class="p">:</span> <span class="n">BaseParticle</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""The current coordinates of the constrained points of a particle: its center, the centers of the constrained</span>
-<span class="sd">        faces, or the constrained vertices.</span>
-
-<span class="sd">        Parameters</span>
-<span class="sd">        ----------</span>
-<span class="sd">        particle</span>
-<span class="sd">            The particle.</span>
-
-<span class="sd">        Returns</span>
-<span class="sd">        -------</span>
-<span class="sd">        np.ndarray</span>
-<span class="sd">            The coordinates, one row per point.</span>
-<span class="sd">        """</span>
-
-        <span class="c1"># an array of its own: the points may be views of the coordinates the particle holds, which move with it</span>
-        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">pointsOfParticleAtLocation</span><span class="p">(</span><span class="n">particle</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_location</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_faceIDs</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_vertexIDs</span><span class="p">))</span></div>
+        <span class="k">return</span> <span class="n">springs</span></div>
 </div>
 
 </pre></div>

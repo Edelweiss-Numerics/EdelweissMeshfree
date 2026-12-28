@@ -83,22 +83,23 @@
     <span class="n">MovingCartesianBoundary</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.constraints.base.penaltyspringsexplicit</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-    <span class="n">PenaltySpringsOnPointsOfOneParticleExplicit</span><span class="p">,</span>
+    <span class="n">PenaltySpringsOnPointsOfParticlesExplicit</span><span class="p">,</span>
 <span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.constraints.base.pointsofparticles</span><span class="w"> </span><span class="kn">import</span> <span class="n">particlesPerLocation</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.models.mpmmodel</span><span class="w"> </span><span class="kn">import</span> <span class="n">MPMModel</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.particles.base.baseparticle</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseParticle</span>
 
 
 <div class="viewcode-block" id="ParticlePenaltyCartesianBoundaryConstraintExplicit">
 <a class="viewcode-back" href="../../../../documentation/constraints.html#edelweissmeshfree.constraints.explicit.particlepenaltycartesianboundaryexplicit.ParticlePenaltyCartesianBoundaryConstraintExplicit">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">ParticlePenaltyCartesianBoundaryConstraintExplicit</span><span class="p">(</span><span class="n">PenaltySpringsOnPointsOfOneParticleExplicit</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">ParticlePenaltyCartesianBoundaryConstraintExplicit</span><span class="p">(</span><span class="n">PenaltySpringsOnPointsOfParticlesExplicit</span><span class="p">):</span>
 <span class="w">    </span><span class="sa">r</span><span class="sd">"""</span>
 <span class="sd">    This class implements a Penalty contact boundary constraint for EXPLICIT simulations.</span>
-<span class="sd">    It prevents a particle from penetrating a defined boundary surface by applying</span>
-<span class="sd">    penalty forces directly to the grid nodes.</span>
+<span class="sd">    It prevents particles from penetrating a defined boundary surface by applying</span>
+<span class="sd">    penalty forces directly to the grid nodes. One constraint holds all particles that meet the boundary.</span>
 
-<span class="sd">    The constraint is applied based on the current position of the particle relative to the boundary.</span>
-<span class="sd">    If penetration is detected, the penalty force is</span>
+<span class="sd">    The constraint is applied based on the current positions of the particles relative to the boundary.</span>
+<span class="sd">    If a point of a particle has penetrated, the penalty force on it is</span>
 
 <span class="sd">    .. math::</span>
 
@@ -107,16 +108,17 @@
 <span class="sd">    where :math:`g &lt; 0` is the gap of the point to the boundary, :math:`k` the penalty parameter and</span>
 <span class="sd">    :math:`\boldsymbol{n}` the unit normal pointing away from the boundary, the gradient of the gap. The force and the</span>
 <span class="sd">    bound of its stiffness for the critical time step are those of</span>
-<span class="sd">    :class:`~edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfOneParticleExplicit`; the</span>
+<span class="sd">    :class:`~edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfParticlesExplicit`; the</span>
 <span class="sd">    boundary gives the gap (:meth:`_gapsOfPoints`), its gradient (:meth:`_gradientsOfTheGaps`) and its reach</span>
-<span class="sd">    (:meth:`_isWithinReach`).</span>
+<span class="sd">    (:meth:`_arePointsWithin`).</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
 <span class="sd">    name : str</span>
 <span class="sd">        Name of the constraint.</span>
-<span class="sd">    particle : BaseParticle</span>
-<span class="sd">        The particle to which the constraint is applied.</span>
+<span class="sd">    particles : Iterable[BaseParticle]</span>
+<span class="sd">        The particles to which the constraint is applied. Each is held on the side of the boundary it is on when the</span>
+<span class="sd">        constraint is created.</span>
 <span class="sd">    component : int</span>
 <span class="sd">        The component (0 for x, 1 for y, 2 for z) of the displacement field.</span>
 <span class="sd">    boundaryPosition : float</span>
@@ -125,7 +127,7 @@
 <span class="sd">    model : MPMModel</span>
 <span class="sd">        The simulation model.</span>
 <span class="sd">    location : str</span>
-<span class="sd">        The location on the particle to apply the constraint ("center", "face", "vertex").</span>
+<span class="sd">        The location on every particle to apply the constraint ("center", "face", "vertex").</span>
 <span class="sd">    faceIDs : list[int]</span>
 <span class="sd">        The face IDs if location is "face".</span>
 <span class="sd">    vertexIDs : list[int]</span>
@@ -139,7 +141,7 @@
 <span class="sd">    doProximityCheck : bool</span>
 <span class="sd">        Whether to perform a proximity check to deactivate distant constraints.</span>
 <span class="sd">    proximityFactor : float</span>
-<span class="sd">        The factor for proximity checking distance. The reach this gives is checked once per increment, so the particle</span>
+<span class="sd">        The factor for proximity checking distance. The reach this gives is checked once per increment, so a particle</span>
 <span class="sd">        and the boundary must not approach by more within one.</span>
 <span class="sd">    interpolationLinearizedAboutCenter : bool</span>
 <span class="sd">        False (default): measure the field at the point and distribute the force there with the shape functions at</span>
@@ -151,7 +153,7 @@
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
-        <span class="n">particle</span><span class="p">:</span> <span class="n">BaseParticle</span><span class="p">,</span>
+        <span class="n">particles</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">BaseParticle</span><span class="p">],</span>
         <span class="n">component</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
         <span class="n">boundaryPosition</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
         <span class="n">model</span><span class="p">,</span>
@@ -168,7 +170,7 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_boundary</span> <span class="o">=</span> <span class="n">MovingCartesianBoundary</span><span class="p">(</span><span class="n">boundaryPosition</span><span class="p">,</span> <span class="n">velocity</span><span class="p">)</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span>
             <span class="n">name</span><span class="p">,</span>
-            <span class="n">particle</span><span class="p">,</span>
+            <span class="n">particles</span><span class="p">,</span>
             <span class="n">model</span><span class="p">,</span>
             <span class="n">location</span><span class="p">,</span>
             <span class="n">faceIDs</span><span class="p">,</span>
@@ -183,48 +185,49 @@
         <span class="k">if</span> <span class="n">component</span> <span class="o">&lt;</span> <span class="mi">0</span> <span class="ow">or</span> <span class="n">component</span> <span class="o">&gt;=</span> <span class="n">domainSize</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Component </span><span class="si">{</span><span class="n">component</span><span class="si">}</span><span class="s2"> is out of bounds for domain size </span><span class="si">{</span><span class="n">domainSize</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
 
-        <span class="c1"># Sanity check: all points must be on the same side of the boundary now, when the constraint is created</span>
-        <span class="n">positionNow</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_boundary</span><span class="o">.</span><span class="n">positionAt</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">time</span><span class="p">)</span>
-        <span class="n">first_pos</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_constrained_points</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="bp">self</span><span class="o">.</span><span class="n">_component</span><span class="p">]</span>
-        <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_constrained_points</span><span class="p">:</span>
-            <span class="k">if</span> <span class="p">(</span><span class="n">p</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_component</span><span class="p">]</span> <span class="o">-</span> <span class="n">positionNow</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="n">first_pos</span> <span class="o">-</span> <span class="n">positionNow</span><span class="p">)</span> <span class="o">&lt;</span> <span class="o">-</span><span class="mf">1e-15</span><span class="p">:</span>
-                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"All constrained points must be on the same side of the boundary."</span><span class="p">)</span>
+        <span class="c1"># The side of the boundary each particle is on now, when the constraint is created: 1.0 if the boundary is above</span>
+        <span class="c1"># the particle, -1.0 if it is below.</span>
+        <span class="n">distancesAlongTheAxis</span> <span class="o">=</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_coordinates</span><span class="p">[:,</span> <span class="n">component</span><span class="p">]</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">_boundary</span><span class="o">.</span><span class="n">positionAt</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">time</span><span class="p">))</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span>
+            <span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_points</span><span class="o">.</span><span class="n">nPointsPerParticle</span><span class="p">)</span>
+        <span class="p">)</span>
+        <span class="n">distanceOfTheFirstPoint</span> <span class="o">=</span> <span class="n">distancesAlongTheAxis</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">distancesAlongTheAxis</span> <span class="o">*</span> <span class="n">distanceOfTheFirstPoint</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">&lt;</span> <span class="o">-</span><span class="mf">1e-15</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"All constrained points of a particle must be on the same side of the boundary."</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_orientationOfPoint</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">repeat</span><span class="p">(</span>
+            <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">distanceOfTheFirstPoint</span> <span class="o">&lt;</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">_points</span><span class="o">.</span><span class="n">nPointsPerParticle</span>
+        <span class="p">)</span>
 
-        <span class="c1"># Determine orientation: 1.0 if boundary is "above" particle, -1.0 if "below"</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_orientation</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="k">if</span> <span class="n">positionNow</span> <span class="o">&gt;</span> <span class="n">first_pos</span> <span class="k">else</span> <span class="o">-</span><span class="mf">1.0</span>
-
-<div class="viewcode-block" id="ParticlePenaltyCartesianBoundaryConstraintExplicit._isWithinReach">
-<a class="viewcode-back" href="../../../../documentation/constraints.html#edelweissmeshfree.constraints.explicit.particlepenaltycartesianboundaryexplicit.ParticlePenaltyCartesianBoundaryConstraintExplicit._isWithinReach">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_isWithinReach</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">points</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">time</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Whether one of the points is within reach of the boundary where it is at a time, on either side.</span>
+<div class="viewcode-block" id="ParticlePenaltyCartesianBoundaryConstraintExplicit._arePointsWithinReach">
+<a class="viewcode-back" href="../../../../documentation/constraints.html#edelweissmeshfree.constraints.explicit.particlepenaltycartesianboundaryexplicit.ParticlePenaltyCartesianBoundaryConstraintExplicit._arePointsWithinReach">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_arePointsWithinReach</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">reachOfPoints</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">time</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether each point is within its reach of the boundary where it is at a time, on either side.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
-<span class="sd">        points</span>
-<span class="sd">            The coordinates of each point.</span>
+<span class="sd">        reachOfPoints</span>
+<span class="sd">            The reach of each point of the constraint.</span>
 <span class="sd">        time</span>
 <span class="sd">            The total time the points are at, for the position of the moving boundary.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
-<span class="sd">        bool</span>
-<span class="sd">            True if the boundary is within reach.</span>
+<span class="sd">        np.ndarray</span>
+<span class="sd">            One truth value per point.</span>
 <span class="sd">        """</span>
 
-        <span class="n">boundaryPosition</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_boundary</span><span class="o">.</span><span class="n">positionAt</span><span class="p">(</span><span class="n">time</span><span class="p">)</span>
-        <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">p</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_component</span><span class="p">]</span> <span class="o">-</span> <span class="n">boundaryPosition</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_proximityDist</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">points</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_coordinates</span><span class="p">[:,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_component</span><span class="p">]</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">_boundary</span><span class="o">.</span><span class="n">positionAt</span><span class="p">(</span><span class="n">time</span><span class="p">))</span> <span class="o">&lt;=</span> <span class="n">reachOfPoints</span></div>
 
 
 <div class="viewcode-block" id="ParticlePenaltyCartesianBoundaryConstraintExplicit._gapsOfPoints">
 <a class="viewcode-back" href="../../../../documentation/constraints.html#edelweissmeshfree.constraints.explicit.particlepenaltycartesianboundaryexplicit.ParticlePenaltyCartesianBoundaryConstraintExplicit._gapsOfPoints">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_gapsOfPoints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">points</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">timeStep</span><span class="p">:</span> <span class="n">TimeStep</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_gapsOfPoints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">pointIndices</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">timeStep</span><span class="p">:</span> <span class="n">TimeStep</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""The gaps of points to the boundary where it is at the end of a time step, negative beyond it: the boundary</span>
-<span class="sd">        above the particle (orientation 1.0) or below it (-1.0).</span>
+<span class="sd">        above the particle of the point (orientation 1.0) or below it (-1.0).</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
-<span class="sd">        points</span>
-<span class="sd">            The points, one row each.</span>
+<span class="sd">        pointIndices</span>
+<span class="sd">            The indices of the points.</span>
 <span class="sd">        timeStep</span>
 <span class="sd">            The time step, for the position of the moving boundary.</span>
 
@@ -235,19 +238,21 @@
 <span class="sd">        """</span>
 
         <span class="n">boundaryPosition</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_boundary</span><span class="o">.</span><span class="n">positionAt</span><span class="p">(</span><span class="n">timeStep</span><span class="o">.</span><span class="n">totalTime</span><span class="p">)</span>
-        <span class="k">return</span> <span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">_orientation</span> <span class="o">*</span> <span class="p">(</span><span class="n">points</span><span class="p">[:,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_component</span><span class="p">]</span> <span class="o">-</span> <span class="n">boundaryPosition</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">_orientationOfPoint</span><span class="p">[</span><span class="n">pointIndices</span><span class="p">]</span> <span class="o">*</span> <span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_coordinates</span><span class="p">[</span><span class="n">pointIndices</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_component</span><span class="p">]</span> <span class="o">-</span> <span class="n">boundaryPosition</span>
+        <span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="ParticlePenaltyCartesianBoundaryConstraintExplicit._gradientsOfTheGaps">
 <a class="viewcode-back" href="../../../../documentation/constraints.html#edelweissmeshfree.constraints.explicit.particlepenaltycartesianboundaryexplicit.ParticlePenaltyCartesianBoundaryConstraintExplicit._gradientsOfTheGaps">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_gradientsOfTheGaps</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">points</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_gradientsOfTheGaps</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">pointIndices</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""The gradient of the gap of each point: the unit vector along the component the boundary is normal to,</span>
-<span class="sd">        pointing away from the boundary, the same for every point.</span>
+<span class="sd">        pointing away from the boundary to the side its particle is held on.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
-<span class="sd">        points</span>
-<span class="sd">            The points, one row each.</span>
+<span class="sd">        pointIndices</span>
+<span class="sd">            The indices of the points.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
@@ -255,8 +260,8 @@
 <span class="sd">            The gradients, one row each.</span>
 <span class="sd">        """</span>
 
-        <span class="n">gradients</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">points</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span><span class="p">))</span>
-        <span class="n">gradients</span><span class="p">[:,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_component</span><span class="p">]</span> <span class="o">=</span> <span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">_orientation</span>
+        <span class="n">gradients</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">pointIndices</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span><span class="p">))</span>
+        <span class="n">gradients</span><span class="p">[:,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_component</span><span class="p">]</span> <span class="o">=</span> <span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">_orientationOfPoint</span><span class="p">[</span><span class="n">pointIndices</span><span class="p">]</span>
         <span class="k">return</span> <span class="n">gradients</span></div>
 </div>
 
@@ -281,57 +286,33 @@
     <span class="n">velocity</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span>
 <span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Factory function to create ParticlePenaltyCartesianBoundaryConstraintExplicit constraints on a collection of</span>
-<span class="sd">    particles; ``interpolationLinearizedAboutCenter`` is passed to every constraint. ``boundaryPosition`` is the</span>
-<span class="sd">    position of the boundary at the time 0, also for constraints that are created later; with the ``velocity`` it moves</span>
-<span class="sd">    through every step, to ``boundaryPosition + velocity * t`` at the total time ``t``.</span>
+<span class="sd">    Create the :class:`ParticlePenaltyCartesianBoundaryConstraintExplicit` of a collection of particles: one constraint</span>
+<span class="sd">    for all of them, or, if the collection is a surface, one per face. ``boundaryPosition`` is the position of the</span>
+<span class="sd">    boundary at the time 0, also for constraints that are created later; with the ``velocity`` it moves through every</span>
+<span class="sd">    step, to ``boundaryPosition + velocity * t`` at the total time ``t``.</span>
 <span class="sd">    """</span>
+
     <span class="n">constraints</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">()</span>
-
-    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">particleCollection</span><span class="p">,</span> <span class="n">EntityBasedSurface</span><span class="p">):</span>
-        <span class="k">for</span> <span class="n">faceID</span><span class="p">,</span> <span class="n">particles</span> <span class="ow">in</span> <span class="n">particleCollection</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-            <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">p</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">particles</span><span class="p">):</span>
-                <span class="n">name</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">baseName</span><span class="si">}</span><span class="s2">_face</span><span class="si">{</span><span class="n">faceID</span><span class="si">}</span><span class="s2">_</span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">"</span>
-                <span class="n">constraint</span> <span class="o">=</span> <span class="n">ParticlePenaltyCartesianBoundaryConstraintExplicit</span><span class="p">(</span>
-                    <span class="n">name</span><span class="p">,</span>
-                    <span class="n">p</span><span class="p">,</span>
-                    <span class="n">component</span><span class="p">,</span>
-                    <span class="n">boundaryPosition</span><span class="p">,</span>
-                    <span class="n">model</span><span class="p">,</span>
-                    <span class="n">location</span><span class="o">=</span><span class="s2">"face"</span><span class="p">,</span>
-                    <span class="n">faceIDs</span><span class="o">=</span><span class="n">faceID</span><span class="p">,</span>
-                    <span class="n">penaltyParameter</span><span class="o">=</span><span class="n">penaltyParameter</span><span class="p">,</span>
-                    <span class="n">doProximityCheck</span><span class="o">=</span><span class="n">doProximityCheck</span><span class="p">,</span>
-                    <span class="n">proximityFactor</span><span class="o">=</span><span class="n">proximityFactor</span><span class="p">,</span>
-                    <span class="n">interpolationLinearizedAboutCenter</span><span class="o">=</span><span class="n">interpolationLinearizedAboutCenter</span><span class="p">,</span>
-                    <span class="n">velocity</span><span class="o">=</span><span class="n">velocity</span><span class="p">,</span>
-                <span class="p">)</span>
-                <span class="n">constraints</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">constraint</span>
-        <span class="k">return</span> <span class="n">constraints</span>
-
-    <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">particleCollection</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">):</span>
-        <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">p</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">particleCollection</span><span class="p">):</span>
-            <span class="n">name</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">baseName</span><span class="si">}</span><span class="s2">_</span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">"</span>
-            <span class="n">constraint</span> <span class="o">=</span> <span class="n">ParticlePenaltyCartesianBoundaryConstraintExplicit</span><span class="p">(</span>
-                <span class="n">name</span><span class="p">,</span>
-                <span class="n">p</span><span class="p">,</span>
-                <span class="n">component</span><span class="p">,</span>
-                <span class="n">boundaryPosition</span><span class="p">,</span>
-                <span class="n">model</span><span class="p">,</span>
-                <span class="n">location</span><span class="p">,</span>
-                <span class="n">faceIDs</span><span class="p">,</span>
-                <span class="n">vertexIDs</span><span class="p">,</span>
-                <span class="n">penaltyParameter</span><span class="o">=</span><span class="n">penaltyParameter</span><span class="p">,</span>
-                <span class="n">doProximityCheck</span><span class="o">=</span><span class="n">doProximityCheck</span><span class="p">,</span>
-                <span class="n">proximityFactor</span><span class="o">=</span><span class="n">proximityFactor</span><span class="p">,</span>
-                <span class="n">interpolationLinearizedAboutCenter</span><span class="o">=</span><span class="n">interpolationLinearizedAboutCenter</span><span class="p">,</span>
-                <span class="n">velocity</span><span class="o">=</span><span class="n">velocity</span><span class="p">,</span>
-            <span class="p">)</span>
-            <span class="n">constraints</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">constraint</span>
-        <span class="k">return</span> <span class="n">constraints</span>
-
-    <span class="k">else</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">"particleCollection must be a list of particles or an EntityBasedSurface."</span><span class="p">)</span></div>
+    <span class="k">for</span> <span class="n">suffix</span><span class="p">,</span> <span class="p">(</span><span class="n">particles</span><span class="p">,</span> <span class="n">locationOnParticles</span><span class="p">,</span> <span class="n">faces</span><span class="p">)</span> <span class="ow">in</span> <span class="n">particlesPerLocation</span><span class="p">(</span>
+        <span class="n">particleCollection</span><span class="p">,</span> <span class="n">location</span><span class="p">,</span> <span class="n">faceIDs</span>
+    <span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="n">baseName</span> <span class="o">+</span> <span class="n">suffix</span>
+        <span class="n">constraints</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">ParticlePenaltyCartesianBoundaryConstraintExplicit</span><span class="p">(</span>
+            <span class="n">name</span><span class="p">,</span>
+            <span class="n">particles</span><span class="p">,</span>
+            <span class="n">component</span><span class="p">,</span>
+            <span class="n">boundaryPosition</span><span class="p">,</span>
+            <span class="n">model</span><span class="p">,</span>
+            <span class="n">locationOnParticles</span><span class="p">,</span>
+            <span class="n">faces</span><span class="p">,</span>
+            <span class="n">vertexIDs</span><span class="p">,</span>
+            <span class="n">penaltyParameter</span><span class="o">=</span><span class="n">penaltyParameter</span><span class="p">,</span>
+            <span class="n">doProximityCheck</span><span class="o">=</span><span class="n">doProximityCheck</span><span class="p">,</span>
+            <span class="n">proximityFactor</span><span class="o">=</span><span class="n">proximityFactor</span><span class="p">,</span>
+            <span class="n">interpolationLinearizedAboutCenter</span><span class="o">=</span><span class="n">interpolationLinearizedAboutCenter</span><span class="p">,</span>
+            <span class="n">velocity</span><span class="o">=</span><span class="n">velocity</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">constraints</span></div>
 
 </pre></div>
 

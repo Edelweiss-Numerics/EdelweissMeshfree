@@ -117,7 +117,9 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.models.discretesystem</span><span class="w"> </span><span class="kn">import</span> <span class="n">DiscreteSystem</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.numerics.chunkwiseassembly</span><span class="w"> </span><span class="kn">import</span> <span class="n">assembleChunkByChunk</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.numerics.dofvector</span><span class="w"> </span><span class="kn">import</span> <span class="n">DofVector</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.numerics.parallelizationutilities</span><span class="w"> </span><span class="kn">import</span> <span class="n">forEachSliceInParallel</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.sets.nodeset</span><span class="w"> </span><span class="kn">import</span> <span class="n">NodeSet</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.solvers.base.criticaltimestep</span><span class="w"> </span><span class="kn">import</span> <span class="n">CriticalTimeStepEstimateOfTheDofs</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.timesteppers.timestep</span><span class="w"> </span><span class="kn">import</span> <span class="n">TimeStep</span>
@@ -128,6 +130,10 @@
 <span class="c1">#: round-off: the particles reach its kernel function only where it vanishes. A solver that divides by it would give the</span>
 <span class="c1">#: node an acceleration of round-off over round-off.</span>
 <span class="n">COEFFICIENT_AT_ROUND_OFF</span> <span class="o">=</span> <span class="mf">1e-12</span>
+
+<span class="c1">#: The row sums of the estimate of the critical time step are evaluated in slices of this many degrees of freedom, whose</span>
+<span class="c1">#: intermediate arrays fit into the cache of a core.</span>
+<span class="n">ROWS_PER_SLICE</span> <span class="o">=</span> <span class="mi">16384</span>
 
 
 <div class="viewcode-block" id="CriticalTimeStepEstimateFromTheFieldMatrix">
@@ -180,8 +186,8 @@
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
 <span class="sd">    stiffnessRows</span>
-<span class="sd">        The weighted row sums of the stiffness :math:`\\boldsymbol{W}^{-1}|\\boldsymbol{S}|\\boldsymbol{W}`, one row</span>
-<span class="sd">        per degree of freedom, one column per block of fields.</span>
+<span class="sd">        The weighted row sums of the stiffness :math:`\\boldsymbol{W}^{-1}|\\boldsymbol{S}|\\boldsymbol{W}` over the</span>
+<span class="sd">        columns of each block of fields: a list with one vector per block, each with one value per degree of freedom.</span>
 <span class="sd">    dampingRows</span>
 <span class="sd">        Those of the damping.</span>
 <span class="sd">    orderOfGroup</span>
@@ -194,8 +200,8 @@
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
-        <span class="n">stiffnessRows</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
-        <span class="n">dampingRows</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
+        <span class="n">stiffnessRows</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">],</span>
+        <span class="n">dampingRows</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">],</span>
         <span class="n">orderOfGroup</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
         <span class="n">groupOfDof</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
         <span class="n">weights</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
@@ -204,19 +210,21 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_dampingRows</span> <span class="o">=</span> <span class="n">dampingRows</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_groupOfDof</span> <span class="o">=</span> <span class="n">groupOfDof</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_weights</span> <span class="o">=</span> <span class="n">weights</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_isDamped</span> <span class="o">=</span> <span class="nb">any</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">rowSums</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">)</span> <span class="k">for</span> <span class="n">rowSums</span> <span class="ow">in</span> <span class="n">dampingRows</span><span class="p">)</span>
         <span class="c1">#: The factor max w_j / w_i of the row of a penalty constraint at each degree of freedom, over its block: one</span>
         <span class="c1">#: where the weights are constant on the block, as they are without carried weights.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_factorOfThePenaltyRows</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">groupOfDof</span><span class="p">))</span>
         <span class="k">for</span> <span class="n">group</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">orderOfGroup</span><span class="p">)):</span>
             <span class="n">ofTheGroup</span> <span class="o">=</span> <span class="n">groupOfDof</span> <span class="o">==</span> <span class="n">group</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_factorOfThePenaltyRows</span><span class="p">[</span><span class="n">ofTheGroup</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">weights</span><span class="p">[</span><span class="n">ofTheGroup</span><span class="p">])</span> <span class="o">/</span> <span class="n">weights</span><span class="p">[</span><span class="n">ofTheGroup</span><span class="p">]</span>
+            <span class="n">weightsOfTheGroup</span> <span class="o">=</span> <span class="n">weights</span><span class="p">[</span><span class="n">ofTheGroup</span><span class="p">]</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_factorOfThePenaltyRows</span><span class="p">[</span><span class="n">ofTheGroup</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">weightsOfTheGroup</span><span class="p">,</span> <span class="n">initial</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span> <span class="o">/</span> <span class="n">weightsOfTheGroup</span>
         <span class="c1">#: The schemes: the order, the blocks integrated with it, and their degrees of freedom.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_schemes</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="k">for</span> <span class="n">order</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"second"</span><span class="p">,</span> <span class="s2">"first"</span><span class="p">):</span>
             <span class="n">groups</span> <span class="o">=</span> <span class="p">[</span><span class="n">group</span> <span class="k">for</span> <span class="n">group</span><span class="p">,</span> <span class="n">ofGroup</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">orderOfGroup</span><span class="p">)</span> <span class="k">if</span> <span class="n">ofGroup</span> <span class="o">==</span> <span class="n">order</span><span class="p">]</span>
             <span class="k">if</span> <span class="n">groups</span><span class="p">:</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">_schemes</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">order</span><span class="p">,</span> <span class="n">groups</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">isin</span><span class="p">(</span><span class="n">groupOfDof</span><span class="p">,</span> <span class="n">groups</span><span class="p">))))</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_ofTheSchemes</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_criticalTimeStepOfTheScheme</span><span class="p">(</span><span class="o">*</span><span class="n">scheme</span><span class="p">,</span> <span class="n">stiffnessRows</span><span class="p">)</span> <span class="k">for</span> <span class="n">scheme</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_schemes</span><span class="p">]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_ofTheSchemes</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_criticalTimeStepOfTheScheme</span><span class="p">(</span><span class="o">*</span><span class="n">scheme</span><span class="p">)</span> <span class="k">for</span> <span class="n">scheme</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_schemes</span><span class="p">]</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span>
             <span class="n">value</span><span class="o">=</span><span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">min</span><span class="p">([</span><span class="n">criticalTimeStep</span> <span class="k">for</span> <span class="n">criticalTimeStep</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ofTheSchemes</span><span class="p">],</span> <span class="n">initial</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">inf</span><span class="p">)),</span>
             <span class="n">dofs</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">groupOfDof</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">),</span>
@@ -224,20 +232,16 @@
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">includesADampingOfTheInternalForce</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-        <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_dampingRows</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">))</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_isDamped</span>
 
 <div class="viewcode-block" id="CriticalTimeStepEstimateFromTheFieldMatrix.criticalTimeStep">
 <a class="viewcode-back" href="../../../documentation/models.html#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.criticalTimeStep">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">criticalTimeStep</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
-        <span class="n">coupled</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">((</span><span class="n">rowSumsOfThePenaltyConstraints</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_groupOfDof</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">))</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">coupled</span><span class="o">.</span><span class="n">size</span><span class="p">:</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">dofs</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">):</span>
             <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">value</span>
 
-        <span class="n">stiffnessRows</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stiffnessRows</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
-        <span class="n">stiffnessRows</span><span class="p">[</span><span class="n">coupled</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_groupOfDof</span><span class="p">[</span><span class="n">coupled</span><span class="p">]]</span> <span class="o">+=</span> <span class="p">(</span>
-            <span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">[</span><span class="n">coupled</span><span class="p">]</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_factorOfThePenaltyRows</span><span class="p">[</span><span class="n">coupled</span><span class="p">]</span>
-        <span class="p">)</span>
-        <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">min</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">_criticalTimeStepOfTheScheme</span><span class="p">(</span><span class="o">*</span><span class="n">scheme</span><span class="p">,</span> <span class="n">stiffnessRows</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">scheme</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_schemes</span><span class="p">]))</span></div>
+        <span class="n">penaltyRows</span> <span class="o">=</span> <span class="n">rowSumsOfThePenaltyConstraints</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_factorOfThePenaltyRows</span>
+        <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">min</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">_criticalTimeStepOfTheScheme</span><span class="p">(</span><span class="o">*</span><span class="n">scheme</span><span class="p">,</span> <span class="n">penaltyRows</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">scheme</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_schemes</span><span class="p">]))</span></div>
 
 
 <div class="viewcode-block" id="CriticalTimeStepEstimateFromTheFieldMatrix.imagesOfTheWeights">
@@ -255,17 +259,19 @@
 
         <span class="n">images</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="k">for</span> <span class="p">(</span><span class="n">order</span><span class="p">,</span> <span class="n">groups</span><span class="p">,</span> <span class="n">dofs</span><span class="p">),</span> <span class="p">(</span><span class="n">criticalTimeStep</span><span class="p">,</span> <span class="n">factorOfTheBlocks</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_schemes</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ofTheSchemes</span><span class="p">):</span>
-            <span class="n">rows</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stiffnessRows</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ix_</span><span class="p">(</span><span class="n">dofs</span><span class="p">,</span> <span class="n">groups</span><span class="p">)]</span>
+            <span class="n">rows</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">column_stack</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">_stiffnessRows</span><span class="p">[</span><span class="n">group</span><span class="p">][</span><span class="n">dofs</span><span class="p">]</span> <span class="k">for</span> <span class="n">group</span> <span class="ow">in</span> <span class="n">groups</span><span class="p">])</span>
             <span class="k">if</span> <span class="n">order</span> <span class="o">==</span> <span class="s2">"second"</span> <span class="ow">and</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">criticalTimeStep</span><span class="p">):</span>
-                <span class="n">rows</span> <span class="o">=</span> <span class="n">rows</span> <span class="o">+</span> <span class="mf">2.0</span> <span class="o">/</span> <span class="n">criticalTimeStep</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_dampingRows</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ix_</span><span class="p">(</span><span class="n">dofs</span><span class="p">,</span> <span class="n">groups</span><span class="p">)]</span>
+                <span class="n">damping</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">column_stack</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">_dampingRows</span><span class="p">[</span><span class="n">group</span><span class="p">][</span><span class="n">dofs</span><span class="p">]</span> <span class="k">for</span> <span class="n">group</span> <span class="ow">in</span> <span class="n">groups</span><span class="p">])</span>
+                <span class="n">rows</span> <span class="o">=</span> <span class="n">rows</span> <span class="o">+</span> <span class="mf">2.0</span> <span class="o">/</span> <span class="n">criticalTimeStep</span> <span class="o">*</span> <span class="n">damping</span>
             <span class="n">images</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">dofs</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_weights</span><span class="p">[</span><span class="n">dofs</span><span class="p">]</span> <span class="o">*</span> <span class="p">(</span><span class="n">rows</span> <span class="o">@</span> <span class="n">factorOfTheBlocks</span><span class="p">)))</span>
         <span class="k">return</span> <span class="n">images</span></div>
 
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_criticalTimeStepOfTheScheme</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span> <span class="n">order</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">groups</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">],</span> <span class="n">dofs</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">stiffnessRows</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">order</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">groups</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">],</span> <span class="n">dofs</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">penaltyRows</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""The critical time step of the blocks of fields integrated with one scheme (see the class documentation).</span>
+<span class="sd">        Every quantity it needs is a largest value over the rows, so the rows are evaluated slice by slice, in parallel.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
@@ -275,8 +281,8 @@
 <span class="sd">            Its blocks of fields.</span>
 <span class="sd">        dofs</span>
 <span class="sd">            Their degrees of freedom.</span>
-<span class="sd">        stiffnessRows</span>
-<span class="sd">            The weighted row sums of the stiffness, with the rows of penalty constraints if there are any.</span>
+<span class="sd">        penaltyRows</span>
+<span class="sd">            The rows of the penalty constraints, one value per degree of freedom of the numbering; None without them.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
@@ -284,32 +290,58 @@
 <span class="sd">            The critical time step, infinite without a stiffness and a damping, and the factor of each block.</span>
 <span class="sd">        """</span>
 
-        <span class="n">stiffness</span> <span class="o">=</span> <span class="n">stiffnessRows</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ix_</span><span class="p">(</span><span class="n">dofs</span><span class="p">,</span> <span class="n">groups</span><span class="p">)]</span>
-        <span class="n">damping</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_dampingRows</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ix_</span><span class="p">(</span><span class="n">dofs</span><span class="p">,</span> <span class="n">groups</span><span class="p">)]</span>
-        <span class="n">blockOfRow</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">searchsorted</span><span class="p">(</span><span class="n">groups</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_groupOfDof</span><span class="p">[</span><span class="n">dofs</span><span class="p">])</span>
+        <span class="k">def</span><span class="w"> </span><span class="nf">rowsOfSlice</span><span class="p">(</span><span class="n">s</span><span class="p">:</span> <span class="nb">slice</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]:</span>
+<span class="w">            </span><span class="sd">"""The rows of the stiffness and of the damping, one column per block, and the block each row belongs to."""</span>
+            <span class="n">dofsOfSlice</span> <span class="o">=</span> <span class="n">dofs</span><span class="p">[</span><span class="n">s</span><span class="p">]</span>
+            <span class="n">blockOfRow</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">searchsorted</span><span class="p">(</span><span class="n">groups</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_groupOfDof</span><span class="p">[</span><span class="n">dofsOfSlice</span><span class="p">])</span>
+            <span class="n">stiffness</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">column_stack</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">_stiffnessRows</span><span class="p">[</span><span class="n">group</span><span class="p">][</span><span class="n">dofsOfSlice</span><span class="p">]</span> <span class="k">for</span> <span class="n">group</span> <span class="ow">in</span> <span class="n">groups</span><span class="p">])</span>
+            <span class="n">damping</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">column_stack</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">_dampingRows</span><span class="p">[</span><span class="n">group</span><span class="p">][</span><span class="n">dofsOfSlice</span><span class="p">]</span> <span class="k">for</span> <span class="n">group</span> <span class="ow">in</span> <span class="n">groups</span><span class="p">])</span>
+            <span class="k">if</span> <span class="n">penaltyRows</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">stiffness</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">dofsOfSlice</span><span class="p">)),</span> <span class="n">blockOfRow</span><span class="p">]</span> <span class="o">+=</span> <span class="n">penaltyRows</span><span class="p">[</span><span class="n">dofsOfSlice</span><span class="p">]</span>
+            <span class="k">return</span> <span class="n">stiffness</span><span class="p">,</span> <span class="n">damping</span><span class="p">,</span> <span class="n">blockOfRow</span>
 
-        <span class="k">def</span><span class="w"> </span><span class="nf">perronVectorOfTheFieldMatrix</span><span class="p">(</span><span class="n">rows</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+        <span class="k">def</span><span class="w"> </span><span class="nf">fieldMatrixOfSlice</span><span class="p">(</span><span class="n">s</span><span class="p">:</span> <span class="nb">slice</span><span class="p">,</span> <span class="n">factorOfTheDamping</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">            </span><span class="sd">"""Q_gf from the rows of one slice: the largest value of the rows of block g in the column of block f."""</span>
+            <span class="n">stiffness</span><span class="p">,</span> <span class="n">damping</span><span class="p">,</span> <span class="n">blockOfRow</span> <span class="o">=</span> <span class="n">rowsOfSlice</span><span class="p">(</span><span class="n">s</span><span class="p">)</span>
+            <span class="n">rows</span> <span class="o">=</span> <span class="n">stiffness</span> <span class="o">+</span> <span class="n">factorOfTheDamping</span> <span class="o">*</span> <span class="n">damping</span>
+            <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">rows</span><span class="p">[</span><span class="n">blockOfRow</span> <span class="o">==</span> <span class="n">block</span><span class="p">],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">initial</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span> <span class="k">for</span> <span class="n">block</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">groups</span><span class="p">))])</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">largestDivisorOfSlice</span><span class="p">(</span><span class="n">s</span><span class="p">:</span> <span class="nb">slice</span><span class="p">,</span> <span class="n">factorOfTheBlocks</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">            </span><span class="sd">"""The limit of a row with the stiffness k and the damping d is a number over a divisor: forward Euler,</span>
+<span class="sd">            dt = 2 / k; central differences, dt^2 k + 2 dt d = 4, so dt = 4 / (d + sqrt(d^2 + 4 k)). The largest divisor</span>
+<span class="sd">            of one slice."""</span>
+            <span class="n">stiffness</span><span class="p">,</span> <span class="n">damping</span><span class="p">,</span> <span class="n">blockOfRow</span> <span class="o">=</span> <span class="n">rowsOfSlice</span><span class="p">(</span><span class="n">s</span><span class="p">)</span>
+            <span class="n">k</span> <span class="o">=</span> <span class="n">stiffness</span> <span class="o">@</span> <span class="n">factorOfTheBlocks</span> <span class="o">/</span> <span class="n">factorOfTheBlocks</span><span class="p">[</span><span class="n">blockOfRow</span><span class="p">]</span>
+            <span class="k">if</span> <span class="n">order</span> <span class="o">==</span> <span class="s2">"first"</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+            <span class="n">d</span> <span class="o">=</span> <span class="n">damping</span> <span class="o">@</span> <span class="n">factorOfTheBlocks</span> <span class="o">/</span> <span class="n">factorOfTheBlocks</span><span class="p">[</span><span class="n">blockOfRow</span><span class="p">]</span>
+            <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">d</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">d</span><span class="o">**</span><span class="mi">2</span> <span class="o">+</span> <span class="mf">4.0</span> <span class="o">*</span> <span class="n">k</span><span class="p">))</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">perronVectorOfTheFieldMatrix</span><span class="p">(</span><span class="n">factorOfTheDamping</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
             <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">groups</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
                 <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
-            <span class="n">Q</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">rows</span><span class="p">[</span><span class="n">blockOfRow</span> <span class="o">==</span> <span class="n">block</span><span class="p">],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span> <span class="k">for</span> <span class="n">block</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">groups</span><span class="p">))])</span>
+            <span class="n">Q</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span>
+                <span class="n">forEachSliceInParallel</span><span class="p">(</span><span class="k">lambda</span> <span class="n">s</span><span class="p">:</span> <span class="n">fieldMatrixOfSlice</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">factorOfTheDamping</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="n">dofs</span><span class="p">),</span> <span class="n">ROWS_PER_SLICE</span><span class="p">),</span>
+                <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
+            <span class="p">)</span>
             <span class="n">eigenvalues</span><span class="p">,</span> <span class="n">eigenvectors</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">eig</span><span class="p">(</span><span class="n">Q</span><span class="p">)</span>
             <span class="n">perronVector</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">real</span><span class="p">(</span><span class="n">eigenvectors</span><span class="p">[:,</span> <span class="n">np</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">eigenvalues</span><span class="p">))]))</span>
             <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">perronVector</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">perronVector</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">finfo</span><span class="p">(</span><span class="nb">float</span><span class="p">)</span><span class="o">.</span><span class="n">eps</span><span class="p">)</span>
 
         <span class="k">def</span><span class="w"> </span><span class="nf">criticalTimeStepWith</span><span class="p">(</span><span class="n">factorOfTheBlocks</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
-            <span class="n">k</span> <span class="o">=</span> <span class="n">stiffness</span> <span class="o">@</span> <span class="n">factorOfTheBlocks</span> <span class="o">/</span> <span class="n">factorOfTheBlocks</span><span class="p">[</span><span class="n">blockOfRow</span><span class="p">]</span>
-            <span class="k">if</span> <span class="n">order</span> <span class="o">==</span> <span class="s2">"first"</span><span class="p">:</span>
-                <span class="n">largest</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
-                <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">inf</span> <span class="k">if</span> <span class="n">largest</span> <span class="o">==</span> <span class="mf">0.0</span> <span class="k">else</span> <span class="mf">2.0</span> <span class="o">/</span> <span class="n">largest</span>
-            <span class="n">d</span> <span class="o">=</span> <span class="n">damping</span> <span class="o">@</span> <span class="n">factorOfTheBlocks</span> <span class="o">/</span> <span class="n">factorOfTheBlocks</span><span class="p">[</span><span class="n">blockOfRow</span><span class="p">]</span>
-            <span class="n">largest</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">d</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">d</span><span class="o">**</span><span class="mi">2</span> <span class="o">+</span> <span class="mf">4.0</span> <span class="o">*</span> <span class="n">k</span><span class="p">))</span>
-            <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">inf</span> <span class="k">if</span> <span class="n">largest</span> <span class="o">==</span> <span class="mf">0.0</span> <span class="k">else</span> <span class="mf">4.0</span> <span class="o">/</span> <span class="n">largest</span>  <span class="c1"># a row that is not a number stays one</span>
+<span class="w">            </span><span class="sd">"""The smallest limit of all rows."""</span>
+            <span class="n">divisor</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span>
+                <span class="n">forEachSliceInParallel</span><span class="p">(</span><span class="k">lambda</span> <span class="n">s</span><span class="p">:</span> <span class="n">largestDivisorOfSlice</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">factorOfTheBlocks</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="n">dofs</span><span class="p">),</span> <span class="n">ROWS_PER_SLICE</span><span class="p">)</span>
+            <span class="p">)</span>
+            <span class="k">if</span> <span class="n">divisor</span> <span class="o">==</span> <span class="mf">0.0</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">inf</span>
+            <span class="k">return</span> <span class="p">(</span><span class="mf">2.0</span> <span class="k">if</span> <span class="n">order</span> <span class="o">==</span> <span class="s2">"first"</span> <span class="k">else</span> <span class="mf">4.0</span><span class="p">)</span> <span class="o">/</span> <span class="n">divisor</span>  <span class="c1"># a row that is not a number stays one</span>
 
-        <span class="n">factorOfTheBlocks</span> <span class="o">=</span> <span class="n">perronVectorOfTheFieldMatrix</span><span class="p">(</span><span class="n">stiffness</span><span class="p">)</span>
+        <span class="n">factorOfTheBlocks</span> <span class="o">=</span> <span class="n">perronVectorOfTheFieldMatrix</span><span class="p">(</span><span class="mf">0.0</span><span class="p">)</span>
         <span class="n">criticalTimeStep</span> <span class="o">=</span> <span class="n">criticalTimeStepWith</span><span class="p">(</span><span class="n">factorOfTheBlocks</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">order</span> <span class="o">==</span> <span class="s2">"second"</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">groups</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="ow">and</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">criticalTimeStep</span><span class="p">)</span> <span class="ow">and</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">damping</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">order</span> <span class="o">==</span> <span class="s2">"second"</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">groups</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="ow">and</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">criticalTimeStep</span><span class="p">)</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_isDamped</span><span class="p">:</span>
             <span class="c1"># the damping changes the balance of the blocks: that of dt^2 S + 2 dt D, here divided by dt^2, at this limit</span>
-            <span class="n">atTheLimit</span> <span class="o">=</span> <span class="n">perronVectorOfTheFieldMatrix</span><span class="p">(</span><span class="n">stiffness</span> <span class="o">+</span> <span class="mf">2.0</span> <span class="o">/</span> <span class="n">criticalTimeStep</span> <span class="o">*</span> <span class="n">damping</span><span class="p">)</span>
+            <span class="n">atTheLimit</span> <span class="o">=</span> <span class="n">perronVectorOfTheFieldMatrix</span><span class="p">(</span><span class="mf">2.0</span> <span class="o">/</span> <span class="n">criticalTimeStep</span><span class="p">)</span>
             <span class="n">refined</span> <span class="o">=</span> <span class="n">criticalTimeStepWith</span><span class="p">(</span><span class="n">atTheLimit</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">refined</span> <span class="o">&gt;</span> <span class="n">criticalTimeStep</span><span class="p">:</span>
                 <span class="k">return</span> <span class="n">refined</span><span class="p">,</span> <span class="n">atTheLimit</span>
@@ -406,7 +438,7 @@
 <div class="viewcode-block" id="MPMDiscreteSystem.advanceEntitiesWithOwnInertia">
 <a class="viewcode-back" href="../../../documentation/models.html#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.advanceEntitiesWithOwnInertia">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">advanceEntitiesWithOwnInertia</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span> <span class="n">dU</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span> <span class="n">timeStep</span><span class="p">:</span> <span class="n">TimeStep</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="kc">None</span><span class="p">]</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">dU</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span> <span class="n">timeStep</span><span class="p">:</span> <span class="n">TimeStep</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="nb">list</span><span class="p">]</span>
     <span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Every particle takes the increment of the nodes of the kernel functions it was assigned at the start of the</span>
 <span class="sd">        increment (``updatePhysicsExplicit``), and moves; see</span>
@@ -423,25 +455,25 @@
 <span class="sd">            The solver's loop over chunks of independent entities.</span>
 <span class="sd">        """</span>
 
-        <span class="n">time</span> <span class="o">=</span> <span class="n">timeStep</span><span class="o">.</span><span class="n">totalTime</span>
-        <span class="n">dT</span> <span class="o">=</span> <span class="n">timeStep</span><span class="o">.</span><span class="n">timeIncrement</span>
-
         <span class="k">def</span><span class="w"> </span><span class="nf">advance</span><span class="p">(</span><span class="n">particles</span><span class="p">):</span>
-            <span class="k">for</span> <span class="n">particle</span> <span class="ow">in</span> <span class="n">particles</span><span class="p">:</span>
-                <span class="n">particle</span><span class="o">.</span><span class="n">updatePhysicsExplicit</span><span class="p">(</span><span class="n">dU</span><span class="p">[</span><span class="n">particle</span><span class="p">],</span> <span class="n">time</span><span class="p">,</span> <span class="n">dT</span><span class="p">)</span>
+            <span class="c1"># what all threads share is taken once per chunk, not once per particle: see the page "Parallelization" of</span>
+            <span class="c1"># the documentation of EdelweissFE, "What all threads share"</span>
+            <span class="n">increment</span><span class="p">,</span> <span class="n">time</span><span class="p">,</span> <span class="n">dT</span> <span class="o">=</span> <span class="n">dU</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">),</span> <span class="n">timeStep</span><span class="o">.</span><span class="n">totalTime</span><span class="p">,</span> <span class="n">timeStep</span><span class="o">.</span><span class="n">timeIncrement</span>
+            <span class="k">for</span> <span class="n">particle</span><span class="p">,</span> <span class="n">dofs</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">particles</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">locations</span><span class="o">.</span><span class="n">ofEntities</span><span class="p">(</span><span class="n">particles</span><span class="p">)):</span>
+                <span class="n">particle</span><span class="o">.</span><span class="n">updatePhysicsExplicit</span><span class="p">(</span><span class="n">increment</span><span class="p">[</span><span class="n">dofs</span><span class="p">],</span> <span class="n">time</span><span class="p">,</span> <span class="n">dT</span><span class="p">)</span>
 
         <span class="n">forEachChunk</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">particles</span><span class="p">,</span> <span class="n">advance</span><span class="p">)</span></div>
 
 
-<div class="viewcode-block" id="MPMDiscreteSystem.assembleInternalForceAndMomentumOfEntitiesWithOwnInertia">
-<a class="viewcode-back" href="../../../documentation/models.html#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleInternalForceAndMomentumOfEntitiesWithOwnInertia">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">assembleInternalForceAndMomentumOfEntitiesWithOwnInertia</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="kc">None</span><span class="p">]</span>
-    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">DofVector</span><span class="p">,</span> <span class="n">DofVector</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""The internal force of the particles at the state they accepted (``computePhysicsKernelsExplicit``) and their</span>
-<span class="sd">        lumped momentum (``computeLumpedMomentum``), at the nodes of their current kernel functions; see</span>
-<span class="sd">        :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleInternalForceAndMomentumOfEntitiesWithOwnInertia`.</span>
-<span class="sd">        Each particle adds into its own part of a scatter vector, in the solver's loop over chunks.</span>
+<div class="viewcode-block" id="MPMDiscreteSystem.assembleInternalForceOfEntitiesWithOwnInertia">
+<a class="viewcode-back" href="../../../documentation/models.html#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleInternalForceOfEntitiesWithOwnInertia">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">assembleInternalForceOfEntitiesWithOwnInertia</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="nb">list</span><span class="p">]</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DofVector</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The internal force of the particles at the state they accepted (``computePhysicsKernelsExplicit``), at the</span>
+<span class="sd">        nodes of their current kernel functions; see</span>
+<span class="sd">        :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleInternalForceOfEntitiesWithOwnInertia`.</span>
+<span class="sd">        It is summed chunk by chunk (:func:`~edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk`).</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
@@ -450,31 +482,50 @@
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
-<span class="sd">        tuple[DofVector, DofVector] | None</span>
-<span class="sd">            The internal force and the lumped momentum; None if the model has no particles.</span>
+<span class="sd">        DofVector | None</span>
+<span class="sd">            The internal force; None if the model has no particles.</span>
 <span class="sd">        """</span>
 
         <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">particles</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">None</span>
 
-        <span class="n">internalForce</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">locations</span><span class="o">.</span><span class="n">constructDofVector</span><span class="p">()</span>
-        <span class="n">momentum</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">locations</span><span class="o">.</span><span class="n">constructDofVector</span><span class="p">()</span>
-        <span class="n">internalForce</span><span class="p">[:]</span> <span class="o">=</span> <span class="n">momentum</span><span class="p">[:]</span> <span class="o">=</span> <span class="mf">0.0</span>
+        <span class="k">def</span><span class="w"> </span><span class="nf">computeInternalForce</span><span class="p">(</span><span class="n">particlesOfChunk</span><span class="p">):</span>
+            <span class="k">for</span> <span class="n">particle</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="p">(</span><span class="n">internalForce</span><span class="p">,)</span> <span class="ow">in</span> <span class="n">particlesOfChunk</span><span class="p">:</span>
+                <span class="n">particle</span><span class="o">.</span><span class="n">computePhysicsKernelsExplicit</span><span class="p">(</span><span class="n">internalForce</span><span class="p">)</span>
 
-        <span class="n">scatterInternalForce</span> <span class="o">=</span> <span class="n">internalForce</span><span class="o">.</span><span class="n">createScatterVector</span><span class="p">()</span>
-        <span class="n">scatterMomentum</span> <span class="o">=</span> <span class="n">momentum</span><span class="o">.</span><span class="n">createScatterVector</span><span class="p">()</span>
+        <span class="p">(</span><span class="n">internalForce</span><span class="p">,)</span> <span class="o">=</span> <span class="n">assembleChunkByChunk</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">particles</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">locations</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">computeInternalForce</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">internalForce</span></div>
 
-        <span class="k">def</span><span class="w"> </span><span class="nf">evaluate</span><span class="p">(</span><span class="n">particles</span><span class="p">):</span>
-            <span class="k">for</span> <span class="n">particle</span> <span class="ow">in</span> <span class="n">particles</span><span class="p">:</span>
-                <span class="n">particle</span><span class="o">.</span><span class="n">computePhysicsKernelsExplicit</span><span class="p">(</span><span class="n">scatterInternalForce</span><span class="p">[</span><span class="n">particle</span><span class="p">])</span>
-                <span class="n">particle</span><span class="o">.</span><span class="n">computeLumpedMomentum</span><span class="p">(</span><span class="n">scatterMomentum</span><span class="p">[</span><span class="n">particle</span><span class="p">])</span>
 
-        <span class="n">forEachChunk</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">particles</span><span class="p">,</span> <span class="n">evaluate</span><span class="p">)</span>
+<div class="viewcode-block" id="MPMDiscreteSystem.assembleLumpedMomentumOfEntitiesWithOwnInertia">
+<a class="viewcode-back" href="../../../documentation/models.html#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMomentumOfEntitiesWithOwnInertia">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">assembleLumpedMomentumOfEntitiesWithOwnInertia</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="nb">list</span><span class="p">]</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DofVector</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The lumped momentum of the particles (``computeLumpedMomentum``) at the nodes of their current kernel</span>
+<span class="sd">        functions; see</span>
+<span class="sd">        :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMomentumOfEntitiesWithOwnInertia`.</span>
 
-        <span class="n">scatterInternalForce</span><span class="o">.</span><span class="n">assembleInto</span><span class="p">(</span><span class="n">internalForce</span><span class="p">)</span>
-        <span class="n">scatterMomentum</span><span class="o">.</span><span class="n">assembleInto</span><span class="p">(</span><span class="n">momentum</span><span class="p">)</span>
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        forEachChunk</span>
+<span class="sd">            The solver's loop over chunks of independent entities.</span>
 
-        <span class="k">return</span> <span class="n">internalForce</span><span class="p">,</span> <span class="n">momentum</span></div>
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        DofVector | None</span>
+<span class="sd">            The lumped momentum; None if the model has no particles.</span>
+<span class="sd">        """</span>
+
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">particles</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">computeMomentum</span><span class="p">(</span><span class="n">particlesOfChunk</span><span class="p">):</span>
+            <span class="k">for</span> <span class="n">particle</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="p">(</span><span class="n">momentum</span><span class="p">,)</span> <span class="ow">in</span> <span class="n">particlesOfChunk</span><span class="p">:</span>
+                <span class="n">particle</span><span class="o">.</span><span class="n">computeLumpedMomentum</span><span class="p">(</span><span class="n">momentum</span><span class="p">)</span>
+
+        <span class="p">(</span><span class="n">momentum</span><span class="p">,)</span> <span class="o">=</span> <span class="n">assembleChunkByChunk</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">particles</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">locations</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">computeMomentum</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">momentum</span></div>
 
 
     <span class="nd">@property</span>
@@ -617,7 +668,7 @@
 <div class="viewcode-block" id="MPMDiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia">
 <a class="viewcode-back" href="../../../documentation/models.html#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">assembleLumpedMassOfEntitiesWithOwnInertia</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="kc">None</span><span class="p">]</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="nb">list</span><span class="p">]</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DofVector</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""The lumped mass of the particles at the nodes of their current kernel functions,</span>
 <span class="sd">        :math:`m_A = \\sum_p \\rho_0\\, V_{0,p}\\, T_A(\\boldsymbol{x}_p)`, as each particle reports it</span>
@@ -633,8 +684,7 @@
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
 <span class="sd">        forEachChunk</span>
-<span class="sd">            The solver's loop over chunks of independent entities: the particles are evaluated in it, each into its own</span>
-<span class="sd">            part of a scatter vector.</span>
+<span class="sd">            The solver's loop over chunks of independent entities: the particles are evaluated and summed in it.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
@@ -642,15 +692,17 @@
 <span class="sd">            The lumped mass, one value per degree of freedom; None if the model has no particles.</span>
 <span class="sd">        """</span>
 
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_assembleLumpedCoefficientOfParticles</span><span class="p">(</span>
-            <span class="k">lambda</span> <span class="n">particle</span><span class="p">,</span> <span class="n">coefficient</span><span class="p">:</span> <span class="n">particle</span><span class="o">.</span><span class="n">computeLumpedInertia</span><span class="p">(</span><span class="n">coefficient</span><span class="p">),</span> <span class="n">forEachChunk</span>
-        <span class="p">)</span></div>
+        <span class="k">def</span><span class="w"> </span><span class="nf">computeMass</span><span class="p">(</span><span class="n">particlesOfChunk</span><span class="p">):</span>
+            <span class="k">for</span> <span class="n">particle</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="p">(</span><span class="n">coefficient</span><span class="p">,)</span> <span class="ow">in</span> <span class="n">particlesOfChunk</span><span class="p">:</span>
+                <span class="n">particle</span><span class="o">.</span><span class="n">computeLumpedInertia</span><span class="p">(</span><span class="n">coefficient</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_assembleLumpedCoefficientOfParticles</span><span class="p">(</span><span class="n">computeMass</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="MPMDiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia">
 <a class="viewcode-back" href="../../../documentation/models.html#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">assembleLumpedDampingOfEntitiesWithOwnInertia</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="kc">None</span><span class="p">]</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="nb">list</span><span class="p">]</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DofVector</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""The lumped damping of the particles at the nodes of their current kernel functions, as each particle reports</span>
 <span class="sd">        it (``computeLumpedDamping``, e.g. :math:`\\eta\\, V_{0,p}\\, T_A(\\boldsymbol{x}_p)` on a nonlocal field with</span>
@@ -669,23 +721,26 @@
 <span class="sd">            The lumped damping, one value per degree of freedom; None if the model has no particles.</span>
 <span class="sd">        """</span>
 
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_assembleLumpedCoefficientOfParticles</span><span class="p">(</span>
-            <span class="k">lambda</span> <span class="n">particle</span><span class="p">,</span> <span class="n">coefficient</span><span class="p">:</span> <span class="n">particle</span><span class="o">.</span><span class="n">computeLumpedDamping</span><span class="p">(</span><span class="n">coefficient</span><span class="p">),</span> <span class="n">forEachChunk</span>
-        <span class="p">)</span></div>
+        <span class="k">def</span><span class="w"> </span><span class="nf">computeDamping</span><span class="p">(</span><span class="n">particlesOfChunk</span><span class="p">):</span>
+            <span class="k">for</span> <span class="n">particle</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="p">(</span><span class="n">coefficient</span><span class="p">,)</span> <span class="ow">in</span> <span class="n">particlesOfChunk</span><span class="p">:</span>
+                <span class="n">particle</span><span class="o">.</span><span class="n">computeLumpedDamping</span><span class="p">(</span><span class="n">coefficient</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_assembleLumpedCoefficientOfParticles</span><span class="p">(</span><span class="n">computeDamping</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">)</span></div>
 
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_assembleLumpedCoefficientOfParticles</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span> <span class="n">computeCoefficient</span><span class="p">:</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="kc">None</span><span class="p">]</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">computeCoefficient</span><span class="p">:</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="nb">list</span><span class="p">]</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DofVector</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Assemble a lumped coefficient of the particles (their mass or their damping): each particle adds its own</span>
-<span class="sd">        into its part of a scatter vector, in the solver's loop over chunks. A coefficient of a node at or below</span>
+<span class="w">        </span><span class="sd">"""Assemble a lumped coefficient of the particles (their mass or their damping), chunk by chunk</span>
+<span class="sd">        (:func:`~edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk`). A coefficient of a node at or below</span>
 <span class="sd">        :data:`~edelweissmeshfree.models.mpmdiscretesystem.COEFFICIENT_AT_ROUND_OFF` of the largest one of its field is</span>
 <span class="sd">        zero: field by field, since the coefficients of two fields (a mass and a micro-inertia) are of other units.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
 <span class="sd">        computeCoefficient</span>
-<span class="sd">            ``computeCoefficient(particle, coefficient)`` adds the particle's coefficient to its part.</span>
+<span class="sd">            The loop over the particles of one chunk, in which each adds its coefficient; see</span>
+<span class="sd">            :func:`~edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk`.</span>
 <span class="sd">        forEachChunk</span>
 <span class="sd">            The solver's loop over chunks of independent entities.</span>
 
@@ -698,16 +753,7 @@
         <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">particles</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">None</span>
 
-        <span class="n">coefficient</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">locations</span><span class="o">.</span><span class="n">constructDofVector</span><span class="p">()</span>
-        <span class="n">coefficient</span><span class="p">[:]</span> <span class="o">=</span> <span class="mf">0.0</span>
-        <span class="n">scatterCoefficient</span> <span class="o">=</span> <span class="n">coefficient</span><span class="o">.</span><span class="n">createScatterVector</span><span class="p">()</span>
-
-        <span class="k">def</span><span class="w"> </span><span class="nf">assemble</span><span class="p">(</span><span class="n">particles</span><span class="p">):</span>
-            <span class="k">for</span> <span class="n">particle</span> <span class="ow">in</span> <span class="n">particles</span><span class="p">:</span>
-                <span class="n">computeCoefficient</span><span class="p">(</span><span class="n">particle</span><span class="p">,</span> <span class="n">scatterCoefficient</span><span class="p">[</span><span class="n">particle</span><span class="p">])</span>
-
-        <span class="n">forEachChunk</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">particles</span><span class="p">,</span> <span class="n">assemble</span><span class="p">)</span>
-        <span class="n">scatterCoefficient</span><span class="o">.</span><span class="n">assembleInto</span><span class="p">(</span><span class="n">coefficient</span><span class="p">)</span>
+        <span class="p">(</span><span class="n">coefficient</span><span class="p">,)</span> <span class="o">=</span> <span class="n">assembleChunkByChunk</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">particles</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">locations</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">computeCoefficient</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">)</span>
 
         <span class="n">values</span> <span class="o">=</span> <span class="n">coefficient</span><span class="o">.</span><span class="n">asPlainArray</span><span class="p">()</span>
         <span class="k">for</span> <span class="n">indices</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">numbering</span><span class="o">.</span><span class="n">idcsOfFieldsInDofVector</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
@@ -724,7 +770,7 @@
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">lumpedMass</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span>
         <span class="n">lumpedDamping</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span>
-        <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="kc">None</span><span class="p">],</span>
+        <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="nb">list</span><span class="p">],</span>
         <span class="n">weightsOfTheEstimate</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">CriticalTimeStepEstimateFromTheFieldMatrix</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""An estimate of the critical time step of ``NED``'s explicit scheme for the particles, a lower bound of it, from</span>
@@ -867,58 +913,49 @@
 
         <span class="n">secondOrder</span> <span class="o">=</span> <span class="n">M</span> <span class="o">&gt;</span> <span class="mf">0.0</span>
         <span class="n">firstOrder</span> <span class="o">=</span> <span class="o">~</span><span class="n">secondOrder</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">C</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">)</span>
-        <span class="n">scaling</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">M</span><span class="p">)</span>
+        <span class="n">nDof</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">M</span><span class="p">)</span>
+        <span class="n">scaling</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">nDof</span><span class="p">)</span>
         <span class="n">scaling</span><span class="p">[</span><span class="n">secondOrder</span><span class="p">]</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">M</span><span class="p">[</span><span class="n">secondOrder</span><span class="p">])</span>
         <span class="n">scaling</span><span class="p">[</span><span class="n">firstOrder</span><span class="p">]</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">C</span><span class="p">[</span><span class="n">firstOrder</span><span class="p">])</span>
 
         <span class="c1"># The blocks of the field matrix: a field's degrees of freedom of each order (a field is one or the other).</span>
-        <span class="n">nDof</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">M</span><span class="p">)</span>
         <span class="n">groupOfDof</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">nDof</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">)</span>
         <span class="n">orderOfGroup</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="k">for</span> <span class="n">indices</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">numbering</span><span class="o">.</span><span class="n">idcsOfFieldsInDofVector</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
-            <span class="n">inField</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">nDof</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span><span class="p">)</span>
-            <span class="n">inField</span><span class="p">[</span><span class="n">indices</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
+            <span class="n">groupOfDofOfTheField</span> <span class="o">=</span> <span class="n">groupOfDof</span><span class="p">[</span><span class="n">indices</span><span class="p">]</span>  <span class="c1"># a view: the degrees of freedom of a field are consecutive</span>
             <span class="k">for</span> <span class="n">order</span><span class="p">,</span> <span class="n">ofTheOrder</span> <span class="ow">in</span> <span class="p">((</span><span class="s2">"second"</span><span class="p">,</span> <span class="n">secondOrder</span><span class="p">),</span> <span class="p">(</span><span class="s2">"first"</span><span class="p">,</span> <span class="n">firstOrder</span><span class="p">)):</span>
-                <span class="n">inGroup</span> <span class="o">=</span> <span class="n">inField</span> <span class="o">&amp;</span> <span class="n">ofTheOrder</span>
+                <span class="n">inGroup</span> <span class="o">=</span> <span class="n">ofTheOrder</span><span class="p">[</span><span class="n">indices</span><span class="p">]</span>
                 <span class="k">if</span> <span class="n">inGroup</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
-                    <span class="n">groupOfDof</span><span class="p">[</span><span class="n">inGroup</span><span class="p">]</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">orderOfGroup</span><span class="p">)</span>
+                    <span class="n">groupOfDofOfTheField</span><span class="p">[</span><span class="n">inGroup</span><span class="p">]</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">orderOfGroup</span><span class="p">)</span>
                     <span class="n">orderOfGroup</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
         <span class="n">nGroups</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">orderOfGroup</span><span class="p">)</span>
         <span class="n">weights</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_weightsOfThisEstimate</span><span class="p">(</span><span class="n">weightsOfTheEstimate</span><span class="p">,</span> <span class="n">groupOfDof</span><span class="p">,</span> <span class="n">nGroups</span><span class="p">)</span>
 
-        <span class="c1"># Z_if &gt;= sum_{j in f} |S_ij| w_j, assembled column by column. Row f of the scaled weights of the columns holds</span>
-        <span class="c1"># column f on every degree of freedom, so that the columns of a particle are one gather (a new array, whose</span>
-        <span class="c1"># transpose is column-major).</span>
-        <span class="n">inAGroup</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">groupOfDof</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">)</span>
-        <span class="n">scaledWeightsOfTheColumns</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">nGroups</span><span class="p">,</span> <span class="n">nDof</span><span class="p">))</span>
-        <span class="n">scaledWeightsOfTheColumns</span><span class="p">[</span><span class="n">groupOfDof</span><span class="p">[</span><span class="n">inAGroup</span><span class="p">],</span> <span class="n">inAGroup</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">scaling</span> <span class="o">*</span> <span class="n">weights</span><span class="p">)[</span><span class="n">inAGroup</span><span class="p">]</span>
+        <span class="c1"># Z_if &gt;= sum_{j in f} |S_ij| w_j, assembled column by column. Row f of this array holds the scaled weights of</span>
+        <span class="c1"># the degrees of freedom of block f, and zeros elsewhere. Marmot expects column-major arrays: the transpose of a</span>
+        <span class="c1"># row-major array is one, without a copy.</span>
+        <span class="n">scaledWeights</span> <span class="o">=</span> <span class="n">scaling</span> <span class="o">*</span> <span class="n">weights</span>
+        <span class="n">scaledWeightsOfTheColumns</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span>
+            <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">groupOfDof</span> <span class="o">==</span> <span class="n">group</span><span class="p">,</span> <span class="n">scaledWeights</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span> <span class="k">for</span> <span class="n">group</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">nGroups</span><span class="p">)]</span>
+        <span class="p">)</span><span class="o">.</span><span class="n">reshape</span><span class="p">((</span><span class="n">nGroups</span><span class="p">,</span> <span class="n">nDof</span><span class="p">))</span>
+
         <span class="c1"># the row sums of the stiffness over the blocks of fields, then those of the damping</span>
-        <span class="n">rowSums</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">locations</span><span class="o">.</span><span class="n">constructDofVector</span><span class="p">()</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">nGroups</span><span class="p">)]</span>
-        <span class="k">for</span> <span class="n">rowSum</span> <span class="ow">in</span> <span class="n">rowSums</span><span class="p">:</span>
-            <span class="n">rowSum</span><span class="p">[:]</span> <span class="o">=</span> <span class="mf">0.0</span>
-        <span class="n">scatterRowSums</span> <span class="o">=</span> <span class="p">[</span><span class="n">rowSum</span><span class="o">.</span><span class="n">createScatterVector</span><span class="p">()</span> <span class="k">for</span> <span class="n">rowSum</span> <span class="ow">in</span> <span class="n">rowSums</span><span class="p">]</span>
-
-        <span class="k">def</span><span class="w"> </span><span class="nf">addAbsoluteStiffnessRowSums</span><span class="p">(</span><span class="n">particles</span><span class="p">):</span>
-            <span class="k">for</span> <span class="n">particle</span> <span class="ow">in</span> <span class="n">particles</span><span class="p">:</span>
-                <span class="n">indices</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">locations</span><span class="o">.</span><span class="n">ofEntity</span><span class="p">[</span><span class="n">particle</span><span class="p">]</span>
-                <span class="n">scaledWeights</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">take</span><span class="p">(</span><span class="n">scaledWeightsOfTheColumns</span><span class="p">,</span> <span class="n">indices</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">T</span>
-                <span class="n">rowSumsOfTheParticle</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">indices</span><span class="p">),</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">nGroups</span><span class="p">),</span> <span class="n">order</span><span class="o">=</span><span class="s2">"F"</span><span class="p">)</span>
+        <span class="k">def</span><span class="w"> </span><span class="nf">addAbsoluteStiffnessRowSums</span><span class="p">(</span><span class="n">particlesOfChunk</span><span class="p">):</span>
+            <span class="n">columns</span> <span class="o">=</span> <span class="n">scaledWeightsOfTheColumns</span><span class="o">.</span><span class="n">view</span><span class="p">()</span>  <span class="c1"># an array of this thread on the memory all threads share</span>
+            <span class="k">for</span> <span class="n">particle</span><span class="p">,</span> <span class="n">dofs</span><span class="p">,</span> <span class="n">rowSumsOfParticle</span> <span class="ow">in</span> <span class="n">particlesOfChunk</span><span class="p">:</span>
                 <span class="n">particle</span><span class="o">.</span><span class="n">addBoundOfAbsoluteStiffnessTimes</span><span class="p">(</span>
-                    <span class="n">scaledWeights</span><span class="p">,</span> <span class="n">rowSumsOfTheParticle</span><span class="p">[:,</span> <span class="p">:</span><span class="n">nGroups</span><span class="p">],</span> <span class="n">rowSumsOfTheParticle</span><span class="p">[:,</span> <span class="n">nGroups</span><span class="p">:]</span>
+                    <span class="n">columns</span><span class="o">.</span><span class="n">take</span><span class="p">(</span><span class="n">dofs</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">T</span><span class="p">,</span> <span class="n">rowSumsOfParticle</span><span class="p">[:</span><span class="n">nGroups</span><span class="p">]</span><span class="o">.</span><span class="n">T</span><span class="p">,</span> <span class="n">rowSumsOfParticle</span><span class="p">[</span><span class="n">nGroups</span><span class="p">:]</span><span class="o">.</span><span class="n">T</span>
                 <span class="p">)</span>
-                <span class="k">for</span> <span class="n">column</span><span class="p">,</span> <span class="n">scatterRowSum</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">scatterRowSums</span><span class="p">):</span>
-                    <span class="n">ofTheParticle</span> <span class="o">=</span> <span class="n">scatterRowSum</span><span class="p">[</span><span class="n">particle</span><span class="p">]</span>
-                    <span class="n">ofTheParticle</span> <span class="o">+=</span> <span class="n">rowSumsOfTheParticle</span><span class="p">[:,</span> <span class="n">column</span><span class="p">]</span>
 
-        <span class="n">forEachChunk</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">particles</span><span class="p">,</span> <span class="n">addAbsoluteStiffnessRowSums</span><span class="p">)</span>
+        <span class="n">rowSums</span> <span class="o">=</span> <span class="n">assembleChunkByChunk</span><span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">particles</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">locations</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">nGroups</span><span class="p">,</span> <span class="n">addAbsoluteStiffnessRowSums</span><span class="p">,</span> <span class="n">forEachChunk</span>
+        <span class="p">)</span>
         <span class="c1"># the row sums of the weighted matrix W^-1 |S| W</span>
-        <span class="n">rowSumsPerWeight</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">nDof</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">nGroups</span><span class="p">))</span>
-        <span class="k">for</span> <span class="n">column</span><span class="p">,</span> <span class="p">(</span><span class="n">rowSum</span><span class="p">,</span> <span class="n">scatterRowSum</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">rowSums</span><span class="p">,</span> <span class="n">scatterRowSums</span><span class="p">)):</span>
-            <span class="n">scatterRowSum</span><span class="o">.</span><span class="n">assembleInto</span><span class="p">(</span><span class="n">rowSum</span><span class="p">)</span>
-            <span class="n">rowSumsPerWeight</span><span class="p">[:,</span> <span class="n">column</span><span class="p">]</span> <span class="o">=</span> <span class="n">scaling</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">rowSum</span><span class="p">)</span> <span class="o">/</span> <span class="n">weights</span>
+        <span class="n">scalingPerWeight</span> <span class="o">=</span> <span class="n">scaling</span> <span class="o">/</span> <span class="n">weights</span>
+        <span class="n">weightedRowSums</span> <span class="o">=</span> <span class="p">[</span><span class="n">vector</span><span class="o">.</span><span class="n">asPlainArray</span><span class="p">()</span> <span class="o">*</span> <span class="n">scalingPerWeight</span> <span class="k">for</span> <span class="n">vector</span> <span class="ow">in</span> <span class="n">rowSums</span><span class="p">]</span>
 
         <span class="n">estimate</span> <span class="o">=</span> <span class="n">CriticalTimeStepEstimateFromTheFieldMatrix</span><span class="p">(</span>
-            <span class="n">rowSumsPerWeight</span><span class="p">[:,</span> <span class="p">:</span><span class="n">nGroups</span><span class="p">],</span> <span class="n">rowSumsPerWeight</span><span class="p">[:,</span> <span class="n">nGroups</span><span class="p">:],</span> <span class="n">orderOfGroup</span><span class="p">,</span> <span class="n">groupOfDof</span><span class="p">,</span> <span class="n">weights</span>
+            <span class="n">weightedRowSums</span><span class="p">[:</span><span class="n">nGroups</span><span class="p">],</span> <span class="n">weightedRowSums</span><span class="p">[</span><span class="n">nGroups</span><span class="p">:],</span> <span class="n">orderOfGroup</span><span class="p">,</span> <span class="n">groupOfDof</span><span class="p">,</span> <span class="n">weights</span>
         <span class="p">)</span>
         <span class="k">if</span> <span class="n">weightsOfTheEstimate</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">for</span> <span class="n">dofs</span><span class="p">,</span> <span class="n">image</span> <span class="ow">in</span> <span class="n">estimate</span><span class="o">.</span><span class="n">imagesOfTheWeights</span><span class="p">():</span>
@@ -1051,7 +1088,7 @@
 
 <div class="viewcode-block" id="MPMDiscreteSystem.updateMaterialPoints">
 <a class="viewcode-back" href="../../../documentation/models.html#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.updateMaterialPoints">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">updateMaterialPoints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dU</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span> <span class="n">timeStep</span><span class="p">:</span> <span class="n">TimeStep</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="kc">None</span><span class="p">]):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">updateMaterialPoints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dU</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span> <span class="n">timeStep</span><span class="p">:</span> <span class="n">TimeStep</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="nb">list</span><span class="p">]):</span>
 <span class="w">        </span><span class="sd">"""Update the material points with the trial solution increment, before the solver computes the cells, which</span>
 <span class="sd">        integrate them: the material points return to their converged state, every active cell (and cell element)</span>
 <span class="sd">        interpolates the solution increment to the material points it holds, and the material points evaluate their</span>

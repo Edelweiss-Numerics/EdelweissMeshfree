@@ -85,9 +85,7 @@
     <span class="n">MovingCartesianBoundary</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.constraints.base.mpmconstraintbase</span><span class="w"> </span><span class="kn">import</span> <span class="n">MPMConstraintBase</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.constraints.base.pointsofparticles</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-    <span class="n">pointsOfParticleAtLocation</span><span class="p">,</span>
-<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.constraints.base.pointsofparticles</span><span class="w"> </span><span class="kn">import</span> <span class="n">pointsAtLocation</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.models.mpmmodel</span><span class="w"> </span><span class="kn">import</span> <span class="n">MPMModel</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.particles.base.baseparticle</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">BaseParticle</span><span class="p">,</span>
@@ -191,6 +189,8 @@
 
         <span class="bp">self</span><span class="o">.</span><span class="n">_boundary</span> <span class="o">=</span> <span class="n">MovingCartesianBoundary</span><span class="p">(</span><span class="n">boundaryPosition</span><span class="p">,</span> <span class="n">velocity</span><span class="p">)</span>
 
+        <span class="n">pointsOf</span> <span class="o">=</span> <span class="n">pointsAtLocation</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="n">faceIDs</span><span class="p">,</span> <span class="n">vertexIDs</span><span class="p">)</span>
+
         <span class="k">def</span><span class="w"> </span><span class="nf">_getConstraintLocations</span><span class="p">():</span>
 <span class="w">            </span><span class="sd">"""</span>
 <span class="sd">            Get the coordinates of the constraint locations on the particle.</span>
@@ -201,7 +201,7 @@
 <span class="sd">                The coordinates of the constraint locations.</span>
 <span class="sd">            """</span>
 
-            <span class="k">return</span> <span class="n">pointsOfParticleAtLocation</span><span class="p">(</span><span class="n">particle</span><span class="p">,</span> <span class="n">location</span><span class="p">,</span> <span class="n">faceIDs</span><span class="p">,</span> <span class="n">vertexIDs</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">pointsOf</span><span class="p">(</span><span class="n">particle</span><span class="p">)</span>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">_getConstraintLocations</span> <span class="o">=</span> <span class="n">_getConstraintLocations</span>
         <span class="n">domainSize</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">domainSize</span>

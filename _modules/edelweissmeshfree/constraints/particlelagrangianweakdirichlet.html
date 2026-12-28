@@ -82,9 +82,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.variables.scalarvariable</span><span class="w"> </span><span class="kn">import</span> <span class="n">ScalarVariable</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.constraints.base.mpmconstraintbase</span><span class="w"> </span><span class="kn">import</span> <span class="n">MPMConstraintBase</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.constraints.base.pointsofparticles</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-    <span class="n">pointsOfParticleAtLocation</span><span class="p">,</span>
-<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.constraints.base.pointsofparticles</span><span class="w"> </span><span class="kn">import</span> <span class="n">pointsAtLocation</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.models.mpmmodel</span><span class="w"> </span><span class="kn">import</span> <span class="n">MPMModel</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.particles.base.baseparticle</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseParticle</span>
 
@@ -176,9 +174,7 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span> <span class="o">=</span> <span class="n">getFieldSize</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_field</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">domainSize</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_nodes</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">()</span>
 
-        <span class="bp">self</span><span class="o">.</span><span class="n">_location</span> <span class="o">=</span> <span class="n">location</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_faceID</span> <span class="o">=</span> <span class="n">faceID</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_vertexID</span> <span class="o">=</span> <span class="n">vertexID</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_pointsOf</span> <span class="o">=</span> <span class="n">pointsAtLocation</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="n">faceID</span><span class="p">,</span> <span class="n">vertexID</span><span class="p">)</span>
         <span class="c1"># a location that does not name one point of the particle is refused here, not in the first evaluation</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_constrainedPointCoordinates</span><span class="p">()</span>
 
@@ -255,9 +251,7 @@
 <span class="sd">            The coordinates of the center, of the center of the face, or of the vertex.</span>
 <span class="sd">        """</span>
 
-        <span class="p">[</span><span class="n">coordinates</span><span class="p">]</span> <span class="o">=</span> <span class="n">pointsOfParticleAtLocation</span><span class="p">(</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_constrainedParticle</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_location</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_faceID</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_vertexID</span>
-        <span class="p">)</span>
+        <span class="p">[</span><span class="n">coordinates</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_pointsOf</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_constrainedParticle</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">coordinates</span></div>
 
 
