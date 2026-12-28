@@ -160,6 +160,7 @@ cdef class BinsOfKernelFunctions:
 
         cdef Py_ssize_t nKernels = self.lowerCorners.shape[0]
         cdef Py_ssize_t nRows = self._numberOfBins[1] * self._numberOfBins[2]
+        # one part of the rows per thread; one part for few kernel functions
         numberOfParts = min(getNumberOfWorkerThreads(), nKernels // KERNELS_PER_SLICE + 1)
         rowsPerPart = max(1, -(-nRows // numberOfParts))
 
@@ -209,7 +210,7 @@ cdef class BinsOfKernelFunctions:
         """Go through all kernel functions and the bins of some rows each is in; count it there, or place it."""
 
         cdef Py_ssize_t k, binX, binY, binZ, row, b
-        cdef Py_ssize_t binsPerRow = self._numberOfBins[0], rowsPerLayer = self._numberOfBins[1]
+        cdef Py_ssize_t rowsPerLayer = self._numberOfBins[1]
         with nogil:
             for k in range(self.lowerCorners.shape[0]):
                 for binZ in range(self._lowestBin[k, 2], self._highestBin[k, 2] + 1):
@@ -218,7 +219,7 @@ cdef class BinsOfKernelFunctions:
                         if not firstRow <= row < endRow:
                             continue
                         for binX in range(self._lowestBin[k, 0], self._highestBin[k, 0] + 1):
-                            b = binX + binsPerRow * row
+                            b = self._flatBinIndex(binX, binY, binZ)
                             if place:
                                 self.kernelsInBins[self._nextPlaceInBin[b]] = k
                                 self._nextPlaceInBin[b] += 1

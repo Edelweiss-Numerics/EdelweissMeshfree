@@ -96,13 +96,13 @@ class ParticlePenaltyContactImplicitSurfaceConstraintExplicit(PenaltySpringsOnPo
 
         return self._signedDistancesAt(self._coordinates) < distances
 
-    def _gapsOfPoints(self, points: np.ndarray, timeStep: TimeStep) -> np.ndarray:
+    def _gapsOfPoints(self, pointIndices: np.ndarray, timeStep: TimeStep) -> np.ndarray:
         """The signed distance of each point to the surface, negative inside it.
 
         Parameters
         ----------
-        points
-            The numbers of the points.
+        pointIndices
+            The indices of the points.
         timeStep
             The time step; unused, the surface does not move.
 
@@ -112,7 +112,7 @@ class ParticlePenaltyContactImplicitSurfaceConstraintExplicit(PenaltySpringsOnPo
             The signed distances.
         """
 
-        return self._signedDistancesAt(self._coordinates[points])
+        return self._signedDistancesAt(self._coordinates[pointIndices])
 
     def _signedDistancesAt(self, coordinates: np.ndarray) -> np.ndarray:
         """The signed distance to the surface at each of the given positions.
@@ -130,13 +130,13 @@ class ParticlePenaltyContactImplicitSurfaceConstraintExplicit(PenaltySpringsOnPo
 
         return np.array([self._implicit_function(x) for x in coordinates], dtype=float)
 
-    def _gradientsOfTheGaps(self, points: np.ndarray) -> np.ndarray:
+    def _gradientsOfTheGaps(self, pointIndices: np.ndarray) -> np.ndarray:
         """The gradient of the signed distance at each point, pointing out of the surface.
 
         Parameters
         ----------
-        points
-            The numbers of the points.
+        pointIndices
+            The indices of the points.
 
         Returns
         -------
@@ -144,8 +144,8 @@ class ParticlePenaltyContactImplicitSurfaceConstraintExplicit(PenaltySpringsOnPo
             The gradients, one row each.
         """
 
-        return np.array([self._gradient_function(x) for x in self._coordinates[points]], dtype=float).reshape(
-            (len(points), self._fieldSize)
+        return np.array([self._gradient_function(x) for x in self._coordinates[pointIndices]], dtype=float).reshape(
+            (len(pointIndices), self._fieldSize)
         )
 
 

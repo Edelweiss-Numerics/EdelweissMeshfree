@@ -97,9 +97,7 @@ class ParticleLagrangianWeakDirichlet(MPMConstraintBase):
         self._fieldSize = getFieldSize(self._field, model.domainSize)
         self._nodes = dict()
 
-        self._location = location
-        self._faceID = faceID
-        self._vertexID = vertexID
+        self._pointsOf = pointsAtLocation(location, faceID, vertexID)
         # a location that does not name one point of the particle is refused here, not in the first evaluation
         self._constrainedPointCoordinates()
 
@@ -165,7 +163,7 @@ class ParticleLagrangianWeakDirichlet(MPMConstraintBase):
             The coordinates of the center, of the center of the face, or of the vertex.
         """
 
-        [coordinates] = pointsAtLocation(self._location, self._faceID, self._vertexID)(self._constrainedParticle)
+        [coordinates] = self._pointsOf(self._constrainedParticle)
         return coordinates
 
     def computeKernels(self, U_np: np.ndarray, dU: np.ndarray, P: np.ndarray, K: np.ndarray, timeStep: TimeStep):

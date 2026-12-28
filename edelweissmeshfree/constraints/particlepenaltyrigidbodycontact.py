@@ -88,8 +88,10 @@ class ParticlePenaltyContactImplicitSurfaceConstraint(MPMConstraintBase):
 
         self.reactionForce = 0.0
 
+        pointsOf = pointsAtLocation(location, faceIDs, vertexIDs)
+
         def _getConstraintLocations():
-            return pointsAtLocation(location, faceIDs, vertexIDs)(particle)
+            return pointsOf(particle)
 
         self._getConstraintLocations = _getConstraintLocations
         self._constrained_points = self._getConstraintLocations()

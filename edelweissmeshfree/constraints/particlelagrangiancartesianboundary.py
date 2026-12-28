@@ -118,8 +118,10 @@ class ParticleLagrangianContactCartesianBoundaryConstraint(MPMConstraintBase):
 
         self._boundary = MovingCartesianBoundary(boundaryPosition, velocity)
 
+        pointsOf = pointsAtLocation(location, faceID, vertexID)
+
         def _getConstraintLocation():
-            [constraintLocation] = pointsAtLocation(location, faceID, vertexID)(particle)
+            [constraintLocation] = pointsOf(particle)
             return constraintLocation
 
         self._getConstraintLocation = _getConstraintLocation

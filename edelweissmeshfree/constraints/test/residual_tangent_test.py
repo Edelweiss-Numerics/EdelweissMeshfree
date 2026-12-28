@@ -694,9 +694,10 @@ def test_an_explicit_contact_of_many_particles_acts_like_one_contact_per_particl
     assert ofAll.reactionForce == pytest.approx(sum(contact.reactionForce for contact in activeContacts), rel=1e-12)
 
 
-def test_an_explicit_contact_evaluates_only_the_points_it_needs(model):
-    """The interpolation vector of a point is evaluated only where the point has a spring: a point that has not
-    penetrated the obstacle may lie where too few kernel functions reach, and has no vector then."""
+def test_an_explicit_contact_evaluates_only_the_particles_within_reach_and_once(model):
+    """The interpolation vectors are evaluated once per configuration, for the force and the bound of the stiffness, and
+    only for the points of the particles that have the obstacle within reach: a point far from it may lie where too few
+    kernel functions reach, and has no vector then."""
 
     evaluated = []
 
@@ -705,16 +706,28 @@ def test_an_explicit_contact_evaluates_only_the_points_it_needs(model):
             evaluated.append(coordinates[1])
             return super().getInterpolationVector(coordinates)
 
-    particle = Particle(GRID, (0.5, 0.42), _square((0.5, 0.42), 0.05))
+    near, far = [Particle(GRID, center, _square(center, 0.05)) for center in ((0.5, 0.42), (0.5, 0.1))]
     contact = ParticlePenaltyCartesianBoundaryConstraintExplicit(
-        "c", [particle], 1, 0.5, model, "vertex", vertexIDs=[0, 1, 2, 3], penaltyParameter=PENALTY
+        "c",
+        [far, near],
+        1,
+        0.5,
+        model,
+        "vertex",
+        vertexIDs=[0, 1, 2, 3],
+        penaltyParameter=PENALTY,
+        doProximityCheck=True,
+        proximityFactor=0.1,  # of the edge of a cube of the volume of a particle, here 1
     )
-    particle.vertices += (0.0, 0.05)
+    near.vertices += (0.0, 0.05)
     _connected(contact, model)
 
     zero = np.zeros(contact.nDof)
-    contact.computeKernelsExplicit(zero, zero, np.zeros(contact.nDof), TIMESTEP)
-    assert len(evaluated) == 2 and min(evaluated) > 0.5
+    P, bound = np.zeros(contact.nDof), np.zeros(contact.nDof)
+    contact.computeKernelsExplicit(zero, zero, P, TIMESTEP)
+    contact.addBoundOfAbsoluteStiffnessTimes(zero, zero, np.ones(contact.nDof), bound, TIMESTEP)
+    assert np.any(P) and np.any(bound)
+    assert len(evaluated) == 4 and min(evaluated) > 0.4
 
 
 def test_a_surface_gets_one_explicit_contact_per_face(model):

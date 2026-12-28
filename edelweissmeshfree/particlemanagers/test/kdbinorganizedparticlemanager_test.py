@@ -188,3 +188,14 @@ def test_a_particle_beyond_every_support_is_reported():
 
     with pytest.raises(ValueError, match="no associated kernel functions"):
         manager.updateConnectivity()
+
+
+@pytest.mark.parametrize("nThreads", ["1", "4"])
+def test_a_domain_without_particles_and_kernel_functions_has_nothing_to_connect(nThreads, monkeypatch):
+    monkeypatch.setenv("OMP_NUM_THREADS", nThreads)
+
+    manager = KDBinOrganizedParticleManager(
+        ParticleKernelDomain([], []), 2, Journal(verbose=False), bondParticlesToKernelFunctions=True
+    )
+
+    assert not manager.updateConnectivity()

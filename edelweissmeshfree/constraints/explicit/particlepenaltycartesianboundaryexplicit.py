@@ -138,14 +138,14 @@ class ParticlePenaltyCartesianBoundaryConstraintExplicit(PenaltySpringsOnPointsO
 
         return np.abs(self._coordinates[:, self._component] - self._boundary.positionAt(time)) <= distances
 
-    def _gapsOfPoints(self, points: np.ndarray, timeStep: TimeStep) -> np.ndarray:
+    def _gapsOfPoints(self, pointIndices: np.ndarray, timeStep: TimeStep) -> np.ndarray:
         """The gaps of points to the boundary where it is at the end of a time step, negative beyond it: the boundary
         above the particle of the point (orientation 1.0) or below it (-1.0).
 
         Parameters
         ----------
-        points
-            The numbers of the points.
+        pointIndices
+            The indices of the points.
         timeStep
             The time step, for the position of the moving boundary.
 
@@ -156,16 +156,18 @@ class ParticlePenaltyCartesianBoundaryConstraintExplicit(PenaltySpringsOnPointsO
         """
 
         boundaryPosition = self._boundary.positionAt(timeStep.totalTime)
-        return -self._orientationOfPoint[points] * (self._coordinates[points, self._component] - boundaryPosition)
+        return -self._orientationOfPoint[pointIndices] * (
+            self._coordinates[pointIndices, self._component] - boundaryPosition
+        )
 
-    def _gradientsOfTheGaps(self, points: np.ndarray) -> np.ndarray:
+    def _gradientsOfTheGaps(self, pointIndices: np.ndarray) -> np.ndarray:
         """The gradient of the gap of each point: the unit vector along the component the boundary is normal to,
         pointing away from the boundary to the side its particle is held on.
 
         Parameters
         ----------
-        points
-            The numbers of the points.
+        pointIndices
+            The indices of the points.
 
         Returns
         -------
@@ -173,8 +175,8 @@ class ParticlePenaltyCartesianBoundaryConstraintExplicit(PenaltySpringsOnPointsO
             The gradients, one row each.
         """
 
-        gradients = np.zeros((len(points), self._fieldSize))
-        gradients[:, self._component] = -self._orientationOfPoint[points]
+        gradients = np.zeros((len(pointIndices), self._fieldSize))
+        gradients[:, self._component] = -self._orientationOfPoint[pointIndices]
         return gradients
 
 

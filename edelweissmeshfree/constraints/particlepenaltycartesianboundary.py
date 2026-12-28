@@ -112,6 +112,8 @@ class ParticlePenaltyContactCartesianBoundaryConstraint(MPMConstraintBase):
 
         self._boundary = MovingCartesianBoundary(boundaryPosition, velocity)
 
+        pointsOf = pointsAtLocation(location, faceIDs, vertexIDs)
+
         def _getConstraintLocations():
             """
             Get the coordinates of the constraint locations on the particle.
@@ -122,7 +124,7 @@ class ParticlePenaltyContactCartesianBoundaryConstraint(MPMConstraintBase):
                 The coordinates of the constraint locations.
             """
 
-            return pointsAtLocation(location, faceIDs, vertexIDs)(particle)
+            return pointsOf(particle)
 
         self._getConstraintLocations = _getConstraintLocations
         domainSize = model.domainSize

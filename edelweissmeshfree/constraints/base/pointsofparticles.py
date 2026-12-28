@@ -284,7 +284,7 @@ class PointsOfParticles:
 
     def interpolationMatrix(
         self,
-        points: np.ndarray,
+        pointIndices: np.ndarray,
         coordinates: np.ndarray,
         interpolationVectorAtPointOf: Callable[[BaseParticle, np.ndarray], np.ndarray],
     ) -> scipy.sparse.csr_matrix:
@@ -294,8 +294,8 @@ class PointsOfParticles:
 
         Parameters
         ----------
-        points
-            The numbers of these points, i.e. their rows in ``coordinates``.
+        pointIndices
+            The indices of these points, i.e. their rows in ``coordinates``.
         coordinates
             All points now (:meth:`coordinates`).
         interpolationVectorAtPointOf
@@ -305,22 +305,24 @@ class PointsOfParticles:
         Returns
         -------
         scipy.sparse.csr_matrix
-            The matrix, one row per point of ``points``, one column per node of :attr:`nodes`.
+            The matrix, one row per index, one column per node of :attr:`nodes`.
         """
 
-        if not len(points):
+        if not len(pointIndices):
             return scipy.sparse.csr_matrix((0, len(self.nodes)))
 
-        def vectorsOfChunk(chunk) -> list[np.ndarray]:
-            particles = [self.particles[point // self.nPointsPerParticle] for point in chunk]
-            return [np.ravel(interpolationVectorAtPointOf(p, x)) for p, x in zip(particles, coordinates[chunk])]
+        def vectorsOfChunk(indices) -> list[np.ndarray]:
+            particles = [self.particles[index // self.nPointsPerParticle] for index in indices]
+            return [interpolationVectorAtPointOf(p, x).ravel() for p, x in zip(particles, coordinates[indices])]
 
-        vectors = [vector for ofChunk in mapChunksInParallel(points.tolist(), vectorsOfChunk) for vector in ofChunk]
+        vectorsOfChunks = mapChunksInParallel(pointIndices.tolist(), vectorsOfChunk)
+        vectors = [vector for ofChunk in vectorsOfChunks for vector in ofChunk]
         # compressed sparse rows: the values row by row, the column (the node) of each value, and where each row starts
-        nodesOfPoints = [self._localNodesOfParticle[point // self.nPointsPerParticle] for point in points]
+        nodesOfPoints = [self._localNodesOfParticle[index // self.nPointsPerParticle] for index in pointIndices]
         startsOfRows = np.cumsum([0, *(len(vector) for vector in vectors)])
         return scipy.sparse.csr_matrix(
-            (np.concatenate(vectors), np.concatenate(nodesOfPoints), startsOfRows), shape=(len(points), len(self.nodes))
+            (np.concatenate(vectors), np.concatenate(nodesOfPoints), startsOfRows),
+            shape=(len(pointIndices), len(self.nodes)),
         )
 
 
@@ -335,9 +337,10 @@ class SpringsOnPoints:
     point (:meth:`addForcesTo`), and the stiffness is :math:`k_p\\, \\boldsymbol{a}_p \\otimes \\boldsymbol{a}_p` with
     :math:`\\boldsymbol{a}_p = \\boldsymbol{I}_p \\otimes \\boldsymbol{n}_p` (:meth:`addBoundOfAbsoluteStiffnessTo`).
 
-    The bound takes the vector of the point for its motion as well, which it is where the constraint uses the particle's
-    interpolation linearized about its center, or at the center; elsewhere the point moves with that interpolation, not
-    with the shape functions the force is distributed with
+    The bound assumes that a point moves with the same vector :math:`\\boldsymbol{I}_p` that distributes its force. This is
+    so at the center of a particle, and everywhere with ``interpolationLinearizedAboutCenter``. Elsewhere, the point
+    moves with the interpolation linearized about the center, G, but its force is distributed with the shape functions,
+    N, and the bound is not guaranteed
     (:meth:`~edelweissmeshfree.constraints.base.mpmconstraintbase.MPMConstraintBase.interpolationVectorAtPointOf`).
     """
 

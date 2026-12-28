@@ -87,7 +87,7 @@ option, ``interpolationLinearizedAboutCenter``
   The FE-particle impact (:doc:`fe_projectile_on_rkpm_slab`) opts in for its supports.
   What such a constraint needs besides its own physics -- the points at the location a user names (center, faces or
   vertices), where the nodes of its particles sit in its block, and the distribution of a force on a point -- is in
-  :mod:`edelweissmeshfree.constraints.base.pointsofparticles`, with the penalty springs on points of a particle that
+  :mod:`edelweissmeshfree.constraints.base.pointsofparticles`, with the penalty springs on points of particles that
   give a constraint's force and the bound of its stiffness for the critical time step of ``NED`` from the same code. A
   boundary may hold thousands of particles: one constraint for all of them evaluates its springs at once, with arrays of
   one row per point (:class:`~edelweissmeshfree.constraints.base.pointsofparticles.PointsOfParticles`), instead of

@@ -110,7 +110,7 @@ class CriticalTimeStepEstimateFromTheFieldMatrix(CriticalTimeStepEstimateOfTheDo
     ----------
     stiffnessRows
         The weighted row sums of the stiffness :math:`\\boldsymbol{W}^{-1}|\\boldsymbol{S}|\\boldsymbol{W}` over the
-        columns of each block of fields: one vector of the numbering per block.
+        columns of each block of fields: a list with one vector per block, each with one value per degree of freedom.
     dampingRows
         Those of the damping.
     orderOfGroup
@@ -139,8 +139,8 @@ class CriticalTimeStepEstimateFromTheFieldMatrix(CriticalTimeStepEstimateOfTheDo
         self._factorOfThePenaltyRows = np.ones(len(groupOfDof))
         for group in range(len(orderOfGroup)):
             ofTheGroup = groupOfDof == group
-            largestWeight = np.max(weights, where=ofTheGroup, initial=0.0)
-            np.divide(largestWeight, weights, out=self._factorOfThePenaltyRows, where=ofTheGroup)
+            weightsOfTheGroup = weights[ofTheGroup]
+            self._factorOfThePenaltyRows[ofTheGroup] = np.max(weightsOfTheGroup, initial=0.0) / weightsOfTheGroup
         #: The schemes: the order, the blocks integrated with it, and their degrees of freedom.
         self._schemes = []
         for order in ("second", "first"):
@@ -199,7 +199,7 @@ class CriticalTimeStepEstimateFromTheFieldMatrix(CriticalTimeStepEstimateOfTheDo
         dofs
             Their degrees of freedom.
         penaltyRows
-            The rows of the penalty constraints, a vector of the numbering; None without them.
+            The rows of the penalty constraints, one value per degree of freedom of the numbering; None without them.
 
         Returns
         -------
@@ -217,33 +217,39 @@ class CriticalTimeStepEstimateFromTheFieldMatrix(CriticalTimeStepEstimateOfTheDo
                 stiffness[np.arange(len(dofsOfSlice)), blockOfRow] += penaltyRows[dofsOfSlice]
             return stiffness, damping, blockOfRow
 
+        def largestOverTheRows(ofRows: Callable):
+            """The largest value over all rows, from ``ofRows(stiffness, damping, blockOfRow)``, that of some rows."""
+            return np.max(forEachSliceInParallel(lambda s: ofRows(*rowsOfSlice(s)), len(dofs), ROWS_PER_SLICE), axis=0)
+
         def perronVectorOfTheFieldMatrix(factorOfTheDamping: float) -> np.ndarray:
+            """The Perron vector of Q_gf, the largest value of the rows of block g in the column of block f."""
             if len(groups) == 1:
                 return np.ones(1)
 
-            def largestRowsOfSlice(s: slice) -> list[np.ndarray]:
-                stiffness, damping, blockOfRow = rowsOfSlice(s)
+            def largestOfEachBlock(stiffness, damping, blockOfRow) -> list[np.ndarray]:
                 rows = stiffness + factorOfTheDamping * damping
                 return [np.max(rows[blockOfRow == block], axis=0, initial=0.0) for block in range(len(groups))]
 
-            Q = np.max(forEachSliceInParallel(largestRowsOfSlice, len(dofs), ROWS_PER_SLICE), axis=0)
+            Q = largestOverTheRows(largestOfEachBlock)
             eigenvalues, eigenvectors = np.linalg.eig(Q)
             perronVector = np.abs(np.real(eigenvectors[:, np.argmax(np.abs(eigenvalues))]))
             return np.maximum(perronVector / np.max(perronVector), np.finfo(float).eps)
 
         def criticalTimeStepWith(factorOfTheBlocks: np.ndarray) -> float:
-            def largestOfSlice(s: slice) -> float:
-                stiffness, damping, blockOfRow = rowsOfSlice(s)
+            """The smallest limit of a row with the stiffness k and the damping d: forward Euler, dt = 2 / k; central
+            differences, dt^2 k + 2 dt d = 4, so dt = 4 / (d + sqrt(d^2 + 4 k))."""
+
+            def largestDivisor(stiffness, damping, blockOfRow) -> float:
                 k = stiffness @ factorOfTheBlocks / factorOfTheBlocks[blockOfRow]
                 if order == "first":
                     return np.max(k)
                 d = damping @ factorOfTheBlocks / factorOfTheBlocks[blockOfRow]
                 return np.max(d + np.sqrt(d**2 + 4.0 * k))
 
-            largest = np.max(forEachSliceInParallel(largestOfSlice, len(dofs), ROWS_PER_SLICE))
-            if largest == 0.0:
+            divisor = largestOverTheRows(largestDivisor)
+            if divisor == 0.0:
                 return np.inf
-            return (2.0 if order == "first" else 4.0) / largest  # a row that is not a number stays one
+            return (2.0 if order == "first" else 4.0) / divisor  # a row that is not a number stays one
 
         factorOfTheBlocks = perronVectorOfTheFieldMatrix(0.0)
         criticalTimeStep = criticalTimeStepWith(factorOfTheBlocks)
@@ -367,13 +373,13 @@ class MPMDiscreteSystem(DiscreteSystem):
 
         forEachChunk(self.particles, advance)
 
-    def assembleInternalForceAndMomentumOfEntitiesWithOwnInertia(
+    def assembleInternalForceOfEntitiesWithOwnInertia(
         self, forEachChunk: Callable[[list, Callable], None]
-    ) -> tuple[DofVector, DofVector] | None:
-        """The internal force of the particles at the state they accepted (``computePhysicsKernelsExplicit``) and their
-        lumped momentum (``computeLumpedMomentum``), at the nodes of their current kernel functions; see
-        :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleInternalForceAndMomentumOfEntitiesWithOwnInertia`.
-        They are summed chunk by chunk (:func:`~edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk`).
+    ) -> DofVector | None:
+        """The internal force of the particles at the state they accepted (``computePhysicsKernelsExplicit``), at the
+        nodes of their current kernel functions; see
+        :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleInternalForceOfEntitiesWithOwnInertia`.
+        It is summed chunk by chunk (:func:`~edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk`).
 
         Parameters
         ----------
@@ -382,21 +388,47 @@ class MPMDiscreteSystem(DiscreteSystem):
 
         Returns
         -------
-        tuple[DofVector, DofVector] | None
-            The internal force and the lumped momentum; None if the model has no particles.
+        DofVector | None
+            The internal force; None if the model has no particles.
         """
 
         if not self.particles:
             return None
 
-        def evaluate(particlesOfChunk):
-            for particle, _, (internalForce, momentum) in particlesOfChunk:
+        def computeInternalForce(particlesOfChunk):
+            for particle, _, (internalForce,) in particlesOfChunk:
                 particle.computePhysicsKernelsExplicit(internalForce)
+
+        (internalForce,) = assembleChunkByChunk(self.particles, self.locations, 1, computeInternalForce, forEachChunk)
+        return internalForce
+
+    def assembleLumpedMomentumOfEntitiesWithOwnInertia(
+        self, forEachChunk: Callable[[list, Callable], None]
+    ) -> DofVector | None:
+        """The lumped momentum of the particles (``computeLumpedMomentum``) at the nodes of their current kernel
+        functions; see
+        :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMomentumOfEntitiesWithOwnInertia`.
+
+        Parameters
+        ----------
+        forEachChunk
+            The solver's loop over chunks of independent entities.
+
+        Returns
+        -------
+        DofVector | None
+            The lumped momentum; None if the model has no particles.
+        """
+
+        if not self.particles:
+            return None
+
+        def computeMomentum(particlesOfChunk):
+            for particle, _, (momentum,) in particlesOfChunk:
                 particle.computeLumpedMomentum(momentum)
 
-        internalForce, momentum = assembleChunkByChunk(self.particles, self.locations, 2, evaluate, forEachChunk)
-
-        return internalForce, momentum
+        (momentum,) = assembleChunkByChunk(self.particles, self.locations, 1, computeMomentum, forEachChunk)
+        return momentum
 
     @property
     def cellsInterpolatingToMaterialPoints(self) -> list:
@@ -765,9 +797,8 @@ class MPMDiscreteSystem(DiscreteSystem):
         firstOrder = ~secondOrder & (C > 0.0)
         nDof = len(M)
         scaling = np.zeros(nDof)
-        for coefficient, ofTheOrder in ((M, secondOrder), (C, firstOrder)):
-            np.sqrt(coefficient, out=scaling, where=ofTheOrder)
-            np.divide(1.0, scaling, out=scaling, where=ofTheOrder)
+        scaling[secondOrder] = 1.0 / np.sqrt(M[secondOrder])
+        scaling[firstOrder] = 1.0 / np.sqrt(C[firstOrder])
 
         # The blocks of the field matrix: a field's degrees of freedom of each order (a field is one or the other).
         groupOfDof = np.full(nDof, -1)
@@ -782,9 +813,9 @@ class MPMDiscreteSystem(DiscreteSystem):
         nGroups = len(orderOfGroup)
         weights = self._weightsOfThisEstimate(weightsOfTheEstimate, groupOfDof, nGroups)
 
-        # Z_if >= sum_{j in f} |S_ij| w_j, assembled column by column. Row f of the scaled weights of the columns holds
-        # column f on every degree of freedom, so that the columns of a particle are one gather (a new array, whose
-        # transpose is column-major).
+        # Z_if >= sum_{j in f} |S_ij| w_j, assembled column by column. Row f of this array holds the scaled weights of the
+        # degrees of freedom of block f, and zeros elsewhere. Marmot expects column-major arrays: the transpose of a
+        # row-major array is one, without a copy.
         scaledWeights = scaling * weights
         scaledWeightsOfTheColumns = np.array(
             [np.where(groupOfDof == group, scaledWeights, 0.0) for group in range(nGroups)]
@@ -801,15 +832,9 @@ class MPMDiscreteSystem(DiscreteSystem):
         rowSums = assembleChunkByChunk(
             self.particles, self.locations, 2 * nGroups, addAbsoluteStiffnessRowSums, forEachChunk
         )
-        rowSums = [vector.asPlainArray() for vector in rowSums]
-
-        def divideByTheWeights(s: slice):
-            """The row sums of the weighted matrix W^-1 |S| W, in place."""
-            scalingPerWeight = scaling[s] / weights[s]
-            for vector in rowSums:
-                vector[s] *= scalingPerWeight
-
-        forEachSliceInParallel(divideByTheWeights, nDof, ROWS_PER_SLICE)
+        # the row sums of the weighted matrix W^-1 |S| W
+        scalingPerWeight = scaling / weights
+        rowSums = [vector.asPlainArray() * scalingPerWeight for vector in rowSums]
 
         estimate = CriticalTimeStepEstimateFromTheFieldMatrix(
             rowSums[:nGroups], rowSums[nGroups:], orderOfGroup, groupOfDof, weights

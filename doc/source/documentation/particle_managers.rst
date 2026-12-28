@@ -28,7 +28,8 @@ The search returns its answer in the same layout: the kernel functions found for
    mean box: a kernel function is in every bin its box overlaps
    (:class:`~edelweissmeshfree.particlemanagers.binsofkernelfunctions.BinsOfKernelFunctions`). The bins are filled by a
    *counting sort*: count the kernel functions of every bin, take the cumulative sum of the counts as the first place
-   of every bin, then put every kernel function into its places. The result is the compressed layout of a sparse
+   of every bin, then put every kernel function into its places. The threads share out the rows of bins, so that no two
+   write to the same bin. The result is the compressed layout of a sparse
    matrix, one row per bin: the kernel functions of bin ``b`` are
    ``kernelsInBins[firstKernelOfBin[b] : firstKernelOfBin[b + 1]]``. An evaluation point lies in exactly one bin, and
    every box that holds the point overlaps that bin, so the kernel functions of that bin are the only candidates for
@@ -70,10 +71,10 @@ The particles are searched in chunks on the thread pool, and two things make tha
 - The loops of steps 1 and 2 run in compiled code (``binsofkernelfunctions.pyx``): they visit every evaluation point and
   its candidates in every increment, and a few interpreted operations per point would cost more than all the rest of
   an explicit increment.
-- Python objects are touched only for the particles whose kernel functions changed. In free-threaded Python, every
-  reference a worker thread takes to an object created by another thread is an atomic operation on that object, and
-  building new lists of the kernel functions for all particles in every increment takes *longer* with more threads.
-  So the search compares numbers, and a Marmot particle updates its shape functions with the kernel functions Marmot
+- The kernel functions, Python objects all threads share, are touched only for the particles whose kernel functions
+  changed: a loop that takes references to shared objects for every particle does not become faster with more threads
+  (page "Parallelization" of EdelweissFE, "What all threads share"). So the search compares numbers, first those of a
+  whole chunk of particles and only if they differ those of each particle, and a Marmot particle updates its shape functions with the kernel functions Marmot
   holds, without a Python object.
 
 What remains of the update is mostly the evaluation of the shape functions, in Marmot, which no search can save.
