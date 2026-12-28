@@ -654,7 +654,7 @@ class MPMDiscreteSystem(DiscreteSystem):
 
         return coefficient
 
-    def _dofsHeldByDeactivation(self, forEachChunk: Callable[[list, Callable], None]) -> np.ndarray:
+    def _dofsHeldByDeactivation(self, forEachChunk: Callable[[list, Callable], list]) -> np.ndarray:
         """The degrees of freedom of the nonlocal fields at the nodes that only deactivated particles reach, where
         ``NED`` does not integrate the field: without an inertia and a damping, a degree of freedom has no increment.
 
@@ -663,7 +663,9 @@ class MPMDiscreteSystem(DiscreteSystem):
         stiffness of the averaging but hardly any inertia and damping, and would then set the critical time step of the
         whole model. The nodes are found anew for every assembly: the field is integrated again where an active particle
         reaches the node. The motion of the deactivated particles is not affected: they have no stiffness of it.
-        With no active particle at all, no node is held: ``NED`` refuses a field without any inertia or damping.
+        A finite element whose nonlocal field is tied to deactivated particles is tied to the value the field had when
+        its nodes were held. A field that no active particle has is not held: ``NED`` refuses a field without any
+        inertia or damping.
 
         Parameters
         ----------
@@ -677,18 +679,30 @@ class MPMDiscreteSystem(DiscreteSystem):
         """
 
         held = np.zeros(self.numbering.nDof, dtype=bool)
-        for field, indices in self.numbering.idcsOfFieldsInDofVector.items():
-            held[indices] = getInertiaKind(field) == "non-mechanical"
 
-        def releaseTheNodesOfActiveParticles(particlesOfChunk) -> int:
+        def isAnyDeactivated(particlesOfChunk) -> bool:
+            return any(particle.deactivated for particle in particlesOfChunk)
+
+        if not any(forEachChunk(self.particles, isAnyDeactivated)):
+            return held
+
+        nonlocalFields = [
+            indices
+            for field, indices in self.numbering.idcsOfFieldsInDofVector.items()
+            if getInertiaKind(field) == "non-mechanical"
+        ]
+        for indices in nonlocalFields:
+            held[indices] = True
+
+        def releaseTheNodesOfActiveParticles(particlesOfChunk):
             active = [particle for particle in particlesOfChunk if not particle.deactivated]
             for dofs in self.locations.ofEntities(active):
                 held[dofs] = False
-            return len(active)
 
-        nActive = sum(forEachChunk(self.particles, releaseTheNodesOfActiveParticles))
-        if nActive == 0:
-            held[:] = False
+        forEachChunk(self.particles, releaseTheNodesOfActiveParticles)
+        for indices in nonlocalFields:
+            if held[indices].all():
+                held[indices] = False
         return held
 
     def criticalTimeStepOfEntitiesWithOwnInertia(
