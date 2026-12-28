@@ -571,7 +571,9 @@ class MPMDiscreteSystem(DiscreteSystem):
 
         A node carries inertia if its mass is positive beyond round-off, more than
         :data:`~edelweissmeshfree.models.mpmdiscretesystem.COEFFICIENT_AT_ROUND_OFF` of the largest one of its field;
-        every other node gets zero, the mass of a node without inertia, which both solvers take as such.
+        every other node gets zero, the mass of a node without inertia, which both solvers take as such. A nonlocal
+        field gets zero as well at a node that only deactivated particles reach: ``NED`` then does not integrate it
+        there (:mod:`~edelweissmeshfree.particles.deactivation`).
 
         Parameters
         ----------
@@ -597,7 +599,8 @@ class MPMDiscreteSystem(DiscreteSystem):
         it (``computeLumpedDamping``, e.g. :math:`\\eta\\, V_{0,p}\\, T_A(\\boldsymbol{x}_p)` on a nonlocal field with
         the nonlocal viscosity :math:`\\eta`), summed over the particles; see
         :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia`. Zero
-        up to round-off is zero, as for the mass.
+        up to round-off is zero, and so is the damping of a nonlocal field at a node that only deactivated particles
+        reach, both as for the mass.
 
         Parameters
         ----------
@@ -667,6 +670,10 @@ class MPMDiscreteSystem(DiscreteSystem):
         its nodes were held. A field that no active particle has is not held: ``NED`` refuses a field without any
         inertia or damping.
 
+        Held is every field that is not a motion (:func:`~edelweissfe.config.phenomena.getInertiaKind`): with the
+        particles there are, these are the nonlocal fields. A particle with a field that is transported through
+        deactivated particles as well, e.g. a temperature, would need a rule of its own.
+
         Parameters
         ----------
         forEachChunk
@@ -686,23 +693,20 @@ class MPMDiscreteSystem(DiscreteSystem):
         if not any(forEachChunk(self.particles, isAnyDeactivated)):
             return held
 
-        nonlocalFields = [
-            indices
-            for field, indices in self.numbering.idcsOfFieldsInDofVector.items()
-            if getInertiaKind(field) == "non-mechanical"
-        ]
-        for indices in nonlocalFields:
-            held[indices] = True
+        reachedByActiveParticles = np.zeros(self.numbering.nDof, dtype=bool)
 
-        def releaseTheNodesOfActiveParticles(particlesOfChunk):
+        def markTheNodesOfActiveParticles(particlesOfChunk):
+            # the particles of two chunks can share a node: both write the same value, in any order
             active = [particle for particle in particlesOfChunk if not particle.deactivated]
             for dofs in self.locations.ofEntities(active):
-                held[dofs] = False
+                reachedByActiveParticles[dofs] = True
 
-        forEachChunk(self.particles, releaseTheNodesOfActiveParticles)
-        for indices in nonlocalFields:
-            if held[indices].all():
-                held[indices] = False
+        forEachChunk(self.particles, markTheNodesOfActiveParticles)
+
+        for field, indices in self.numbering.idcsOfFieldsInDofVector.items():
+            isNonlocal = getInertiaKind(field) == "non-mechanical"
+            if isNonlocal and reachedByActiveParticles[indices].any():
+                held[indices] = ~reachedByActiveParticles[indices]
         return held
 
     def criticalTimeStepOfEntitiesWithOwnInertia(

@@ -94,9 +94,10 @@ def test_a_node_without_inertia_gets_no_mass():
     np.testing.assert_array_equal(M, [1.0, 0.0, 0.0, 0.25, 10.0 * COEFFICIENT_AT_ROUND_OFF])
 
 
-def test_a_nonlocal_field_keeps_its_inertia_if_no_active_particle_has_it():
+def test_a_nonlocal_field_has_no_inertia_where_only_deactivated_particles_reach_unless_no_active_particle_has_it():
     """The inertia of a nonlocal field is zero at a node that only a deactivated particle reaches, that of the
-    displacement is not. A field that no active particle has keeps its inertia, whatever other particles are active."""
+    displacement is not. A field that no active particle has keeps its inertia, whatever other particles are active.
+    Every particle has one degree of freedom: particles 0 and 1 of the displacement, 2 and 3 of the nonlocal field."""
 
     fields = {"displacement": slice(0, 2), "nonlocal damage": slice(2, 4)}
 
