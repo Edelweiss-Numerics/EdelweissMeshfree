@@ -8,20 +8,21 @@ from edelweissmeshfree.constraints.base.movingcartesianboundary import (
     MovingCartesianBoundary,
 )
 from edelweissmeshfree.constraints.base.penaltyspringsexplicit import (
-    PenaltySpringsOnPointsOfOneParticleExplicit,
+    PenaltySpringsOnPointsOfParticlesExplicit,
 )
+from edelweissmeshfree.constraints.base.pointsofparticles import particlesPerLocation
 from edelweissmeshfree.models.mpmmodel import MPMModel
 from edelweissmeshfree.particles.base.baseparticle import BaseParticle
 
 
-class ParticlePenaltyCartesianBoundaryConstraintExplicit(PenaltySpringsOnPointsOfOneParticleExplicit):
+class ParticlePenaltyCartesianBoundaryConstraintExplicit(PenaltySpringsOnPointsOfParticlesExplicit):
     r"""
     This class implements a Penalty contact boundary constraint for EXPLICIT simulations.
-    It prevents a particle from penetrating a defined boundary surface by applying
-    penalty forces directly to the grid nodes.
+    It prevents particles from penetrating a defined boundary surface by applying
+    penalty forces directly to the grid nodes. One constraint holds all particles that meet the boundary.
 
-    The constraint is applied based on the current position of the particle relative to the boundary.
-    If penetration is detected, the penalty force is
+    The constraint is applied based on the current positions of the particles relative to the boundary.
+    If a point of a particle has penetrated, the penalty force on it is
 
     .. math::
 
@@ -30,16 +31,17 @@ class ParticlePenaltyCartesianBoundaryConstraintExplicit(PenaltySpringsOnPointsO
     where :math:`g < 0` is the gap of the point to the boundary, :math:`k` the penalty parameter and
     :math:`\boldsymbol{n}` the unit normal pointing away from the boundary, the gradient of the gap. The force and the
     bound of its stiffness for the critical time step are those of
-    :class:`~edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfOneParticleExplicit`; the
+    :class:`~edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfParticlesExplicit`; the
     boundary gives the gap (:meth:`_gapsOfPoints`), its gradient (:meth:`_gradientsOfTheGaps`) and its reach
-    (:meth:`_isWithinReach`).
+    (:meth:`_arePointsWithin`).
 
     Parameters
     ----------
     name : str
         Name of the constraint.
-    particle : BaseParticle
-        The particle to which the constraint is applied.
+    particles : Iterable[BaseParticle]
+        The particles to which the constraint is applied. Each is held on the side of the boundary it is on when the
+        constraint is created.
     component : int
         The component (0 for x, 1 for y, 2 for z) of the displacement field.
     boundaryPosition : float
@@ -48,7 +50,7 @@ class ParticlePenaltyCartesianBoundaryConstraintExplicit(PenaltySpringsOnPointsO
     model : MPMModel
         The simulation model.
     location : str
-        The location on the particle to apply the constraint ("center", "face", "vertex").
+        The location on every particle to apply the constraint ("center", "face", "vertex").
     faceIDs : list[int]
         The face IDs if location is "face".
     vertexIDs : list[int]
@@ -62,7 +64,7 @@ class ParticlePenaltyCartesianBoundaryConstraintExplicit(PenaltySpringsOnPointsO
     doProximityCheck : bool
         Whether to perform a proximity check to deactivate distant constraints.
     proximityFactor : float
-        The factor for proximity checking distance. The reach this gives is checked once per increment, so the particle
+        The factor for proximity checking distance. The reach this gives is checked once per increment, so a particle
         and the boundary must not approach by more within one.
     interpolationLinearizedAboutCenter : bool
         False (default): measure the field at the point and distribute the force there with the shape functions at
@@ -74,7 +76,7 @@ class ParticlePenaltyCartesianBoundaryConstraintExplicit(PenaltySpringsOnPointsO
     def __init__(
         self,
         name: str,
-        particle: BaseParticle,
+        particles: Iterable[BaseParticle],
         component: int,
         boundaryPosition: float,
         model,
@@ -91,7 +93,7 @@ class ParticlePenaltyCartesianBoundaryConstraintExplicit(PenaltySpringsOnPointsO
         self._boundary = MovingCartesianBoundary(boundaryPosition, velocity)
         super().__init__(
             name,
-            particle,
+            particles,
             model,
             location,
             faceIDs,
@@ -106,43 +108,44 @@ class ParticlePenaltyCartesianBoundaryConstraintExplicit(PenaltySpringsOnPointsO
         if component < 0 or component >= domainSize:
             raise ValueError(f"Component {component} is out of bounds for domain size {domainSize}.")
 
-        # Sanity check: all points must be on the same side of the boundary now, when the constraint is created
-        positionNow = self._boundary.positionAt(model.time)
-        first_pos = self._constrained_points[0][self._component]
-        for p in self._constrained_points:
-            if (p[self._component] - positionNow) * (first_pos - positionNow) < -1e-15:
-                raise ValueError("All constrained points must be on the same side of the boundary.")
+        # The side of the boundary each particle is on now, when the constraint is created: 1.0 if the boundary is above
+        # the particle, -1.0 if it is below.
+        distancesAlongTheAxis = (self._coordinates[:, component] - self._boundary.positionAt(model.time)).reshape(
+            (-1, self._nPointsPerParticle)
+        )
+        ofTheFirstPoint = distancesAlongTheAxis[:, 0]
+        if np.any(distancesAlongTheAxis * ofTheFirstPoint[:, None] < -1e-15):
+            raise ValueError("All constrained points of a particle must be on the same side of the boundary.")
+        self._orientationOfPoint = np.repeat(np.where(ofTheFirstPoint < 0.0, 1.0, -1.0), self._nPointsPerParticle)
 
-        # Determine orientation: 1.0 if boundary is "above" particle, -1.0 if "below"
-        self._orientation = 1.0 if positionNow > first_pos else -1.0
-
-    def _isWithinReach(self, points: list, time: float) -> bool:
-        """Whether one of the points is within reach of the boundary where it is at a time, on either side.
+    def _arePointsWithin(self, distances: np.ndarray, points: np.ndarray, time: float) -> np.ndarray:
+        """Whether each point is within a distance of the boundary where it is at a time, on either side.
 
         Parameters
         ----------
+        distances
+            The distance for each point.
         points
-            The coordinates of each point.
+            All points of the constraint, one row each.
         time
             The total time the points are at, for the position of the moving boundary.
 
         Returns
         -------
-        bool
-            True if the boundary is within reach.
+        np.ndarray
+            One truth value per point.
         """
 
-        boundaryPosition = self._boundary.positionAt(time)
-        return any(abs(p[self._component] - boundaryPosition) <= self._proximityDist for p in points)
+        return np.abs(points[:, self._component] - self._boundary.positionAt(time)) <= distances
 
     def _gapsOfPoints(self, points: np.ndarray, timeStep: TimeStep) -> np.ndarray:
         """The gaps of points to the boundary where it is at the end of a time step, negative beyond it: the boundary
-        above the particle (orientation 1.0) or below it (-1.0).
+        above the particle of the point (orientation 1.0) or below it (-1.0).
 
         Parameters
         ----------
         points
-            The points, one row each.
+            All points of the constraint, one row each.
         timeStep
             The time step, for the position of the moving boundary.
 
@@ -153,11 +156,11 @@ class ParticlePenaltyCartesianBoundaryConstraintExplicit(PenaltySpringsOnPointsO
         """
 
         boundaryPosition = self._boundary.positionAt(timeStep.totalTime)
-        return -self._orientation * (points[:, self._component] - boundaryPosition)
+        return -self._orientationOfPoint * (points[:, self._component] - boundaryPosition)
 
     def _gradientsOfTheGaps(self, points: np.ndarray) -> np.ndarray:
         """The gradient of the gap of each point: the unit vector along the component the boundary is normal to,
-        pointing away from the boundary, the same for every point.
+        pointing away from the boundary to the side its particle is held on.
 
         Parameters
         ----------
@@ -171,7 +174,7 @@ class ParticlePenaltyCartesianBoundaryConstraintExplicit(PenaltySpringsOnPointsO
         """
 
         gradients = np.zeros((len(points), self._fieldSize))
-        gradients[:, self._component] = -self._orientation
+        gradients[:, self._component] = -self._orientationOfPoint
         return gradients
 
 
@@ -192,54 +195,30 @@ def ParticleExplicitPenaltyCartesianBoundaryConstraintFactory(
     velocity: float = 0.0,
 ):
     """
-    Factory function to create ParticlePenaltyCartesianBoundaryConstraintExplicit constraints on a collection of
-    particles; ``interpolationLinearizedAboutCenter`` is passed to every constraint. ``boundaryPosition`` is the
-    position of the boundary at the time 0, also for constraints that are created later; with the ``velocity`` it moves
-    through every step, to ``boundaryPosition + velocity * t`` at the total time ``t``.
+    Create the :class:`ParticlePenaltyCartesianBoundaryConstraintExplicit` of a collection of particles: one constraint
+    for all of them, or, if the collection is a surface, one per face. ``boundaryPosition`` is the position of the
+    boundary at the time 0, also for constraints that are created later; with the ``velocity`` it moves through every
+    step, to ``boundaryPosition + velocity * t`` at the total time ``t``.
     """
+
     constraints = dict()
-
-    if isinstance(particleCollection, EntityBasedSurface):
-        for faceID, particles in particleCollection.items():
-            for i, p in enumerate(particles):
-                name = f"{baseName}_face{faceID}_{i}"
-                constraint = ParticlePenaltyCartesianBoundaryConstraintExplicit(
-                    name,
-                    p,
-                    component,
-                    boundaryPosition,
-                    model,
-                    location="face",
-                    faceIDs=faceID,
-                    penaltyParameter=penaltyParameter,
-                    doProximityCheck=doProximityCheck,
-                    proximityFactor=proximityFactor,
-                    interpolationLinearizedAboutCenter=interpolationLinearizedAboutCenter,
-                    velocity=velocity,
-                )
-                constraints[name] = constraint
-        return constraints
-
-    elif isinstance(particleCollection, Iterable):
-        for i, p in enumerate(particleCollection):
-            name = f"{baseName}_{i}"
-            constraint = ParticlePenaltyCartesianBoundaryConstraintExplicit(
-                name,
-                p,
-                component,
-                boundaryPosition,
-                model,
-                location,
-                faceIDs,
-                vertexIDs,
-                penaltyParameter=penaltyParameter,
-                doProximityCheck=doProximityCheck,
-                proximityFactor=proximityFactor,
-                interpolationLinearizedAboutCenter=interpolationLinearizedAboutCenter,
-                velocity=velocity,
-            )
-            constraints[name] = constraint
-        return constraints
-
-    else:
-        raise TypeError("particleCollection must be a list of particles or an EntityBasedSurface.")
+    for suffix, (particles, locationOnParticles, faces) in particlesPerLocation(
+        particleCollection, location, faceIDs
+    ).items():
+        name = baseName + suffix
+        constraints[name] = ParticlePenaltyCartesianBoundaryConstraintExplicit(
+            name,
+            particles,
+            component,
+            boundaryPosition,
+            model,
+            locationOnParticles,
+            faces,
+            vertexIDs,
+            penaltyParameter=penaltyParameter,
+            doProximityCheck=doProximityCheck,
+            proximityFactor=proximityFactor,
+            interpolationLinearizedAboutCenter=interpolationLinearizedAboutCenter,
+            velocity=velocity,
+        )
+    return constraints

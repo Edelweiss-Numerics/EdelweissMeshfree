@@ -5,23 +5,24 @@ from edelweissfe.surfaces.entitybasedsurface import EntityBasedSurface
 from edelweissfe.timesteppers.timestep import TimeStep
 
 from edelweissmeshfree.constraints.base.penaltyspringsexplicit import (
-    PenaltySpringsOnPointsOfOneParticleExplicit,
+    PenaltySpringsOnPointsOfParticlesExplicit,
 )
+from edelweissmeshfree.constraints.base.pointsofparticles import particlesPerLocation
 from edelweissmeshfree.models.mpmmodel import MPMModel
 from edelweissmeshfree.particles.base.baseparticle import BaseParticle
 
 
-class ParticlePenaltyContactImplicitSurfaceConstraintExplicit(PenaltySpringsOnPointsOfOneParticleExplicit):
+class ParticlePenaltyContactImplicitSurfaceConstraintExplicit(PenaltySpringsOnPointsOfParticlesExplicit):
     """
     Penalty contact constraint for arbitrary implicit surfaces in EXPLICIT simulations: the surface gives the signed
     distance of a point (:meth:`_gapsOfPoints`), its gradient (:meth:`_gradientsOfTheGaps`) and its reach
-    (:meth:`_isWithinReach`); the force and the bound of its stiffness for the critical time step are those of
-    :class:`~edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfOneParticleExplicit`.
+    (:meth:`_arePointsWithin`); the force and the bound of its stiffness for the critical time step are those of
+    :class:`~edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfParticlesExplicit`.
 
     Parameters
     ----------
-    particle
-        The particle to which the constraint is applied.
+    particles
+        The particles to which the constraint is applied.
     implicit_function
         Returns signed distance. Convention: Negative = Inside (Penetration).
     gradient_function
@@ -29,7 +30,7 @@ class ParticlePenaltyContactImplicitSurfaceConstraintExplicit(PenaltySpringsOnPo
     model
         The MPM model instance.
     location
-        Where to apply the constraint on the particle: "center", "face", or "vertex".
+        Where to apply the constraint on every particle: "center", "face", or "vertex".
     faceIDs
         List of face IDs to apply constraint if location is "face".
     vertexIDs
@@ -37,7 +38,7 @@ class ParticlePenaltyContactImplicitSurfaceConstraintExplicit(PenaltySpringsOnPo
     penaltyParameter
         The penalty stiffness parameter. Higher values reduce penetration but can cause numerical issues.
     doProximityCheck
-        If True, constraints are only activated when particles are within a certain proximity to the surface.
+        If True, a particle takes part only while it is within a certain proximity to the surface.
     proximityFactor
         Multiplier for the proximity distance threshold, based on particle size. Default is 2.
     interpolationLinearizedAboutCenter
@@ -50,7 +51,7 @@ class ParticlePenaltyContactImplicitSurfaceConstraintExplicit(PenaltySpringsOnPo
     def __init__(
         self,
         name: str,
-        particle: BaseParticle,
+        particles: Iterable[BaseParticle],
         implicit_function: Callable[[np.ndarray], float],
         gradient_function: Callable[[np.ndarray], np.ndarray],
         model: MPMModel,
@@ -66,7 +67,7 @@ class ParticlePenaltyContactImplicitSurfaceConstraintExplicit(PenaltySpringsOnPo
         self._gradient_function = gradient_function
         super().__init__(
             name,
-            particle,
+            particles,
             model,
             location,
             faceIDs,
@@ -77,23 +78,25 @@ class ParticlePenaltyContactImplicitSurfaceConstraintExplicit(PenaltySpringsOnPo
             interpolationLinearizedAboutCenter,
         )
 
-    def _isWithinReach(self, points: list, time: float) -> bool:
-        """Whether the signed distance of one of the points to the surface is below the reach.
+    def _arePointsWithin(self, distances: np.ndarray, points: np.ndarray, time: float) -> np.ndarray:
+        """Whether the signed distance of each point to the surface is below a distance.
 
         Parameters
         ----------
+        distances
+            The distance for each point.
         points
-            The coordinates of each point.
+            All points of the constraint, one row each.
         time
             The total time; unused, the surface does not move.
 
         Returns
         -------
-        bool
-            True if the surface is within reach.
+        np.ndarray
+            One truth value per point.
         """
 
-        return any(self._implicit_function(p) < self._proximityDist for p in points)
+        return self._signedDistancesOf(points) < distances
 
     def _gapsOfPoints(self, points: np.ndarray, timeStep: TimeStep) -> np.ndarray:
         """The signed distance of each point to the surface, negative inside it.
@@ -101,7 +104,7 @@ class ParticlePenaltyContactImplicitSurfaceConstraintExplicit(PenaltySpringsOnPo
         Parameters
         ----------
         points
-            The points, one row each.
+            All points of the constraint, one row each.
         timeStep
             The time step; unused, the surface does not move.
 
@@ -109,6 +112,22 @@ class ParticlePenaltyContactImplicitSurfaceConstraintExplicit(PenaltySpringsOnPo
         -------
         np.ndarray
             The signed distances.
+        """
+
+        return self._signedDistancesOf(points)
+
+    def _signedDistancesOf(self, points: np.ndarray) -> np.ndarray:
+        """The signed distance of each point to the surface.
+
+        Parameters
+        ----------
+        points
+            The points, one row each.
+
+        Returns
+        -------
+        np.ndarray
+            The signed distances, negative inside the surface.
         """
 
         return np.array([self._implicit_function(p) for p in points], dtype=float)
@@ -147,76 +166,56 @@ def ParticlePenaltyContactImplicitSurfaceConstraintExplicitFactory(
     interpolationLinearizedAboutCenter: bool = False,
 ):
     """
-    Factory function to create Explicit Penalty Contact constraints for collections.
+    Create the :class:`ParticlePenaltyContactImplicitSurfaceConstraintExplicit` of a collection of particles: one
+    constraint for all of them, or, if the collection is a surface, one per face.
 
     Parameters
     ----------
     baseName
-        Base name for constraints. Unique IDs will be appended.
+        The name of the constraint; for a surface, followed by the face.
     implicit_function
         Function that returns signed distance. Convention: Negative = Inside (Penetration).
     gradient_function
         Function that returns gradient vector. Convention: Points OUTWARD (Normal).
     particleCollection
-        Either a list of particles or an EntityBasedSurface. If EntityBasedSurface, constraints are created for each face.
+        Either a list of particles or an EntityBasedSurface.
     model
         The MPM model instance.
     location
-        Where to apply the constraint on the particle: "center", "face", or "vertex
+        Where to apply the constraint on every particle: "center", "face", or "vertex".
     faceIDs
         List of face IDs to apply constraint if location is "face". Ignored if particleCollection
-        is an EntityBasedSurface (constraints will be created for all faces).
+        is an EntityBasedSurface, which names its faces.
     vertexIDs
         List of vertex IDs to apply constraint if location is "vertex".
     penaltyParameter
         The penalty stiffness parameter. Higher values reduce penetration but can cause numerical issues.
     doProximityCheck
-        If True, constraints are only activated when particles are within a certain proximity to the surface.
+        If True, a particle takes part only while it is within a certain proximity to the surface.
     proximityFactor
         Multiplier for the proximity distance threshold, based on particle size. Default is 2.
     interpolationLinearizedAboutCenter
         Passed to every constraint: False (default) the shape functions at the point, N; True the particle's
         interpolation linearized about its center, G.
     """
+
     constraints = dict()
-
-    if isinstance(particleCollection, EntityBasedSurface):
-        for faceID, particles in particleCollection.items():
-            for i, p in enumerate(particles):
-                name = f"{baseName}_face{faceID}_{i}"
-                constraints[name] = ParticlePenaltyContactImplicitSurfaceConstraintExplicit(
-                    name,
-                    p,
-                    implicit_function,
-                    gradient_function,
-                    model,
-                    location="face",
-                    faceIDs=faceID,
-                    penaltyParameter=penaltyParameter,
-                    doProximityCheck=doProximityCheck,
-                    proximityFactor=proximityFactor,
-                    interpolationLinearizedAboutCenter=interpolationLinearizedAboutCenter,
-                )
-        return constraints
-
-    elif isinstance(particleCollection, Iterable):
-        for i, p in enumerate(particleCollection):
-            name = f"{baseName}_{i}"
-            constraints[name] = ParticlePenaltyContactImplicitSurfaceConstraintExplicit(
-                name,
-                p,
-                implicit_function,
-                gradient_function,
-                model,
-                location,
-                faceIDs,
-                vertexIDs,
-                penaltyParameter,
-                doProximityCheck,
-                proximityFactor,
-                interpolationLinearizedAboutCenter=interpolationLinearizedAboutCenter,
-            )
-        return constraints
-
-    else:
-        raise TypeError("particleCollection must be a list of particles or an EntityBasedSurface.")
+    for suffix, (particles, locationOnParticles, faces) in particlesPerLocation(
+        particleCollection, location, faceIDs
+    ).items():
+        name = baseName + suffix
+        constraints[name] = ParticlePenaltyContactImplicitSurfaceConstraintExplicit(
+            name,
+            particles,
+            implicit_function,
+            gradient_function,
+            model,
+            locationOnParticles,
+            faces,
+            vertexIDs,
+            penaltyParameter,
+            doProximityCheck,
+            proximityFactor,
+            interpolationLinearizedAboutCenter,
+        )
+    return constraints

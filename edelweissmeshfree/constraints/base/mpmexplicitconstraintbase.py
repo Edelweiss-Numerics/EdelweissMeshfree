@@ -139,7 +139,7 @@ class MPMExplicitConstraintBase(MPMConstraintBase):
         * the bound of its springs, taken from the same springs as its force: through
           :func:`~edelweissmeshfree.constraints.base.pointsofparticles.addBoundOfAbsoluteStiffnessOfPointsOfParticle`,
           or by deriving from
-          :class:`~edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfOneParticleExplicit`,
+          :class:`~edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfParticlesExplicit`,
           which does both;
         * nothing, saying so in its documentation, if its stiffness is to stay outside the critical time step.
 

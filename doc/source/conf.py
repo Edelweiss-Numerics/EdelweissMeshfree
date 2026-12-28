@@ -54,7 +54,7 @@ numpydoc_class_members_toctree = False
 # every constraint has (name, nodes, fields, ...) would name a dozen targets each. The two explicit penalty spring
 # constraints take them from their base, which documents them.
 numpydoc_show_inherited_class_members = {
-    "edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfOneParticleExplicit": False,
+    "edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfParticlesExplicit": False,
     "edelweissmeshfree.constraints.explicit.particlepenaltycartesianboundaryexplicit."
     "ParticlePenaltyCartesianBoundaryConstraintExplicit": False,
     "edelweissmeshfree.constraints.explicit.particlepenaltyrigidbodycontactexplicit."
