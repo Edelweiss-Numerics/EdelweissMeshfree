@@ -482,16 +482,20 @@ class KDBinOrganizedParticleManager(BaseParticleManager):
                 )
             firstKernelAtLastSearch, kernelsAtLastSearch = self._kernelsOfChunkAtLastSearch(first, last)
 
-            if np.array_equal(kernelsOfParticles, kernelsAtLastSearch) and np.array_equal(
-                firstKernelOfParticle, firstKernelAtLastSearch
+            isRecorded = len(kernelsAtLastSearch) > 0  # not before the first search
+            if (
+                isRecorded
+                and np.array_equal(kernelsOfParticles, kernelsAtLastSearch)
+                and np.array_equal(firstKernelOfParticle, firstKernelAtLastSearch)
             ):  # no particle of the chunk has new kernel functions, as in most chunks
                 for particle in particleChunk:
                     particle.updateShapeFunctions()
                 return _KernelFunctionsOfAChunk(firstKernelOfParticle, kernelsOfParticles, [])
 
-            # Compared particle by particle, as lists of Python ints: slicing and comparing a list costs far less per particle than comparing
-            # small NumPy arrays. Each chunk converts only its own part, so no thread takes references to ints that
-            # another thread created (in free-threaded Python, every such reference is an atomic operation).
+            # Compared particle by particle, as lists of Python ints: slicing and comparing a list costs far less per
+            # particle than comparing small NumPy arrays. Each chunk converts only its own part, so no thread takes
+            # references to ints that another thread created (in free-threaded Python, every such reference is an
+            # atomic operation).
             found, firstFound = kernelsOfParticles.tolist(), firstKernelOfParticle.tolist()
             atLastSearch, firstAtLastSearch = kernelsAtLastSearch.tolist(), firstKernelAtLastSearch.tolist()
 

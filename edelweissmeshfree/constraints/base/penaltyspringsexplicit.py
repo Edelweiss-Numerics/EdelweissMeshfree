@@ -292,8 +292,8 @@ class PenaltySpringsOnPointsOfParticlesExplicit(MPMExplicitConstraintBase):
         return self._interpolations
 
     def _smallestGapsWithin(self, nextIncrement: NextIncrement, timeStep: TimeStep) -> np.ndarray:
-        """The smallest gap of each point within reach during the next increment, so that a point that closes during it already counts
-        in the bound of the stiffness (:func:`~edelweissfe.constraints.base.penaltysprings.smallestGapsWithin`). The gap
+        """The smallest gap of each point within reach during the next increment, so that a point that closes during it
+        already counts in the bound of the stiffness (:func:`~edelweissfe.constraints.base.penaltysprings.smallestGapsWithin`). The gap
         is linearized at the position now, :math:`g_p + \\nabla g_p \\cdot \\Delta\\boldsymbol{x}_p`, with the motion of
         the point :math:`\\Delta\\boldsymbol{x}_p = \\sum_B I_{pB}\\, \\Delta\\boldsymbol{U}_B`. For a plane this is exact;
         for a convex obstacle the linearization is never larger than the gap, so the bound is on the safe side.
@@ -391,7 +391,8 @@ class PenaltySpringsOnPointsOfParticlesExplicit(MPMExplicitConstraintBase):
     ):
         """Add the row sums of the absolute value of the stiffness of the penalty springs (:meth:`_springs`), weighted
         by column
-        (:meth:`~edelweissmeshfree.constraints.base.pointsofparticles.SpringsOnPoints.addBoundOfAbsoluteStiffnessTo`), over the next increment if it is given: a point that could close within it has its spring.
+        (:meth:`~edelweissmeshfree.constraints.base.pointsofparticles.SpringsOnPoints.addBoundOfAbsoluteStiffnessTo`),
+        over the next increment if it is given: a point that could close within it has its spring.
 
         Parameters
         ----------

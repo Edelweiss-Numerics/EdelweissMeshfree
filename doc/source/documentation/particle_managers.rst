@@ -74,7 +74,8 @@ The particles are searched in chunks on the thread pool, and two things make tha
 - The kernel functions, Python objects all threads share, are touched only for the particles whose kernel functions
   changed: a loop that takes references to shared objects for every particle does not become faster with more threads
   (page "Parallelization" of EdelweissFE, "What all threads share"). So the search compares numbers, first those of a
-  whole chunk of particles and only if they differ those of each particle, and a Marmot particle updates its shape functions with the kernel functions Marmot
+  whole chunk of particles and only if they differ those of each particle, and a Marmot particle updates its shape
+  functions with the kernel functions Marmot
   holds, without a Python object.
 
 What remains of the update is mostly the evaluation of the shape functions, in Marmot, which no search can save.

@@ -218,7 +218,8 @@ class CriticalTimeStepEstimateFromTheFieldMatrix(CriticalTimeStepEstimateOfTheDo
             return stiffness, damping, blockOfRow
 
         def largestOverTheRows(ofRows: Callable):
-            """The largest value over all rows, from ``ofRows(stiffness, damping, blockOfRow)``, that of some rows."""
+            """The largest value over all rows. ``ofRows(stiffness, damping, blockOfRow)`` gives the largest value of the
+            rows of one slice; the slices are evaluated in parallel."""
             return np.max(forEachSliceInParallel(lambda s: ofRows(*rowsOfSlice(s)), len(dofs), ROWS_PER_SLICE), axis=0)
 
         def perronVectorOfTheFieldMatrix(factorOfTheDamping: float) -> np.ndarray:
