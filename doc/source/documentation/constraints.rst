@@ -85,21 +85,27 @@ option, ``interpolationLinearizedAboutCenter``
   center of a face then does no work over a closed cycle, nor does a contact on a face of a real particle, whose contact
   points always use :math:`\mathbf{G}`.
   The FE-particle impact (:doc:`fe_projectile_on_rkpm_slab`) opts in for its supports.
-  What such a constraint needs besides its own physics -- the points at the location a user names (center, faces or
-  vertices), where the nodes of its particles sit in its block, and the distribution of a force on a point -- is in
-  :mod:`edelweissmeshfree.constraints.base.pointsofparticles`, with the penalty springs on points of particles that
-  give a constraint's force and the bound of its stiffness for the critical time step of ``NED`` from the same code. A
-  boundary may hold thousands of particles: one constraint for all of them evaluates its springs at once, with arrays of
-  one row per point (:class:`~edelweissmeshfree.constraints.base.pointsofparticles.PointsOfParticles`), instead of
-  one constraint per particle in a loop. A penalty contact of particles with an obstacle in an explicit analysis derives from
-  :class:`~edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfParticlesExplicit`, as
-  the Cartesian boundary and the contact with an analytical surface do: the base keeps the points, the nodes and the
-  reach current, so a new one is the gaps of the points, their gradients and which points are within reach, and a
-  constructor that calls the base's.
 
 The contact points on the faces of particles (:ref:`the contact, the tie and the rigid contact of particle faces
 <particle-face-contact>`) have no such option: they always use :math:`\mathbf{G}`, since a point on a face stays on
 it only if it moves as the particle moves the face.
+
+A penalty contact of your own
+-----------------------------
+
+One explicit contact holds all particles that may meet an obstacle, and evaluates their points as arrays with one row
+per point. Derive it from
+:class:`~edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfParticlesExplicit` and
+describe the obstacle: which points are within reach, the gaps of points (negative where a point penetrates) and the
+gradients of the gaps, which point out of the obstacle. The base class keeps the points (``self._coordinates``) and the
+nodes current, and makes the force and the bound of the stiffness for the critical time step from the same springs. The
+contact with a rigid sphere:
+
+.. literalinclude:: ../../../edelweissmeshfree/constraints/test/contactwithsphere_test.py
+   :pyobject: ContactWithSphere
+
+The points and the springs themselves, for constraints of another kind, e.g. a support, are in
+:mod:`edelweissmeshfree.constraints.base.pointsofparticles`.
 
 The base classes
 ----------------

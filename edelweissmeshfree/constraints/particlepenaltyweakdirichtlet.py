@@ -49,9 +49,8 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
     The force acts on both sides of :math:`X_i`. It acts in an explicit analysis
     (:attr:`actsInExplicitAnalysis`) only if it constrains the displacement and every prescribed change is zero: an
     explicit analysis prescribes motion through velocities, not through penalized displacements.
-    The vectors :math:`\boldsymbol{N}` or :math:`\boldsymbol{G}` are those of the last :meth:`updateConnectivity`, which
-    the solver calls whenever the particles have moved, before it evaluates the constraints; the positions are always
-    the current ones.
+    The points and their interpolation vectors, :math:`\boldsymbol{N}` or :math:`\boldsymbol{G}`, are those of the last
+    :meth:`updateConnectivity`, which the solver calls whenever the particles have moved.
 
     A support holds only as well as its penalty is stiff against the material next to it: a penalty that is merely
     comparable to the stiffness of a particle lets the support give way and spring back, an error that does not shrink
@@ -150,9 +149,10 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
         #: Where the constrained points are when the constraint is created, the positions an explicit
         #: analysis holds them at.
         self._initialCoordinates = self._points.coordinates()
-        #: The vectors of the constrained points over the nodes of the constraint, made at the first evaluation after an
-        #: update of the connectivity (see :meth:`_springs`).
-        self._interpolationMatrix = None
+        #: The constrained points, and their interpolation vectors over the nodes of the constraint, one row per point,
+        #: as of the last update of the connectivity.
+        self._coordinates = self._initialCoordinates
+        self._interpolationMatrix = scipy.sparse.csr_matrix((len(self._coordinates), 0))
 
         if "f_t" in kwargs:
             self._f_t = kwargs["f_t"]
@@ -208,8 +208,8 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
         pass
 
     def updateConnectivity(self, model):
-        """Collect the nodes of the kernel functions of the constrained particles
-        (:meth:`~edelweissmeshfree.constraints.base.pointsofparticles.PointsOfParticles.updateNodes`).
+        """Take the constrained points where the particles have moved them, collect the nodes of the particles' kernel
+        functions, and evaluate the interpolation vectors of the points.
 
         Parameters
         ----------
@@ -222,10 +222,12 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
             True if the nodes of the constraint changed.
         """
 
-        # the particles have moved: also with the same kernel functions, their shape functions are others
-        self._interpolationMatrix = None
-
-        return self._points.updateNodes()
+        hasChanged = self._points.updateNodes()
+        self._coordinates = self._points.coordinates()
+        self._interpolationMatrix = self._points.interpolationMatrix(
+            np.arange(len(self._coordinates)), self._coordinates, self.interpolationVectorAtPointOf
+        )
+        return hasChanged
 
     def computeKernels(self, U_np: np.ndarray, dU: np.ndarray, P: np.ndarray, K: np.ndarray, timeStep: TimeStep):
         """Add the residual contribution and the stiffness of the support in an implicit analysis: with the field
@@ -251,7 +253,7 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
             The current time step, for the part of the prescribed change of the step it takes.
         """
 
-        interpolations = self._interpolationMatrixAt(self._points.coordinates())
+        interpolations = self._interpolationMatrix
         stiffness = self._penaltyParameter * (interpolations.T @ interpolations).toarray()
         partOfTheStep = self._f_t(timeStep.stepProgress) - self._f_t(
             timeStep.stepProgress - timeStep.stepProgressIncrement
@@ -264,24 +266,6 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
             P[component] += self._penaltyParameter * (interpolations.T @ deviations)
             K[component, component] += stiffness
             self.penaltyForce[i] = np.sum(P[component])
-
-    def _interpolationMatrixAt(self, coordinates: np.ndarray) -> scipy.sparse.csr_matrix:
-        """The vectors of the constrained points over the nodes of the constraint, one row per point.
-
-        Parameters
-        ----------
-        coordinates
-            The constrained points now.
-
-        Returns
-        -------
-        scipy.sparse.csr_matrix
-            The matrix :math:`I_{pB}`.
-        """
-
-        return self._points.interpolationMatrix(
-            np.arange(len(coordinates)), coordinates, self.interpolationVectorAtPointOf
-        )
 
     def computeKernelsExplicit(self, U_np: np.ndarray, dU: np.ndarray, P: np.ndarray, timeStep: TimeStep):
         """Add the residual contribution of the support in an explicit analysis: the negative of the forces that hold
@@ -342,11 +326,8 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
         """The springs of the support in an explicit analysis, per constrained component :math:`i`: one of the penalty
         stiffness :math:`k` at each constrained point of all particles, along the axis :math:`i`, whose gap is the
         displacement of the point from where it is held, :math:`g_p = x_{pi} - X_{pi}`, and whose force
-        :math:`f_p = -k\\, g_p` pulls it back; with the vector the force is distributed with over the nodes of the
-        constraint. These vectors follow from the configuration the particles have after an update of the connectivity,
-        and are evaluated once for it: the explicit solver takes the force and, for the critical time step, the
-        stiffness at the same configuration. What the force (:meth:`computeKernelsExplicit`)
-        and the bound of the stiffness (:meth:`addBoundOfAbsoluteStiffnessTimes`) are made from.
+        :math:`f_p = -k\\, g_p` pulls it back. What the force (:meth:`computeKernelsExplicit`) and the bound of the
+        stiffness (:meth:`addBoundOfAbsoluteStiffnessTimes`) are made from.
 
         Returns
         -------
@@ -354,10 +335,7 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
             The springs along each constrained component.
         """
 
-        coordinates = self._points.coordinates()
-        if self._interpolationMatrix is None:
-            self._interpolationMatrix = self._interpolationMatrixAt(coordinates)
-        displacements = coordinates - self._initialCoordinates
+        displacements = self._coordinates - self._initialCoordinates
         stiffness = np.full(len(displacements), self._penaltyParameter)
         springs = []
         for i in self._prescribedStepDelta:
@@ -365,7 +343,10 @@ class ParticlePenaltyWeakDirichlet(MPMConstraintBase):
             directions[:, i] = 1.0
             springs.append(
                 SpringsOnPoints(
-                    self._interpolationMatrix, directions, -self._penaltyParameter * displacements[:, i], stiffness
+                    interpolations=self._interpolationMatrix,
+                    directions=directions,
+                    forces=-self._penaltyParameter * displacements[:, i],
+                    stiffness=stiffness,
                 )
             )
 

@@ -38,18 +38,19 @@ and how a force on a point reaches those nodes.
 The points a user names on a particle are its center, the centers of its faces or its vertices
 (:func:`pointsAtLocation`). A constraint that measures a point of a particle -- the center of a face held by
 a support, a vertex in contact -- acts on the nodes of the particle's kernel functions, which change as the particle
-moves. Its block holds each of these nodes once (:func:`locateTheNodesOfParticles`). A force on the point reaches the
-nodes with the vector the constraint chose for the point
+moves. Its block holds each of these nodes once (:func:`locateTheNodesOfParticles`).
+
+A force on the point reaches the nodes with the interpolation vector the constraint uses for the point
 (:meth:`~edelweissmeshfree.constraints.base.mpmconstraintbase.MPMConstraintBase.interpolationVectorAtPointOf`): the
-shape functions at the point, or the particle's interpolation linearized about its center, with which it moves the
-point, the transpose of the point's motion, so that a penalty on the point has a symmetric stiffness and does no work
-over a closed cycle.
+shape functions at the point, N, or the particle's interpolation linearized about its center, G. The particle moves its
+points with G. So a penalty that also distributes its force with G has a symmetric stiffness and does no work over a
+closed cycle.
 
 A boundary may hold thousands of particles. One constraint for all of them evaluates its points at once, with arrays
-that have one row per point: :class:`PointsOfParticles` knows the points, the nodes and the matrix with the vectors of
-the points. A penalty constraint gives its springs on the points as :class:`SpringsOnPoints`, from one method for its
-force and for the bound of its stiffness, so that the two cannot drift apart. The contact with an obstacle in an
-explicit analysis
+that have one row per point: :class:`PointsOfParticles` knows the points, the nodes and the matrix with the
+interpolation vectors of the points. A penalty constraint gives its springs on the points as :class:`SpringsOnPoints`,
+from one method for its force and for the bound of its stiffness, so that the two cannot drift apart. The contact with
+an obstacle in an explicit analysis
 (:class:`~edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfParticlesExplicit`) and the
 support (:class:`~edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet`) are built
 on these two.
@@ -74,8 +75,8 @@ from edelweissmeshfree.particles.base.baseparticle import BaseParticle
 def pointsAtLocation(
     location: str, faceIDs: int | list[int] | None = None, vertexIDs: int | list[int] | None = None
 ) -> Callable[[BaseParticle], list[np.ndarray]]:
-    """The points on a particle a constraint acts on, by their location: the center, the centers of some of the faces, or
-    some of the vertices. The location is checked here, once, and not again for every particle.
+    """The points on a particle a constraint acts on, by their location: the center, the centers of some of the faces,
+    or some of the vertices. The location is checked here, once, and not again for every particle.
 
     Parameters
     ----------
@@ -196,6 +197,53 @@ def particlesPerLocation(
     return {suffix: group for suffix, group in groups.items() if group[0]}
 
 
+def interpolationMatrixOfPoints(
+    particlesOfPoints: list[BaseParticle],
+    coordinates: np.ndarray,
+    localNodesOfPoints: list[np.ndarray],
+    nNodes: int,
+    interpolationVectorAtPointOf: Callable[[BaseParticle, np.ndarray], np.ndarray],
+) -> scipy.sparse.csr_matrix:
+    """The interpolation vectors of points of particles, as the rows of one matrix :math:`I_{pB}`: times values at the
+    nodes, it gives the values at the points; its transpose times forces on the points gives the forces on the nodes.
+    The vectors are evaluated in parallel.
+
+    Parameters
+    ----------
+    particlesOfPoints
+        The particle of each point.
+    coordinates
+        The points, one row each.
+    localNodesOfPoints
+        For each point, where the nodes of its particle's kernel functions sit in the block of the constraint
+        (:func:`locateTheNodesOfParticles`).
+    nNodes
+        The number of nodes of the block.
+    interpolationVectorAtPointOf
+        Gives the vector of a point of a particle over the nodes of the particle's kernel functions, e.g.
+        :meth:`~edelweissmeshfree.constraints.base.mpmconstraintbase.MPMConstraintBase.interpolationVectorAtPointOf`.
+
+    Returns
+    -------
+    scipy.sparse.csr_matrix
+        The matrix, one row per point, one column per node of the block.
+    """
+
+    if not particlesOfPoints:
+        return scipy.sparse.csr_matrix((0, nNodes))
+
+    def vectorsOfChunk(particlesWithPoints) -> list[np.ndarray]:
+        return [interpolationVectorAtPointOf(particle, x).ravel() for particle, x in particlesWithPoints]
+
+    vectorsOfChunks = mapChunksInParallel(list(zip(particlesOfPoints, coordinates)), vectorsOfChunk)
+    vectors = [vector for ofChunk in vectorsOfChunks for vector in ofChunk]
+    # compressed sparse rows: the values row by row, the column (the node) of each value, and where each row starts
+    startsOfRows = np.cumsum([0, *(len(vector) for vector in vectors)])
+    return scipy.sparse.csr_matrix(
+        (np.concatenate(vectors), np.concatenate(localNodesOfPoints), startsOfRows), shape=(len(vectors), nNodes)
+    )
+
+
 class PointsOfParticles:
     """The points of particles a constraint acts on, as arrays with one row per point, and the nodes of the particles'
     kernel functions, each once.
@@ -229,7 +277,11 @@ class PointsOfParticles:
         self._dimension = dimension
         self._pointsOf = pointsAtLocation(location, faceIDs, vertexIDs)
         #: How many points each particle has.
-        self.nPointsPerParticle = {"face": np.size(faceIDs), "vertex": np.size(vertexIDs)}.get(location, 1)
+        self.nPointsPerParticle = 1
+        if location == "face":
+            self.nPointsPerParticle = np.size(faceIDs)
+        elif location == "vertex":
+            self.nPointsPerParticle = np.size(vertexIDs)
         #: The nodes of the kernel functions of all particles, ordered by their labels, as of the last
         #: :meth:`updateNodes`: the block of the constraint.
         self.nodes = []
@@ -251,7 +303,7 @@ class PointsOfParticles:
             return np.empty((0, self._dimension))
 
         def coordinatesOfChunk(particles) -> np.ndarray:
-            pointsOf = self._pointsOf
+            pointsOf = self._pointsOf  # taken once per chunk, see the page "Parallelization" of EdelweissFE
             return np.array([pointsOf(particle) for particle in particles])
 
         return np.concatenate(mapChunksInParallel(self.particles, coordinatesOfChunk)).reshape((-1, self._dimension))
@@ -288,9 +340,7 @@ class PointsOfParticles:
         coordinates: np.ndarray,
         interpolationVectorAtPointOf: Callable[[BaseParticle, np.ndarray], np.ndarray],
     ) -> scipy.sparse.csr_matrix:
-        """The interpolation vectors of some of the points, as the rows of one matrix :math:`I_{pB}`: times values at the
-        nodes, it gives the values at the points; its transpose times forces on the points gives the forces on the
-        nodes. The vectors are evaluated in parallel.
+        """The interpolation vectors of some of the points (:func:`interpolationMatrixOfPoints`).
 
         Parameters
         ----------
@@ -299,8 +349,7 @@ class PointsOfParticles:
         coordinates
             All points now (:meth:`coordinates`).
         interpolationVectorAtPointOf
-            The vector of a point of a particle over the nodes of the particle's kernel functions
-            (:meth:`~edelweissmeshfree.constraints.base.mpmconstraintbase.MPMConstraintBase.interpolationVectorAtPointOf`).
+            Gives the vector of a point of a particle.
 
         Returns
         -------
@@ -308,43 +357,36 @@ class PointsOfParticles:
             The matrix, one row per index, one column per node of :attr:`nodes`.
         """
 
-        if not len(pointIndices):
-            return scipy.sparse.csr_matrix((0, len(self.nodes)))
-
-        def vectorsOfChunk(indices) -> list[np.ndarray]:
-            particles = [self.particles[index // self.nPointsPerParticle] for index in indices]
-            return [interpolationVectorAtPointOf(p, x).ravel() for p, x in zip(particles, coordinates[indices])]
-
-        vectorsOfChunks = mapChunksInParallel(pointIndices.tolist(), vectorsOfChunk)
-        vectors = [vector for ofChunk in vectorsOfChunks for vector in ofChunk]
-        # compressed sparse rows: the values row by row, the column (the node) of each value, and where each row starts
-        nodesOfPoints = [self._localNodesOfParticle[index // self.nPointsPerParticle] for index in pointIndices]
-        startsOfRows = np.cumsum([0, *(len(vector) for vector in vectors)])
-        return scipy.sparse.csr_matrix(
-            (np.concatenate(vectors), np.concatenate(nodesOfPoints), startsOfRows),
-            shape=(len(pointIndices), len(self.nodes)),
+        particleOfPoint = [index // self.nPointsPerParticle for index in pointIndices]
+        return interpolationMatrixOfPoints(
+            [self.particles[i] for i in particleOfPoint],
+            coordinates[pointIndices],
+            [self._localNodesOfParticle[i] for i in particleOfPoint],
+            len(self.nodes),
+            interpolationVectorAtPointOf,
         )
 
 
 @dataclass(frozen=True)
 class SpringsOnPoints:
-    """Penalty springs on points of particles. Spring :math:`p` measures a gap :math:`g_p` of its point, positive where a
-    contact is open, and acts along the unit direction :math:`\\boldsymbol{n}_p` of the gradient of the gap (for a
+    """Penalty springs on points of particles. Spring :math:`p` measures a gap :math:`g_p` of its point, positive where
+    a contact is open, and acts along the unit direction :math:`\\boldsymbol{n}_p` of the gradient of the gap (for a
     contact the outward normal of the obstacle, for a support the axis it holds). Its law gives the force :math:`f_p =
     -k_p\\, g_p` on the point along :math:`\\boldsymbol{n}_p`, which pushes a closed point out (:math:`g_p < 0`,
     :math:`f_p > 0`) and pulls a held point back to where it is held, and the stiffness :math:`k_p =
-    -\\mathrm{d}f_p/\\mathrm{d}g_p > 0`. The force reaches the nodes :math:`B` with the vector :math:`I_{pB}` of the
-    point (:meth:`addForcesTo`), and the stiffness is :math:`k_p\\, \\boldsymbol{a}_p \\otimes \\boldsymbol{a}_p` with
+    -\\mathrm{d}f_p/\\mathrm{d}g_p > 0`. The force reaches the nodes :math:`B` with the interpolation vector
+    :math:`I_{pB}` of the point (:meth:`addForcesTo`), and the stiffness is
+    :math:`k_p\\, \\boldsymbol{a}_p \\otimes \\boldsymbol{a}_p` with
     :math:`\\boldsymbol{a}_p = \\boldsymbol{I}_p \\otimes \\boldsymbol{n}_p` (:meth:`addBoundOfAbsoluteStiffnessTo`).
 
-    The bound assumes that a point moves with the same vector :math:`\\boldsymbol{I}_p` that distributes its force. This is
-    so at the center of a particle, and everywhere with ``interpolationLinearizedAboutCenter``. Elsewhere, the point
-    moves with the interpolation linearized about the center, G, but its force is distributed with the shape functions,
-    N, and the bound is not guaranteed
+    The bound assumes that a point moves with the same vector :math:`\\boldsymbol{I}_p` that distributes its force.
+    This is so at the center of a particle, and everywhere with ``interpolationLinearizedAboutCenter``. Elsewhere, the
+    point moves with the interpolation linearized about the center, G, but its force is distributed with the shape
+    functions, N, and the bound is not guaranteed
     (:meth:`~edelweissmeshfree.constraints.base.mpmconstraintbase.MPMConstraintBase.interpolationVectorAtPointOf`).
     """
 
-    #: The vectors of the points of the springs, one row per spring, one column per node of the constraint
+    #: The interpolation vectors of the points of the springs, one row per spring, one column per node of the constraint
     #: (:meth:`PointsOfParticles.interpolationMatrix`).
     interpolations: scipy.sparse.csr_matrix
     #: The unit direction of each spring, that of the gradient of its gap: ``nSprings x fieldSize``.

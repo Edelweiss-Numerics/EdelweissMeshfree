@@ -343,8 +343,9 @@ class KDBinOrganizedParticleManager(BaseParticleManager):
         dim = self._dimension
 
         def gatherChunk(particleIndices) -> None:
+            atleast_2d = np.atleast_2d  # looked up once per chunk, see the page "Parallelization" of EdelweissFE
             for i in particleIndices:
-                coordinates = np.atleast_2d(particles[i].getEvaluationCoordinates())
+                coordinates = atleast_2d(particles[i].getEvaluationCoordinates())
                 destination[firstCoordinate[i] : firstCoordinate[i + 1], :] = coordinates[:, :dim]
 
         mapChunksInParallel(range(len(particles)), gatherChunk)
@@ -482,7 +483,9 @@ class KDBinOrganizedParticleManager(BaseParticleManager):
                 )
             firstKernelAtLastSearch, kernelsAtLastSearch = self._kernelsOfChunkAtLastSearch(first, last)
 
-            isRecorded = len(kernelsAtLastSearch) > 0  # not before the first search
+            # before the first search the record is empty, and equals a chunk in which nothing was found: such a chunk
+            # must reach the error below
+            isRecorded = len(kernelsAtLastSearch) > 0
             if (
                 isRecorded
                 and np.array_equal(kernelsOfParticles, kernelsAtLastSearch)

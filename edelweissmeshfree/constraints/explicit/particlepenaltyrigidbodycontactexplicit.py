@@ -78,13 +78,13 @@ class ParticlePenaltyContactImplicitSurfaceConstraintExplicit(PenaltySpringsOnPo
             interpolationLinearizedAboutCenter,
         )
 
-    def _arePointsWithin(self, distances: np.ndarray, time: float) -> np.ndarray:
-        """Whether the signed distance of each point to the surface is below a distance.
+    def _arePointsWithinReach(self, reachOfPoints: np.ndarray, time: float) -> np.ndarray:
+        """Whether the signed distance of each point to the surface is below its reach.
 
         Parameters
         ----------
-        distances
-            The distance for each point of the constraint.
+        reachOfPoints
+            The reach of each point of the constraint.
         time
             The total time; unused, the surface does not move.
 
@@ -94,7 +94,7 @@ class ParticlePenaltyContactImplicitSurfaceConstraintExplicit(PenaltySpringsOnPo
             One truth value per point.
         """
 
-        return self._signedDistancesAt(self._coordinates) < distances
+        return self._signedDistancesAt(self._coordinates) < reachOfPoints
 
     def _gapsOfPoints(self, pointIndices: np.ndarray, timeStep: TimeStep) -> np.ndarray:
         """The signed distance of each point to the surface, negative inside it.

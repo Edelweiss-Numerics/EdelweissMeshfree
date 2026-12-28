@@ -113,20 +113,20 @@ class ParticlePenaltyCartesianBoundaryConstraintExplicit(PenaltySpringsOnPointsO
         distancesAlongTheAxis = (self._coordinates[:, component] - self._boundary.positionAt(model.time)).reshape(
             (-1, self._points.nPointsPerParticle)
         )
-        ofTheFirstPoint = distancesAlongTheAxis[:, 0]
-        if np.any(distancesAlongTheAxis * ofTheFirstPoint[:, None] < -1e-15):
+        distanceOfTheFirstPoint = distancesAlongTheAxis[:, 0]
+        if np.any(distancesAlongTheAxis * distanceOfTheFirstPoint[:, None] < -1e-15):
             raise ValueError("All constrained points of a particle must be on the same side of the boundary.")
         self._orientationOfPoint = np.repeat(
-            np.where(ofTheFirstPoint < 0.0, 1.0, -1.0), self._points.nPointsPerParticle
+            np.where(distanceOfTheFirstPoint < 0.0, 1.0, -1.0), self._points.nPointsPerParticle
         )
 
-    def _arePointsWithin(self, distances: np.ndarray, time: float) -> np.ndarray:
-        """Whether each point is within a distance of the boundary where it is at a time, on either side.
+    def _arePointsWithinReach(self, reachOfPoints: np.ndarray, time: float) -> np.ndarray:
+        """Whether each point is within its reach of the boundary where it is at a time, on either side.
 
         Parameters
         ----------
-        distances
-            The distance for each point of the constraint.
+        reachOfPoints
+            The reach of each point of the constraint.
         time
             The total time the points are at, for the position of the moving boundary.
 
@@ -136,7 +136,7 @@ class ParticlePenaltyCartesianBoundaryConstraintExplicit(PenaltySpringsOnPointsO
             One truth value per point.
         """
 
-        return np.abs(self._coordinates[:, self._component] - self._boundary.positionAt(time)) <= distances
+        return np.abs(self._coordinates[:, self._component] - self._boundary.positionAt(time)) <= reachOfPoints
 
     def _gapsOfPoints(self, pointIndices: np.ndarray, timeStep: TimeStep) -> np.ndarray:
         """The gaps of points to the boundary where it is at the end of a time step, negative beyond it: the boundary

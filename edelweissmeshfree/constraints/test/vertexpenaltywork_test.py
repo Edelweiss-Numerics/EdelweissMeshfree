@@ -152,7 +152,7 @@ def _supportWorkAndEnergy(particleType, heldPoints: str, linearized: bool) -> tu
         **namesOfThePoints,
     )
     support.updateConnectivity(model)
-    # the support takes the vectors of its points from the last update, which the explicit solver makes after every motion
+    # the support takes its points from the last update, which the explicit solver makes after every motion
     return _workAndEnergyOverACycle(
         support, particle, update=lambda: support.updateConnectivity(model), pointsOf=pointsOf
     )

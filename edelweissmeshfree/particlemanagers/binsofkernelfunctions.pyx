@@ -40,6 +40,8 @@ particle in every increment, and a few Python operations per point would cost mo
 increment.
 """
 
+import math
+
 import numpy as np
 from edelweissfe.numerics.parallelizationutilities import (
     forEachSliceInParallel,
@@ -162,7 +164,7 @@ cdef class BinsOfKernelFunctions:
         cdef Py_ssize_t nRows = self._numberOfBins[1] * self._numberOfBins[2]
         # one part of the rows per thread; one part for few kernel functions
         numberOfParts = min(getNumberOfWorkerThreads(), nKernels // KERNELS_PER_SLICE + 1)
-        rowsPerPart = max(1, -(-nRows // numberOfParts))
+        rowsPerPart = max(1, math.ceil(nRows / numberOfParts))
 
         self._lowestBin = np.empty((nKernels, 3), dtype=np.intp)
         self._highestBin = np.empty((nKernels, 3), dtype=np.intp)
