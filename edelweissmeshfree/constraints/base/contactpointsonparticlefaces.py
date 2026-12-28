@@ -138,6 +138,7 @@ import numpy as np
 from edelweissfe.constraints.base.contactpoints import ContactPoints, circumferenceAt
 from edelweissfe.generators.surfaceelementgenerator import canonicalParentFace
 from edelweissfe.models.femodel import FEModel
+from edelweissfe.numerics.parallelizationutilities import mapChunksInParallel
 from edelweissfe.utils.isoparametricshapes import shapeFunctionsAndDerivatives
 from scipy.sparse import csr_matrix
 
@@ -328,7 +329,10 @@ class ContactPointsOnParticleFaces(ContactPoints):
     def _verticesOfParticles(self) -> np.ndarray:
         """The current vertices of the particles of the faces, (nParticles, nVertices, nDim)."""
 
-        return np.array([particle.getVertexCoordinates() for particle in self._particles], dtype=float)
+        def verticesOfChunk(particles) -> np.ndarray:
+            return np.array([particle.getVertexCoordinates() for particle in particles], dtype=float)
+
+        return np.concatenate(mapChunksInParallel(self._particles, verticesOfChunk))
 
     def _coordinatesOfFaceVertices(self, verticesOfParticles: np.ndarray) -> np.ndarray:
         """The current vertices of each face, (nFaces, nFaceVertices, nDim)."""
@@ -412,10 +416,16 @@ class ContactPointsOnParticleFaces(ContactPoints):
 
         self._originsOfLocated = self._coordinatesOfAllPoints()[points] if len(points) else np.zeros((0, self.nDim))
         columns = [localNodesOfParticle[particle] for particle in particleOfPoint]
-        values = [
-            self._particles[particle].getInterpolationVectorLinearizedAboutCenter(x).ravel()
-            for particle, x in zip(particleOfPoint, self._originsOfLocated)
-        ]
+
+        def vectorsOfChunk(chunk) -> list[np.ndarray]:
+            return [
+                self._particles[particleOfPoint[p]]
+                .getInterpolationVectorLinearizedAboutCenter(self._originsOfLocated[p])
+                .ravel()
+                for p in chunk
+            ]
+
+        values = [vector for ofChunk in mapChunksInParallel(range(len(points)), vectorsOfChunk) for vector in ofChunk]
         counts = np.array([len(c) for c in columns], dtype=np.intp)
         self._interpolationMatrix = csr_matrix(
             (

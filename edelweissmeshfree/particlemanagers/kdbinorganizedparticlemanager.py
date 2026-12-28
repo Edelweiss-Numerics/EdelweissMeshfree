@@ -509,6 +509,9 @@ class KDBinOrganizedParticleManager(BaseParticleManager):
         self._particlesWithChangedKernelFunctions = [
             particle for chunk in resultsOfChunks for particle in chunk.particlesWithChangedKernelFunctions
         ]
+        if not self._particlesWithChangedKernelFunctions:
+            return  # what was found is the record of the last search
+
         self._kernelsOfParticlesAtLastSearch = np.concatenate([chunk.kernelsOfParticles for chunk in resultsOfChunks])
         # the offsets of a chunk start at 0; the offsets of all particles are the cumulative numbers of kernel functions
         numbersOfKernels = np.concatenate([np.diff(chunk.firstKernelOfParticle) for chunk in resultsOfChunks])

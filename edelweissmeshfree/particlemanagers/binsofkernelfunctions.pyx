@@ -41,10 +41,17 @@ increment.
 """
 
 import numpy as np
+from edelweissfe.numerics.parallelizationutilities import (
+    forEachSliceInParallel,
+    getNumberOfWorkerThreads,
+)
 
 cimport cython
 from libcpp.algorithm cimport sort
 from libcpp.vector cimport vector
+
+#: The kernel functions are taken in slices of this many where they are shared out; fewer are sorted by one thread.
+KERNELS_PER_SLICE = 4096
 
 
 # final: the methods are called directly, not through the table of a class that might derive from it, in the loop over
@@ -75,6 +82,9 @@ cdef class BinsOfKernelFunctions:
     cdef readonly int dimension
     cdef double[:, ::1] lowerCorners, upperCorners
     cdef Py_ssize_t[::1] kernelsInBins, firstKernelOfBin
+    # of the sorting: the bins each kernel function is in, along each dimension, and where the next one of a bin goes
+    cdef Py_ssize_t[:, ::1] _lowestBin, _highestBin
+    cdef Py_ssize_t[::1] _nextPlaceInBin
     cdef double[::1] _gridLowerCorner, _gridUpperCorner, _binSize
     # along each of three dimensions: a lacking dimension has one layer of bins, and the stride 0
     cdef Py_ssize_t _numberOfBins[3]
@@ -140,45 +150,80 @@ cdef class BinsOfKernelFunctions:
         """The stride of each dimension in the flat index of a bin."""
         return np.array([self._strides[d] for d in range(self.dimension)], dtype=np.intp)
 
-    cdef _sortTheKernelsIntoTheBins(self):
+    def _sortTheKernelsIntoTheBins(self):
         """Fill the bins by a counting sort: count the kernel functions of each bin, place the first kernel function of
-        each bin after those of all bins before it, then place the kernel functions in ascending order."""
+        each bin after those of all bins before it, then place the kernel functions in ascending order.
 
-        cdef Py_ssize_t nBins = self._numberOfBins[0] * self._numberOfBins[1] * self._numberOfBins[2]
+        The steps run in parallel. Two threads must not count or place in the same bin at the same time, so for these
+        steps the bins, not the kernel functions, are shared out: every thread goes through all kernel functions, and
+        fills the bins of some rows (a row: the bins along the first dimension)."""
+
         cdef Py_ssize_t nKernels = self.lowerCorners.shape[0]
-        cdef Py_ssize_t[::1] count = np.zeros(nBins + 1, dtype=np.intp)
-        cdef Py_ssize_t[:, ::1] lowest = np.zeros((nKernels, 3), dtype=np.intp)
-        cdef Py_ssize_t[:, ::1] highest = np.zeros((nKernels, 3), dtype=np.intp)
-        cdef Py_ssize_t k, binX, binY, binZ, b
-        cdef int d
+        cdef Py_ssize_t nRows = self._numberOfBins[1] * self._numberOfBins[2]
+        numberOfParts = min(getNumberOfWorkerThreads(), nKernels // KERNELS_PER_SLICE + 1)
+        rowsPerPart = max(1, -(-nRows // numberOfParts))
 
-        # The bins a box overlaps along each dimension, from the one of its lower to the one of its upper corner (along
-        # a lacking dimension, the one layer of bins). Rounding down is monotonic, so the bin of a point inside a box
-        # lies between the bins of the box's corners: the box is in the bin of every point it holds.
-        for k in range(nKernels):
-            for d in range(self.dimension):
-                lowest[k, d] = self._binIndexAlong(d, self.lowerCorners[k, d])
-                highest[k, d] = self._binIndexAlong(d, self.upperCorners[k, d])
+        self._lowestBin = np.empty((nKernels, 3), dtype=np.intp)
+        self._highestBin = np.empty((nKernels, 3), dtype=np.intp)
+        forEachSliceInParallel(self._findTheBinsOfTheKernels, nKernels, KERNELS_PER_SLICE)
 
         # counted one place further, so that the cumulative sum gives the first place of every bin
-        for k in range(nKernels):
-            for binZ in range(lowest[k, 2], highest[k, 2] + 1):
-                for binY in range(lowest[k, 1], highest[k, 1] + 1):
-                    for binX in range(lowest[k, 0], highest[k, 0] + 1):
-                        count[self._flatBinIndex(binX, binY, binZ) + 1] += 1
+        nBins = nRows * self._numberOfBins[0]
+        count = np.zeros(nBins + 1, dtype=np.intp)
+        self.firstKernelOfBin = count
+        forEachSliceInParallel(self._countTheKernelsInTheRows, nRows, rowsPerPart)
+        np.cumsum(count, out=count)
 
-        self.firstKernelOfBin = np.cumsum(count).astype(np.intp)
-        cdef Py_ssize_t[::1] nextPlaceInBin = np.asarray(self.firstKernelOfBin).copy()
-        self.kernelsInBins = np.empty(self.firstKernelOfBin[nBins], dtype=np.intp)
+        self._nextPlaceInBin = count.copy()
+        self.kernelsInBins = np.empty(count[nBins], dtype=np.intp)
+        forEachSliceInParallel(self._placeTheKernelsInTheRows, nRows, rowsPerPart)
 
-        # the kernel functions in ascending order, so every bin lists its kernel functions in ascending order
-        for k in range(nKernels):
-            for binZ in range(lowest[k, 2], highest[k, 2] + 1):
-                for binY in range(lowest[k, 1], highest[k, 1] + 1):
-                    for binX in range(lowest[k, 0], highest[k, 0] + 1):
-                        b = self._flatBinIndex(binX, binY, binZ)
-                        self.kernelsInBins[nextPlaceInBin[b]] = k
-                        nextPlaceInBin[b] += 1
+    def _findTheBinsOfTheKernels(self, kernels):
+        """Find the bins the boxes of a slice of the kernel functions overlap along each dimension: from the bin of the
+        lower to the bin of the upper corner (along a lacking dimension, the one layer of bins). Rounding down is
+        monotonic, so the bin of a point inside a box lies between the bins of the box's corners: the box is in the bin
+        of every point it holds."""
+
+        cdef Py_ssize_t k, first = kernels.start, end = kernels.stop
+        cdef int d
+        with nogil:
+            for k in range(first, end):
+                for d in range(3):
+                    self._lowestBin[k, d] = self._highestBin[k, d] = 0
+                for d in range(self.dimension):
+                    self._lowestBin[k, d] = self._binIndexAlong(d, self.lowerCorners[k, d])
+                    self._highestBin[k, d] = self._binIndexAlong(d, self.upperCorners[k, d])
+
+    def _countTheKernelsInTheRows(self, rows):
+        """Count the kernel functions of every bin of a slice of the rows."""
+
+        self._goThroughTheKernelsInTheRows(rows.start, rows.stop, False)
+
+    def _placeTheKernelsInTheRows(self, rows):
+        """Place the kernel functions in every bin of a slice of the rows, in ascending order, since they are gone
+        through in ascending order."""
+
+        self._goThroughTheKernelsInTheRows(rows.start, rows.stop, True)
+
+    cdef void _goThroughTheKernelsInTheRows(self, Py_ssize_t firstRow, Py_ssize_t endRow, bint place):
+        """Go through all kernel functions and the bins of some rows each is in; count it there, or place it."""
+
+        cdef Py_ssize_t k, binX, binY, binZ, row, b
+        cdef Py_ssize_t binsPerRow = self._numberOfBins[0], rowsPerLayer = self._numberOfBins[1]
+        with nogil:
+            for k in range(self.lowerCorners.shape[0]):
+                for binZ in range(self._lowestBin[k, 2], self._highestBin[k, 2] + 1):
+                    for binY in range(self._lowestBin[k, 1], self._highestBin[k, 1] + 1):
+                        row = binY + rowsPerLayer * binZ
+                        if not firstRow <= row < endRow:
+                            continue
+                        for binX in range(self._lowestBin[k, 0], self._highestBin[k, 0] + 1):
+                            b = binX + binsPerRow * row
+                            if place:
+                                self.kernelsInBins[self._nextPlaceInBin[b]] = k
+                                self._nextPlaceInBin[b] += 1
+                            else:
+                                self.firstKernelOfBin[b + 1] += 1
 
     cdef inline Py_ssize_t _binIndexAlong(self, int d, double x) noexcept nogil:
         """The index of the layer of bins along dimension ``d`` that holds the coordinate ``x``: -1 below the grid (and
