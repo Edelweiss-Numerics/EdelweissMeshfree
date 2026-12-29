@@ -20,7 +20,8 @@ The particles are Marmot's axisymmetric particles, the twins of the plane-strain
      - SQCNI smoothed gradients with V-NSNI; implicit (with the properties of V-NSNI, see
        :doc:`choosing_a_solver`) and explicit (``NED``)
    * - ``GradientEnhancedFiniteStrainSQCNIxDHNSNI/Axisymmetric/Quad``, also ``xNSNI`` and ``xGENSNI``
-     - SQCNI smoothed gradients with DH-NSNI, NSNI or GE-NSNI; implicit (in passes, see :doc:`choosing_a_solver`) and
+     - SQCNI smoothed gradients with DH-NSNI, NSNI or GE-NSNI; implicit (in a softening
+       material in passes, see :doc:`choosing_a_solver`) and
        explicit (``NED``)
    * - ``DisplacementSQCNI/Axisymmetric/Quad``
      - SQCNI smoothed gradients only; implicit and explicit (``NED``)

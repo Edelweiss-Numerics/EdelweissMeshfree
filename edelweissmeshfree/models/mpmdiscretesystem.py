@@ -338,33 +338,6 @@ class MPMDiscreteSystem(DiscreteSystem):
         return self.locations.particles
 
     @property
-    def holdsTangents(self) -> bool:
-        """Whether some particles hold tangents of their material while Newton's method iterates, e.g. those stabilized
-        with NSNI; see :attr:`~edelweissfe.models.discretesystem.DiscreteSystem.holdsTangents`.
-
-        Returns
-        -------
-        bool
-            True if there are such particles.
-        """
-
-        return any(particle.holdsTangents for particle in self.particles)
-
-    def holdTangentsOfAcceptedState(self):
-        """Let the particles hold the tangents of the last accepted state; see
-        :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.holdTangentsOfAcceptedState`."""
-
-        for particle in self.particles:
-            particle.holdTangentsOfAcceptedState()
-
-    def holdTangentsOfCurrentState(self):
-        """Let the particles hold the tangents of the state they were evaluated at last; see
-        :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.holdTangentsOfCurrentState`."""
-
-        for particle in self.particles:
-            particle.holdTangentsOfCurrentState()
-
-    @property
     def entitiesWithOwnInertia(self) -> list:
         """The particles: they carry their state, and with it their inertia, and their kernel functions move with them;
         see :attr:`~edelweissfe.models.discretesystem.DiscreteSystem.entitiesWithOwnInertia`.

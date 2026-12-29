@@ -195,29 +195,6 @@ class BaseParticle(BaseNodeCouplingEntity):
         float
             The undeformed volume."""
 
-    @property
-    def holdsTangents(self) -> bool:
-        """Whether the force of the particle contains tangents of its material, e.g. in a stabilization, that it holds
-        while Newton's method iterates. An implicit solver then solves an increment in passes, and says between them
-        which tangents to hold (:class:`~edelweissfe.solvers.base.newtonpasses.NewtonPasses`). No, unless a particle
-        says otherwise.
-
-        Returns
-        -------
-        bool
-            True if the particle holds tangents.
-        """
-
-        return False
-
-    def holdTangentsOfAcceptedState(self):
-        """Hold the tangents of the last accepted state in the evaluations that follow. Nothing to do for a particle
-        that holds none (:attr:`holdsTangents`)."""
-
-    def holdTangentsOfCurrentState(self):
-        """Hold the tangents of the state evaluated last in the evaluations that follow. Nothing to do for a particle
-        that holds none (:attr:`holdsTangents`)."""
-
     @abstractmethod
     def acceptStateAndPosition(
         self,

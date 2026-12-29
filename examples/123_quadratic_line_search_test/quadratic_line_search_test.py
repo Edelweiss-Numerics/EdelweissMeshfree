@@ -324,7 +324,6 @@ def run_sim(no_limit=False):
     )
     # The particles integrate their inertia themselves (inertia=entities, the default), with the solver's
     # Newmark parameters; the projectile starts with its velocity, from the acceleration zero.
-    # The line search starts early: NSNI particles are solved in passes, each of which takes a few iterations only.
     solver = NonlinearImplicitDynamic(
         jobInfo,
         theJournal,
@@ -332,7 +331,7 @@ def run_sim(no_limit=False):
         newmarkBeta=0.28,
         newmarkGamma=0.53,
         **meshfreeCriterionOptions
-        | {"lineSearch": True, "lineSearchAfterIterations": 1, "lineSearchEveryIterations": 2},
+        | {"lineSearch": True, "lineSearchAfterIterations": 4, "lineSearchEveryIterations": 3},
     )
     incSize = 5e-2
     step = AdaptiveStep(
@@ -347,10 +346,10 @@ def run_sim(no_limit=False):
         startInc=incSize,
         maxInc=incSize,
         minInc=incSize / 1e8,
-        # The test stops after the zero increment and nine increments of motion; run the script with --no-limit to
+        # The test stops after the zero increment and twelve increments of motion; run the script with --no-limit to
         # go on. The example is about the line search only. The plate softens, and later in the impact the stored stress
         # gradient of NSNI creates energy (negative "NSNI work"): for the simulation of such an impact, use V-NSNI.
-        maxNumInc=9 if not no_limit else 10000,
+        maxNumInc=12 if not no_limit else 10000,
         maxIter=13,
         criticalIter=7,
         maxGrowIter=4,

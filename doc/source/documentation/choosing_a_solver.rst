@@ -28,6 +28,11 @@ the solver asks the model*), and the model answers with its active domain.
         `Implicit dynamics`_
     * - ``NIDParallel``
       - the same, computed on all threads
+    * - ``NISTParallelInPasses``
+      - as ``NISTParallel``, for particles stabilized by NSNI, GE-NSNI or DH-NSNI in a material that yields or softens;
+        see below
+    * - ``NIDParallelInPasses``
+      - the same for an implicit dynamic step
 
 The state a quasi-static step accepts is at rest: the velocity ``V`` and the acceleration ``A`` of every node are zero
 (see EdelweissFE's "Node field results"). A quasi-static solver gives the particles the Newmark parameters zero at the
@@ -36,11 +41,11 @@ start of every step, so they carry no inertia, whatever they were given before. 
 Newmark scheme of an implicit dynamic step before it.
 
 Particles stabilized by NSNI, GE-NSNI or DH-NSNI (``...xNSNI/...``, ``...xGENSNI/...``, ``...xDHNSNI/...``) store the
-stress gradient of their stabilization, which contains tangents of the material. In an implicit solver, these particles
-hold the tangents while Newton's method iterates, and EdelweissFE's implicit solvers (static, dynamic, arc length) solve
-an increment in passes: they renew the tangents when a pass has converged, and start another one if the state is not in
-equilibrium with them (see the documentation of EdelweissFE's solvers, options ``maxPasses`` and
-``residualToleranceAfterLastPass``). Nothing has to be set for this. For a material that softens by damage, use DH-NSNI: NSNI and GE-NSNI still transmit a load when the
+stress gradient of their stabilization, which contains tangents of the material. Where the material yields or softens,
+these tangents jump between loading and unloading, and Newton's method may not converge. Use ``NISTParallelInPasses`` or
+``NIDParallelInPasses`` then: they are ``NISTParallel`` and ``NIDParallel``, but the particles hold the tangents while
+Newton's method iterates, and the solver renews them until the state is in equilibrium with its own tangents (see
+:doc:`solvers`). For a material that softens by damage, use DH-NSNI: NSNI and GE-NSNI still transmit a load when the
 material is broken. ``examples/198_nsni_methods_in_softening_test`` compares the methods.
 
 Particles stabilized by V-NSNI (``...xVNSNI/...``) need two properties in an implicit solver and are refused without

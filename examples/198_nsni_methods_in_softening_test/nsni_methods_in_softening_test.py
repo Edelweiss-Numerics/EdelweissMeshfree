@@ -66,10 +66,10 @@ more. NSNI transmits more than GE-NSNI: the stress decreases with the nonlocal f
 account. With DH-NSNI and V-NSNI, the load vanishes as the damage grows
 (``test_the_strip_breaks_with_dh_nsni_and_v_nsni``).
 
-**The solver.** The step is quasi-static, solved by EdelweissFE's ``NISTParallel``. The particles with a stored stress
-gradient hold the tangents of their material while Newton's method iterates, and an increment is solved in passes
-(:class:`~edelweissfe.solvers.base.newtonpasses.NewtonPasses`). V-NSNI takes the tangent of the last accepted state, and
-needs no passes.
+**The solver.** The step is quasi-static, solved by ``NISTParallelInPasses``: the particles with a stored stress gradient
+hold the tangents of their material while Newton's method iterates, and the solver renews them between the passes
+(:mod:`edelweissmeshfree.solvers.solutioninpasses`). V-NSNI takes the tangent of the last accepted state and needs no
+passes; for its particles, the solver is EdelweissFE's ``NISTParallel``.
 """
 
 import argparse
@@ -77,7 +77,6 @@ import argparse
 import numpy as np
 import pytest
 from edelweissfe.journal.journal import Journal
-from edelweissfe.solvers.nonlinearimplicitstaticparallel import NISTParallel
 from edelweissfe.steps.adaptivestep import AdaptiveStep
 from edelweissfe.steps.stepmanager import StepActionCollection
 from edelweissfe.utils.exceptions import StepFailed
@@ -110,6 +109,7 @@ from edelweissmeshfree.solvers.meshfreeconvergencecriterion import (
     jobInfoWithMeshfreeTolerances,
     meshfreeCriterionOptions,
 )
+from edelweissmeshfree.solvers.solutioninpasses import NISTParallelInPasses
 
 #: The strip [mm]: width, height, and the number of particles across the width; the particles are squares.
 WIDTH, HEIGHT, N_ACROSS = 4.0, 15.0, 4
@@ -228,7 +228,7 @@ def run(method: str) -> dict[str, np.ndarray]:
         fieldOutputController,
         journal,
         jobInfo,
-        NISTParallel(jobInfo, journal, linsolver="pardiso", **meshfreeCriterionOptions),
+        NISTParallelInPasses(jobInfo, journal, linsolver="pardiso", **meshfreeCriterionOptions),
         [],
         StepActionCollection(),
         startInc=0.01,
