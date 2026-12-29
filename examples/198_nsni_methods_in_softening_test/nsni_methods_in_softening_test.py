@@ -69,7 +69,7 @@ account. With DH-NSNI and V-NSNI, the load vanishes as the damage grows
 **The solver.** The step is quasi-static, solved by ``NISTParallelInPasses``: the particles with a stored stress gradient
 hold the tangents of their material while Newton's method iterates, and the solver renews them between the passes
 (:mod:`edelweissmeshfree.solvers.solutioninpasses`). V-NSNI takes the tangent of the last accepted state and needs no
-passes; for its particles, the solver is EdelweissFE's ``NISTParallel``.
+passes; for its particles, the solver does the same as EdelweissFE's ``NISTParallel``.
 """
 
 import argparse

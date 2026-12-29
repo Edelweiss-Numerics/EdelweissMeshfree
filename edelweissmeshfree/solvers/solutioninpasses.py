@@ -39,8 +39,9 @@ an increment in *passes*:
 3. Otherwise, this is the first iterate of the next pass.
 
 A state in equilibrium with its own tangents need not exist where a tangent jumps. After ``maxPasses`` passes, the state
-is therefore accepted, and reported, if the residual is small against the largest load so far
-(``residualToleranceAfterLastPass``); otherwise the increment is cut back.
+is therefore accepted, and reported, if only the forces are not in equilibrium, by at most
+``residualToleranceAfterLastPass`` times the largest load so far; otherwise the increment is cut back. How often this
+happens is worth a look at the log: these increments are less accurate than the others.
 
 Newton's method itself is EdelweissFE's, and it does not know about the passes: :class:`SolutionInPasses` only answers
 whether an iterate is converged. It is inherited before the solver:
@@ -58,10 +59,13 @@ from edelweissfe.solvers.nonlinearimplicitdynamicparallel import NIDParallel
 from edelweissfe.solvers.nonlinearimplicitstaticparallel import NISTParallel
 from edelweissfe.utils.exceptions import ReachedMaxIterations
 
-#: The property of the particles that hold tangents, and its values: the tangents of the last accepted state, or those
-#: of the state evaluated last. The particles release them when the increment is accepted.
+#: The property of the particles that hold tangents. Its values are the three below.
 HELD_TANGENT = "NSNI held tangent"
+#: Hold no tangents.
+OF_NO_STATE = 0.0
+#: Hold the tangents of the last accepted state.
 OF_ACCEPTED_STATE = 1.0
+#: Hold the tangents of the state evaluated last.
 OF_EVALUATED_STATE = 2.0
 
 
@@ -97,7 +101,7 @@ class _Passes:
         Parameters
         ----------
         ofState
-            ``OF_ACCEPTED_STATE`` or ``OF_EVALUATED_STATE``.
+            ``OF_ACCEPTED_STATE``, ``OF_EVALUATED_STATE``, or ``OF_NO_STATE`` to hold none any more.
         """
 
         for particle in self.particles:
@@ -108,7 +112,8 @@ class SolutionInPasses:
     """The solution in passes (see the module), inherited before an implicit solver of EdelweissFE.
 
     The limits of Newton's method, e.g. the largest number of iterations, hold for each pass. The number of iterations
-    that a step adapts its increments to is that of the longest pass.
+    that a step adapts its increments to is that of the longest pass. The first iterate with renewed tangents may end
+    the increment, so the solver option ``minimumIterations`` must not be larger than one.
 
     Parameters
     ----------
@@ -119,8 +124,9 @@ class SolutionInPasses:
     maxPasses
         The largest number of passes of an increment.
     residualToleranceAfterLastPass
-        The largest residual of a field, relative to its largest load so far, with which the state of the last pass is
-        accepted.
+        The largest nodal residual of the displacement field, relative to the largest load so far (:func:`totalLoad`),
+        with which the state of the last pass is accepted. This is much more than Newton's method tolerates, which
+        compares the residual with the average nodal force instead of the total load.
     **kwargs
         The options of the solver.
     """
@@ -133,9 +139,9 @@ class SolutionInPasses:
 
         self.maxPasses = maxPasses
         self.residualToleranceAfterLastPass = residualToleranceAfterLastPass
-        #: The largest load of every field in the increments solved so far (see :func:`loadOfField`).
-        self.largestLoadOfField = {}
-        #: The passes of the increment being solved.
+        #: The largest load in the increments solved so far (see :func:`totalLoad`); None before the first one.
+        self.largestLoad = None
+        #: The passes of the increment being solved, otherwise None.
         self._passes = None
 
     def solveIncrement(
@@ -145,26 +151,32 @@ class SolutionInPasses:
         (:meth:`~edelweissfe.solvers.nonlinearimplicitstatic.NIST.solveIncrement`)."""
 
         particles = [particle for particle in self.system.particles if HELD_TANGENT in particle.propertyNames]
+        if particles and self.options["minimumIterations"] > 1:
+            raise ValueError("The solution in passes needs minimumIterations <= 1")
+
         passes = self._passes = _Passes(particles, maxIter, P)
         passes.holdTangents(OF_ACCEPTED_STATE)
+        try:
+            # checkConvergence limits the iterations of every pass, so the solver gets a limit that is never reached
+            U_np, dU, P, iterations, residualHistory = super().solveIncrement(
+                U_n,
+                dU,
+                P,
+                K,
+                stepActions,
+                model,
+                timeStep,
+                prevTimeStep,
+                extrapolation,
+                self.maxPasses * maxIter + 1,
+                maxGrowingIter,
+            )
+        finally:
+            passes.holdTangents(OF_NO_STATE)
+            self._passes = None
 
-        # checkConvergence limits the iterations of every pass, so the solver gets a limit that is never reached
-        U_np, dU, P, iterations, residualHistory = super().solveIncrement(
-            U_n,
-            dU,
-            P,
-            K,
-            stepActions,
-            model,
-            timeStep,
-            prevTimeStep,
-            extrapolation,
-            self.maxPasses * maxIter + 1,
-            maxGrowingIter,
-        )
-
-        self.largestLoadOfField = self._largestLoadIncluding(P)
         if particles:
+            self.largestLoad = self._largestLoadIncluding(P)
             self.journal.message(
                 "{:} pass(es), {:} iteration(s) in total".format(passes.number, iterations), self.identification, 2
             )
@@ -180,7 +192,8 @@ class SolutionInPasses:
         Raises
         ------
         ReachedMaxIterations
-            If the pass has reached its largest number of iterations, or if the last pass leaves too large a residual.
+            If the pass has reached its largest number of iterations, or if the state after the last pass is not
+            accepted.
         """
 
         passes = self._passes
@@ -195,7 +208,7 @@ class SolutionInPasses:
             if converged:
                 return True, nodesWithLargestResidual
             if passes.number == self.maxPasses:
-                self._checkResidualAfterLastPass(residualHistory)
+                self._checkStateAfterLastPass(R, ddU, dU, iterationOfPass, residualHistory)
                 return True, nodesWithLargestResidual
             passes.number += 1
 
@@ -217,39 +230,62 @@ class SolutionInPasses:
 
         return False, nodesWithLargestResidual
 
-    def _checkResidualAfterLastPass(self, residualHistory: dict):
+    def _checkStateAfterLastPass(self, R, ddU, dU, iterationOfPass: int, residualHistory: dict):
         """Decide about the state after the last pass, which is not in equilibrium with its own tangents. It is accepted
-        and reported if every field is converged, or leaves a residual of at most ``residualToleranceAfterLastPass``
-        times its largest load so far.
+        and reported if
+
+        - the residual of the displacement field is at most ``residualToleranceAfterLastPass`` times the largest load
+          so far, and
+        - everything else is converged: the held tangents enter only the forces, so they are no reason for another
+          residual.
 
         Parameters
         ----------
+        R
+            The residual.
+        ddU
+            The last correction.
+        dU
+            The increment of the solution.
+        iterationOfPass
+            The number of the iterate in its pass.
         residualHistory
             The convergence state of every field, the last one that of this state.
 
         Raises
         ------
         ReachedMaxIterations
-            If the residual is larger.
+            If the state is not accepted.
         """
 
-        largestLoads = self._largestLoadIncluding(self._passes.P)
-        for field, historyOfField in residualHistory.items():
-            state = historyOfField[-1]
-            if state.fluxResidualConverged:
-                continue
-            tolerated = self.residualToleranceAfterLastPass * largestLoads[field]
-            finding = (
-                "not in equilibrium with its own tangents after {:} pass(es) ({:}: residual {:.3e}, tolerated "
-                "{:.3e})".format(self.maxPasses, field, state.fluxResidual, tolerated)
+        states = {field: historyOfField[-1] for field, historyOfField in residualHistory.items()}
+        displacement = states.pop("displacement")
+        scalarVariables = list(self.system.numbering.idcsOfScalarVariablesInDofVector.values())
+        if scalarVariables:
+            states["scalar variables"] = self.convergenceCriterion.checkScalarVariables(
+                R[scalarVariables], ddU[scalarVariables], dU[scalarVariables], iterationOfPass
             )
-            if state.fluxResidual > tolerated:
-                raise ReachedMaxIterations("State {:}, cutting back".format(finding))
-            self.journal.message("State accepted, but {:}".format(finding), self.identification, 1)
-            self.incrementStatus["notes"] = "accepted after the last pass"
 
-    def _largestLoadIncluding(self, P: np.ndarray) -> dict[str, float]:
-        """The largest load of every field in the increments solved so far and in the current state.
+        everythingElseIsConverged = displacement.correctionConverged and all(
+            state.correctionConverged and state.fluxResidualConverged for state in states.values()
+        )
+        if not everythingElseIsConverged:
+            raise ReachedMaxIterations("Not converged after {:} pass(es), cutting back".format(self.maxPasses))
+
+        tolerated = self.residualToleranceAfterLastPass * self._largestLoadIncluding(self._passes.P)
+        finding = (
+            "not in equilibrium with its own tangents after {:} pass(es) (residual {:.3e}, tolerated {:.3e})".format(
+                self.maxPasses, displacement.fluxResidual, tolerated
+            )
+        )
+        if displacement.fluxResidual > tolerated:
+            raise ReachedMaxIterations("State {:}, cutting back".format(finding))
+
+        self.journal.message("State accepted, but {:}".format(finding), self.identification, 1)
+        self.incrementStatus["notes"] = "accepted after the last pass"
+
+    def _largestLoadIncluding(self, P: np.ndarray) -> float:
+        """The largest load in the increments solved so far and in the current state.
 
         Parameters
         ----------
@@ -258,21 +294,17 @@ class SolutionInPasses:
 
         Returns
         -------
-        dict[str, float]
-            The largest load per field.
+        float
+            The largest load.
         """
 
-        return {
-            field: max(
-                self.largestLoadOfField.get(field, 0.0),
-                loadOfField(P[indices], getFieldSize(field, self.system.model.domainSize)),
-            )
-            for field, indices in self.system.numbering.idcsOfFieldsInDofVector.items()
-        }
+        indices = self.system.numbering.idcsOfFieldsInDofVector["displacement"]
+        load = totalLoad(P[indices], getFieldSize("displacement", self.system.model.domainSize))
+        return max(self.largestLoad or 0.0, load)
 
 
-def loadOfField(P: np.ndarray, fieldSize: int) -> float:
-    """The load that a field carries: half the sum of the magnitudes of the nodal internal forces, in the direction in
+def totalLoad(P: np.ndarray, nComponents: int) -> float:
+    """The load that a body carries: half the sum of the magnitudes of the nodal internal forces, in the direction in
     which it is largest. In equilibrium, the internal force is zero at a node without a load or a support, so the sum
     counts what enters the body and what leaves it, whether the load is applied by a force, a displacement or a
     constraint.
@@ -280,9 +312,9 @@ def loadOfField(P: np.ndarray, fieldSize: int) -> float:
     Parameters
     ----------
     P
-        The internal forces of the field, node by node.
-    fieldSize
-        The number of components of the field at a node.
+        The internal forces of the displacement field, node by node.
+    nComponents
+        The number of components of the displacement at a node.
 
     Returns
     -------
@@ -290,7 +322,7 @@ def loadOfField(P: np.ndarray, fieldSize: int) -> float:
         The load.
     """
 
-    return 0.5 * float(np.abs(np.asarray(P)).reshape(-1, fieldSize).sum(axis=0).max())
+    return 0.5 * float(np.abs(np.asarray(P)).reshape(-1, nComponents).sum(axis=0).max())
 
 
 class NISTParallelInPasses(SolutionInPasses, NISTParallel):
@@ -299,7 +331,7 @@ class NISTParallelInPasses(SolutionInPasses, NISTParallel):
     identification = "NISTPInPasses"
 
     #: That of the solver, and the largest load.
-    checkpointedState = NISTParallel.checkpointedState | {"largestLoadOfField": dict}
+    checkpointedState = NISTParallel.checkpointedState | {"largestLoad": float}
 
 
 class NIDParallelInPasses(SolutionInPasses, NIDParallel):
@@ -308,4 +340,4 @@ class NIDParallelInPasses(SolutionInPasses, NIDParallel):
     identification = "NIDPInPasses"
 
     #: That of the solver, and the largest load.
-    checkpointedState = NIDParallel.checkpointedState | {"largestLoadOfField": dict}
+    checkpointedState = NIDParallel.checkpointedState | {"largestLoad": float}

@@ -39,6 +39,7 @@ from edelweissfe.solvers.nonlinearimplicitdynamicparallel import NIDParallel
 from edelweissfe.solvers.nonlinearimplicitstaticparallel import NISTParallel
 from edelweissfe.steps.adaptivestep import AdaptiveStep
 from edelweissfe.steps.stepmanager import StepActionCollection
+from edelweissfe.utils.checkpointedstate import packState, unpackState
 from edelweissfe.utils.exceptions import ReachedMaxIterations
 
 from edelweissmeshfree.constraints.particlepenaltyweakdirichtlet import (
@@ -54,10 +55,11 @@ from edelweissmeshfree.solvers.solutioninpasses import (
     HELD_TANGENT,
     OF_ACCEPTED_STATE,
     OF_EVALUATED_STATE,
+    OF_NO_STATE,
     NIDParallelInPasses,
     NISTParallelInPasses,
     SolutionInPasses,
-    loadOfField,
+    totalLoad,
 )
 
 DH_NSNI = "GradientEnhancedFiniteStrainSQCNIxDHNSNI/PlaneStrain/Quad"
@@ -68,13 +70,14 @@ G = "NSNI stress gradient"
 
 
 class GivenResiduals:
-    """Takes the place of a solver: the residuals of the iterates, from the first correction on, are given. An iterate
-    is converged with a residual below one."""
+    """Takes the place of a solver: the residuals of the iterates, from the first correction on, are given, that of the
+    displacement field or a pair with that of the nonlocal field. An iterate is converged with residuals below one."""
 
     identification = "GivenResiduals"
 
-    def __init__(self, jobInfo, journal, residuals: list[float]):
+    def __init__(self, jobInfo, journal, residuals: list, minimumIterations: int = 1):
         self.journal = journal
+        self.options = {"minimumIterations": minimumIterations}
         self.residuals = iter(residuals)
         self.incrementStatus = {}
         #: The iteration that the convergence criterion was told, and the length of the history before every check.
@@ -82,19 +85,23 @@ class GivenResiduals:
 
     def solveIncrement(self, U_n, dU, P, *args):
         maxIter = args[-2]
-        history = {"displacement": []}
+        history = {"displacement": [], "nonlocal damage": []}
+        x = np.zeros(5)
         for iteration in range(1, maxIter + 1):
-            converged, _ = self.checkConvergence(None, None, None, None, None, iteration, history)
+            converged, _ = self.checkConvergence(x, x, x, None, None, iteration, history)
             if converged:
                 return U_n, dU, P, iteration, history
         raise AssertionError("the limit of the solver itself must not be reached")
 
     def checkConvergence(self, R, ddU, dU, F, FConstraints, iterationCounter, residualHistory):
-        residual = next(self.residuals)
+        given = next(self.residuals)
+        residuals = given if isinstance(given, tuple) else (given, 0.0)
         self.checks.append((iterationCounter, len(residualHistory["displacement"])))
-        state = SimpleNamespace(fluxResidual=residual, fluxResidualConverged=residual < 1.0)
-        residualHistory["displacement"].append(state)
-        return residual < 1.0, {}
+        for history, residual in zip(residualHistory.values(), residuals):
+            history.append(
+                SimpleNamespace(fluxResidual=residual, fluxResidualConverged=residual < 1.0, correctionConverged=True)
+            )
+        return max(residuals) < 1.0, {}
 
     def printResidualOutlierNodes(self, nodes):
         pass
@@ -103,17 +110,21 @@ class GivenResiduals:
 class GivenResidualsInPasses(SolutionInPasses, GivenResiduals):
     """The passes with the given residuals, and one particle that notes which tangents it is to hold."""
 
-    def __init__(self, residuals: list[float], holdsTangents: bool = True, **kwargs):
+    checkpointedState = {"largestLoad": float}
+
+    def __init__(self, residuals: list, storesTangents: bool = True, **kwargs):
         super().__init__({}, Journal(verbose=False), residuals=residuals, **kwargs)
         self.held = []
         particle = SimpleNamespace(
-            propertyNames=[HELD_TANGENT] if holdsTangents else [],
+            propertyNames=[HELD_TANGENT] if storesTangents else [],
             setProperty=lambda name, value: self.held.append(value),
         )
         self.system = SimpleNamespace(
             particles=[particle],
             model=SimpleNamespace(domainSize=2),
-            numbering=SimpleNamespace(idcsOfFieldsInDofVector={"displacement": slice(None)}),
+            numbering=SimpleNamespace(
+                idcsOfFieldsInDofVector={"displacement": slice(None)}, idcsOfScalarVariablesInDofVector={}
+            ),
         )
 
     def solve(self, maxIter: int = 5, load: float = 100.0) -> int:
@@ -127,7 +138,7 @@ def test_the_passes_end_when_the_state_is_in_equilibrium_with_its_own_tangents()
     solver = GivenResidualsInPasses([9.0, 8.0, 0.1, 5.0, 0.1, 0.2])
 
     assert solver.solve() == 3  # the iterations of the longest pass
-    assert solver.held == [OF_ACCEPTED_STATE, OF_EVALUATED_STATE, OF_EVALUATED_STATE]
+    assert solver.held == [OF_ACCEPTED_STATE, OF_EVALUATED_STATE, OF_EVALUATED_STATE, OF_NO_STATE]
     # the iterations, and the history in which the solver counts the growths of the residual, start anew in every pass
     assert solver.checks == [(1, 0), (2, 1), (3, 2), (1, 0), (2, 1), (1, 0)]
 
@@ -136,8 +147,10 @@ def test_the_limit_of_the_iterations_holds_for_a_pass():
     # three iterations in every pass, more than five in total
     assert GivenResidualsInPasses([9.0, 9.0, 0.1] * 3 + [0.1]).solve(maxIter=3) == 3
 
+    solver = GivenResidualsInPasses([9.0, 9.0, 0.1] + [9.0] * 3)
     with pytest.raises(ReachedMaxIterations, match="pass 2"):
-        GivenResidualsInPasses([9.0, 9.0, 0.1] + [9.0] * 3).solve(maxIter=3)
+        solver.solve(maxIter=3)
+    assert solver.held[-1] == OF_NO_STATE  # whatever comes next, the particles do not hold the tangents any more
 
 
 def test_the_last_pass_may_use_all_its_iterations():
@@ -156,16 +169,36 @@ def test_the_state_of_the_last_pass_is_accepted_if_its_residual_is_small_against
         GivenResidualsInPasses(jump, maxPasses=3).solve(load=150.0)
 
 
+def test_after_the_last_pass_only_the_forces_may_have_a_residual():
+    # the nonlocal field contains no held tangents
+    with pytest.raises(ReachedMaxIterations, match="Not converged after 1 pass"):
+        GivenResidualsInPasses([0.1, (2.0, 3.0)], maxPasses=1).solve(load=250.0)
+    with pytest.raises(ReachedMaxIterations, match="Not converged after 1 pass"):
+        GivenResidualsInPasses([0.1, (0.1, 3.0)], maxPasses=1).solve(load=250.0)
+
+    # nor do the scalar variables, e.g. Lagrange multipliers
+    for converged in (True, False):
+        solver = GivenResidualsInPasses([0.1, 2.0], maxPasses=1)
+        solver.system.numbering.idcsOfScalarVariablesInDofVector = {"multiplier": 4}
+        state = SimpleNamespace(correctionConverged=True, fluxResidualConverged=converged)
+        solver.convergenceCriterion = SimpleNamespace(checkScalarVariables=lambda R, ddU, dU, iteration: state)
+        if converged:
+            solver.solve(load=250.0)
+        else:
+            with pytest.raises(ReachedMaxIterations, match="Not converged after 1 pass"):
+                solver.solve(load=250.0)
+
+
 def test_the_largest_load_of_the_increments_so_far_counts():
     jump = [0.1, 2.0]
     solver = GivenResidualsInPasses([0.1, 0.1] + jump, maxPasses=1)
     solver.solve(load=250.0)
     solver.solve(load=1.0)
-    assert solver.largestLoadOfField == {"displacement": 250.0}
+    assert solver.largestLoad == 250.0
 
 
 def test_particles_that_hold_no_tangents_are_solved_without_passes():
-    solver = GivenResidualsInPasses([9.0, 0.1], holdsTangents=False)
+    solver = GivenResidualsInPasses([9.0, 0.1], storesTangents=False)
     assert solver.solve() == 2
     assert solver.held == []
 
@@ -175,14 +208,20 @@ def test_no_pass_at_all_is_refused():
         GivenResidualsInPasses([], maxPasses=0)
 
 
-def test_the_load_of_a_field_is_what_enters_and_leaves_the_body():
+def test_more_than_one_minimum_iteration_is_refused():
+    with pytest.raises(ValueError, match="minimumIterations"):
+        GivenResidualsInPasses([0.1], minimumIterations=2).solve()
+
+
+def test_the_total_load_is_what_enters_and_leaves_the_body():
     # stretched by 6 in the first direction, held laterally by 1; the node in the middle is in equilibrium
     P = np.array([-2.0, 1.0, -4.0, -1.0, 0.0, 0.0, 6.0, 0.0])
-    assert loadOfField(P, 2) == pytest.approx(6.0)
-    assert loadOfField(np.zeros(3), 1) == 0.0
+    assert totalLoad(P, 2) == pytest.approx(6.0)
 
 
-def _stretchedPlate(solverType, particleType: str = DH_NSNI, currentTangent: float | None = None, **options):
+def _stretchedPlate(
+    solverType, particleType: str = DH_NSNI, currentTangent: float | None = None, minInc: float = 1 / 6, **options
+):
     """Stretch the plate by 0.12 % in six increments, so that its material is damaged.
     Newton's method converges without passes, too. With a larger stretch, the damage localizes at one of the two ends,
     and which one is a matter of round-off.
@@ -215,6 +254,8 @@ def _stretchedPlate(solverType, particleType: str = DH_NSNI, currentTangent: flo
     jobInfo = jobInfoWithMeshfreeTolerances(
         fluxResidualTolerance=1e-6, fluxResidualToleranceAlternative=1e-6, relativeFieldCorrectionTolerance=1e-6
     )
+    for tolerance in ("fluxResidualTolerance", "fluxResidualToleranceAlternative"):
+        jobInfo[tolerance]["nonlocal damage"] = 1e-5  # the residual of this field is small, and 1e-6 close to round-off
     solver = solverType(jobInfo, journal, linsolver="pardiso", **meshfreeCriterionOptions | options)
     AdaptiveStep(
         0,
@@ -227,9 +268,10 @@ def _stretchedPlate(solverType, particleType: str = DH_NSNI, currentTangent: flo
         StepActionCollection(),
         startInc=1 / 6,
         maxInc=1 / 6,
-        minInc=1 / 6,
-        maxNumInc=10,
+        minInc=minInc,
+        maxNumInc=20,
         maxIter=60,
+        increaseFactor=1.0,
     ).solve()
     assert model.time == pytest.approx(1.0)
     return model, solver, messages
@@ -291,9 +333,45 @@ def test_the_dynamic_solver_finds_the_motion_with_the_current_tangents():
         assert _difference(_results(inPasses, result), _results(withoutPasses, result)) < 1e-5, result
 
 
+class FailsOnce:
+    """Lets the fifth attempt of an increment fail after a few iterations, when the material is damaged."""
+
+    attempts = 0
+
+    def solveIncrement(self, *args):
+        self.attempts += 1
+        return super().solveIncrement(*args)
+
+    def checkConvergence(self, *args):
+        if self.attempts == 5 and args[5] == 3:
+            raise ReachedMaxIterations("on purpose")
+        return super().checkConvergence(*args)
+
+
+class InPassesFailsOnce(FailsOnce, NISTParallelInPasses):
+    pass
+
+
+class WithoutPassesFailsOnce(FailsOnce, NISTParallel):
+    pass
+
+
+def test_a_failed_increment_leaves_no_trace():
+    inPasses, solver, messages = _stretchedPlate(InPassesFailsOnce, maxPasses=30, minInc=1e-3)
+    withoutPasses, reference, _ = _stretchedPlate(WithoutPassesFailsOnce, minInc=1e-3)
+    assert solver.attempts == reference.attempts > 7  # the same increments
+    assert _difference(_results(inPasses, G), _results(withoutPasses, G)) < 1e-6
+
+
 def test_the_largest_load_survives_a_restart(solvedInPasses):
     _, solver, _ = solvedInPasses
     resumed = NISTParallelInPasses(jobInfoWithMeshfreeTolerances(), Journal(verbose=False))
     resumed.setRestartData(solver.getRestartData())
-    assert resumed.largestLoadOfField == solver.largestLoadOfField
-    assert solver.largestLoadOfField["displacement"] > 0.0
+    assert resumed.largestLoad == solver.largestLoad > 0.0
+
+
+def test_the_checkpoint_of_the_solver_without_passes_can_be_resumed():
+    resumed = GivenResidualsInPasses([0.1, 0.1])
+    unpackState(resumed, packState(NISTParallel(jobInfoWithMeshfreeTolerances(), Journal(verbose=False))))
+    resumed.solve(load=250.0)
+    assert resumed.largestLoad == 250.0
