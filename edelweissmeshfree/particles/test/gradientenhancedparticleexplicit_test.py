@@ -190,9 +190,10 @@ def test_a_deactivated_particle_refuses_an_implicit_increment_without_a_cutback(
         particle.computeKernels(np.zeros(nDof * nDof), np.zeros(nDof), np.zeros(nDof), np.zeros(nDof), 1.0, 1.0)
 
 
-def test_a_vnsni_particle_needs_its_relaxation_time_in_an_implicit_increment():
-    """The default, the time of a wave through the particle, is made for the explicit scheme: over the time of an
-    implicit increment it would leave the particle without a stabilization."""
+def test_a_vnsni_particle_needs_its_properties_in_an_implicit_increment():
+    """The defaults are made for the explicit scheme. The relaxation time, that of a wave through the particle, would
+    leave the particle without a stabilization over the time of an implicit increment; the tangent of the current state
+    would make the force jump between loading and unloading."""
 
     particle = _particle()
     nDof = particle.nDof
@@ -205,6 +206,10 @@ def test_a_vnsni_particle_needs_its_relaxation_time_in_an_implicit_increment():
         implicitIncrement()
 
     particle.setProperty("NSNI relaxation time", 0.1)
+    with pytest.raises(RuntimeError, match=f"Particle {particle.number}.*NSNI current tangent"):
+        implicitIncrement()
+
+    particle.setProperty("NSNI current tangent", 0.0)
     implicitIncrement()
 
 

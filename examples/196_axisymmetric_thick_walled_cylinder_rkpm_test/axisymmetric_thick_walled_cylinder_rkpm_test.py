@@ -172,6 +172,7 @@ def run(particleType: str, nAcross: int) -> tuple[np.ndarray, np.ndarray]:
             # Small against the time of the step, 1, so that the stabilization hardly changes the error against Lamé: the
             # tube stays elastic, and no localized deformation asks for more.
             particle.setProperty("NSNI relaxation time", 0.1)
+            particle.setProperty("NSNI current tangent", 0.0)  # implicit: of the last accepted state
         return particle
 
     generateRectangularQuadParticleGrid(
