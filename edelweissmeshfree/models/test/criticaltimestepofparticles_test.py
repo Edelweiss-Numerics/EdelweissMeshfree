@@ -32,11 +32,12 @@ Skipped where Marmot is not built."""
 
 import numpy as np
 import pytest
-from edelweissfe.timesteppers.timestep import TimeStep
 
 from edelweissmeshfree.models.test._criticaltimestep import (
     estimateOfTheSystem,
+    estimatesWithCarriedWeights,
     exactCriticalTimeStepOfTheSystem,
+    rowSumsOfAPenaltyConstraint,
     serially,
 )
 from edelweissmeshfree.models.test._particleplate import NU, RHO, E, H, particlePlate
@@ -102,8 +103,9 @@ def test_the_estimate_is_stable_and_within_a_factor_of_the_critical_time_step(pa
 def _plateWithAPenaltySupport(penalty: float):
     """The plate with a support held by a penalty on its left edge
     (:class:`~edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet`): its discrete
-    system, the lumped mass and damping of the particles, the row sums of the support's mass-scaled stiffness, and the
-    exact critical time step of the particles' tangent with the support's springs and without them."""
+    system, the support, the lumped mass and damping of the particles, the row sums of the support's mass-scaled
+    stiffness, and the exact critical time step of the particles' tangent with the support's springs and without
+    them."""
 
     from edelweissmeshfree.constraints.particlepenaltyweakdirichtlet import (
         ParticlePenaltyWeakDirichlet,
@@ -119,23 +121,13 @@ def _plateWithAPenaltySupport(penalty: float):
     system = model.buildDiscreteSystem()
 
     M, C = map(np.asarray, system.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(serially))
-    withMass = M > 0.0
-    s = np.zeros_like(M)
-    s[withMass] = 1.0 / np.sqrt(M[withMass])
-
-    indices = np.asarray(system.locations[support])
-    bound = np.zeros(support.nDof)
-    zero = np.zeros(support.nDof)
-    support.addBoundOfAbsoluteStiffnessTimes(zero, zero, s[indices], bound, TimeStep(0, 0.0, 0.0, 0.0, 0.0, 0.0))
-    rowSums = np.zeros_like(M)
-    np.add.at(rowSums, indices, bound)
-    rowSums *= s
 
     return (
         system,
+        support,
         M,
         C,
-        rowSums,
+        rowSumsOfAPenaltyConstraint(system, support),
         exactCriticalTimeStepOfTheSystem(system, (support,)),
         exactCriticalTimeStepOfTheSystem(system),
     )
@@ -148,7 +140,7 @@ def test_the_rows_of_a_penalty_support_added_to_the_particles_bound_the_exact_ei
     eigenvalue of the particles' tangent with the support's springs, from a support softer than the particles, which
     leaves their estimate as it is, to one far stiffer, which sets it."""
 
-    system, M, C, rowSums, exactWithTheSupport, exactAlone = _plateWithAPenaltySupport(penalty)
+    system, _, M, C, rowSums, exactWithTheSupport, exactAlone = _plateWithAPenaltySupport(penalty)
 
     estimate = system.criticalTimeStepOfEntitiesWithOwnInertia(M, C, serially)
     withTheSupport = estimate.criticalTimeStep(rowSums)
@@ -162,37 +154,34 @@ def test_the_rows_of_a_penalty_support_added_to_the_particles_bound_the_exact_ei
 
 
 @pytest.mark.parametrize("penalty", [1e3, 1e5, 1e7])
-@pytest.mark.parametrize("supportSinceTheEstimate", [False, True], ids=["support at the estimate", "support since"])
-def test_with_carried_weights_the_rows_of_a_penalty_support_bound_the_exact_eigenvalue(
-    penalty, supportSinceTheEstimate, monkeypatch
-):
-    """With weights carried over a few estimates: where the support takes part in the discrete system at the estimate,
-    the weights of the field it acts on stay constant per field, and the estimate is the one without carried weights,
-    to round-off, alone and with the support's rows. A support that acts on a field whose weights are carried -- one that
-    acts since the estimate, as a contact paired anew -- adds its rows times the largest weight of the block over the
-    weight of the row, which still bounds the largest eigenvalue with its springs."""
+def test_with_carried_weights_the_rows_of_a_penalty_support_bound_the_exact_eigenvalue(penalty):
+    """With weights carried over a few estimates, also on the field the support acts on: the rows of the support are
+    taken with the weights of the estimate, :math:`r_i = \\sum_j |S^\\mathrm{c}_{ij}|\\, w_j / w_i`, and the weights an
+    estimate leaves are the image of the particles and the support together. Every estimate bounds the largest
+    eigenvalue, of the particles alone and with the springs of the support. With the support, the first one, from
+    weights constant per field, is the one without carried weights, none is below it, and the carried weights tighten
+    it, with a support that leaves the particles' critical time step as it is and with one that sets it. The weights
+    are those of the particles with the support: where the support sets the critical time step, they do not fit the
+    particles alone, whose own estimate falls towards the one with the support."""
 
-    from edelweissmeshfree.models.mpmdiscretesystem import MPMDiscreteSystem
-
-    if supportSinceTheEstimate:
-        monkeypatch.setattr(
-            MPMDiscreteSystem,
-            "_dofsOfTheFieldsOfTheConstraints",
-            lambda system: np.zeros(system.numbering.nDof, dtype=bool),
-        )
-    system, M, C, rowSums, exactWithTheSupport, exactAlone = _plateWithAPenaltySupport(penalty)
+    system, support, M, C, rowSums, exactWithTheSupport, exactAlone = _plateWithAPenaltySupport(penalty)
     withoutWeights = system.criticalTimeStepOfEntitiesWithOwnInertia(M, C, serially)
-    weights = np.zeros(system.numbering.nDof)
-    for _ in range(8):
-        estimate = system.criticalTimeStepOfEntitiesWithOwnInertia(M, C, serially, weights)
 
-    assert estimate.value <= exactAlone
-    assert estimate.criticalTimeStep(rowSums) <= exactWithTheSupport
-    if supportSinceTheEstimate:
-        assert estimate.value > 1.05 * withoutWeights.value, "the weights are carried in the field of the support"
-    else:
-        assert estimate.value == pytest.approx(withoutWeights.value, rel=1e-12)
-        assert estimate.criticalTimeStep(rowSums) == pytest.approx(withoutWeights.criticalTimeStep(rowSums), rel=1e-12)
+    estimates, rowSumsOfTheEstimates, _ = estimatesWithCarriedWeights(system, 8, support)
+
+    withTheSupport = [
+        estimate.criticalTimeStep(rowSumsOfTheEstimate)
+        for estimate, rowSumsOfTheEstimate in zip(estimates, rowSumsOfTheEstimates)
+    ]
+    for estimate, withTheSupportOfTheEstimate in zip(estimates, withTheSupport):
+        assert estimate.value <= exactAlone
+        assert withTheSupportOfTheEstimate <= exactWithTheSupport
+        assert withTheSupportOfTheEstimate >= withTheSupport[0]
+    assert estimates[0].value == withoutWeights.value
+    assert withTheSupport[0] == withoutWeights.criticalTimeStep(rowSums)
+    assert withTheSupport[-1] > 1.05 * withTheSupport[0], "the weights are carried in the field of the support"
+    if exactWithTheSupport < 0.5 * exactAlone:
+        assert estimates[-1].value < withoutWeights.value
 
 
 @pytest.mark.parametrize(
@@ -221,9 +210,8 @@ def test_the_estimate_of_axisymmetric_particles_is_as_tight_as_that_of_their_pla
     def exactOverEstimates(particleType):
         system = particlePlate(particleType, supportFactor, 3, nX=24, nY=24, innerRadius=10 * H).buildDiscreteSystem()
         exact = exactCriticalTimeStepOfTheSystem(system)
-        weights = np.zeros(system.numbering.nDof)
-        estimates = [estimateOfTheSystem(system, weights).value for _ in range(20)]
-        return [exact / estimate for estimate in (estimates[0], estimates[-1])]
+        estimates, _, _ = estimatesWithCarriedWeights(system, 20)
+        return [exact / estimate.value for estimate in (estimates[0], estimates[-1])]
 
     axisymmetric, planeStrain = exactOverEstimates(axisymmetricParticle), exactOverEstimates(planeStrainTwin)
 

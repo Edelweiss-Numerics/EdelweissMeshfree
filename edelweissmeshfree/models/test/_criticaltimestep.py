@@ -56,6 +56,48 @@ def estimateOfTheSystem(
     )
 
 
+def rowSumsOfAPenaltyConstraint(system, constraint, weights: np.ndarray | None = None) -> np.ndarray:
+    """The row sums of the mass-scaled stiffness of a penalty constraint of a discrete system at rest, as ``NED`` takes
+    them: :math:`r_i = \\sum_j |K^\\mathrm{c}_{ij}|\\, w_j / (w_i \\sqrt{M_i M_j})`, with the weights of an estimate of
+    the particles (None: weights of one)."""
+
+    M = np.asarray(system.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(serially)[0])
+    scaling = np.zeros_like(M)
+    scaling[M > 0.0] = 1.0 / np.sqrt(M[M > 0.0])
+    w = np.ones_like(M) if weights is None else weights
+    indices = np.asarray(system.locations[constraint])
+    bound = np.zeros(constraint.nDof)
+    zero = np.zeros(constraint.nDof)
+    constraint.addBoundOfAbsoluteStiffnessTimes(
+        zero, zero, (scaling * w)[indices], bound, TimeStep(0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    )
+    rowSums = np.zeros_like(M)
+    np.add.at(rowSums, indices, bound)
+    return scaling / w * rowSums
+
+
+def estimatesWithCarriedWeights(system, nEstimates: int, constraint=None) -> tuple[list, list, np.ndarray]:
+    """Estimates of the particles' critical time step of a discrete system at rest with carried weights, as ``NED``
+    takes them one after the other: every estimate takes the weights the last one left, the first one none (zeros),
+    and leaves the next ones with the row sums of the penalty constraint taken with its own weights.
+
+    Returns the estimates, the row sums of the constraint taken with the weights of each (None without a constraint),
+    and the weights the last estimate left."""
+
+    M, C = system.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(serially)
+    weights = np.zeros(system.numbering.nDof)
+    estimates, rowSumsOfTheEstimates = [], []
+    for _ in range(nEstimates):
+        estimate = system.criticalTimeStepOfEntitiesWithOwnInertia(M, C, serially, weights)
+        rowSums = (
+            None if constraint is None else rowSumsOfAPenaltyConstraint(system, constraint, estimate.weightsOfTheRows)
+        )
+        weights = estimate.weightsForTheNextEstimate(rowSums)
+        estimates.append(estimate)
+        rowSumsOfTheEstimates.append(rowSums)
+    return estimates, rowSumsOfTheEstimates, weights
+
+
 def exactCriticalTimeStep(model) -> float:
     """The critical time step of the explicit scheme for the particles' stiffness of the model, connected anew
     (:func:`exactCriticalTimeStepOfTheSystem`)."""
