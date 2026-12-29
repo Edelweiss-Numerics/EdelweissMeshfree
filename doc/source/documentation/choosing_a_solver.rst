@@ -338,7 +338,9 @@ second gradients of its shape functions and with them the damping grow without b
 accordingly: choose a support wide enough for the stretch. The stiffness is that of a zero increment over a unit time
 increment: a rate-independent material does not depend on the time increment, but for a rate-dependent one, e.g. with a
 Duvaut-Lions viscosity, it is the stiffness relaxed over that time, softer than the response within an explicit
-increment, and the estimate may be too large; take a smaller ``courant-number`` there.
+increment, and the estimate may be too large; take a smaller ``courant-number`` there. The damping of
+V-NSNI particles is estimated in the same way: an increment is damped with the material tangent of its current state,
+which is not known before, and the estimate takes that of a zero increment.
 
 A penalty constraint on the particles -- a support (``ParticlePenaltyWeakDirichlet``), a Cartesian boundary or a
 contact with an analytical surface held by a penalty, a contact of points on their faces with finite elements or with
