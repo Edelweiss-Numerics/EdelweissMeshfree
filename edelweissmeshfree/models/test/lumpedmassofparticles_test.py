@@ -44,23 +44,25 @@ from edelweissmeshfree.models.mpmdiscretesystem import (
 class _ParticleOfMass:
     """A stand-in for a particle: it reports the given lumped mass at the one degree of freedom of its node."""
 
-    def __init__(self, mass: float):
+    def __init__(self, mass: float, deactivated: bool = False):
         self.mass = mass
+        self.deactivated = deactivated
 
     def computeLumpedInertia(self, M: np.ndarray):
         M += self.mass
 
 
 class _LocationsOfOneDofPerParticle:
-    """A stand-in for the locations of the particles: one degree of freedom per particle, in their order."""
+    """A stand-in for the locations of the particles: one degree of freedom per particle, in their order, of the field
+    ``displacement`` unless ``fields`` gives the degrees of freedom of each field."""
 
-    def __init__(self, particles: list):
+    def __init__(self, particles: list, fields: dict[str, slice] | None = None):
         self.particles = particles
         self.cells = []
         self.cellElements = []
         self.ofEntity = {particle: np.array([index], dtype=np.int32) for index, particle in enumerate(particles)}
         self.numbering = SimpleNamespace(
-            nDof=len(particles), idcsOfFieldsInDofVector={"displacement": slice(0, len(particles))}
+            nDof=len(particles), idcsOfFieldsInDofVector=fields or {"displacement": slice(0, len(particles))}
         )
 
     def ofEntities(self, particles: list) -> list[np.ndarray]:
@@ -70,18 +72,38 @@ class _LocationsOfOneDofPerParticle:
         return DofVector(len(self.ofEntity), self)
 
 
-def test_a_node_without_inertia_gets_no_mass():
-    masses = [1.0, 0.1 * COEFFICIENT_AT_ROUND_OFF, -0.1, 0.25, 10.0 * COEFFICIENT_AT_ROUND_OFF]
-    particles = {number: _ParticleOfMass(mass) for number, mass in enumerate(masses)}
-    model = SimpleNamespace(materialPoints={}, particles=particles, cellElements={})
+def _lumpedMass(particles: list, fields: dict[str, slice] | None = None) -> DofVector:
+    """The lumped mass of the particles, assembled by the system."""
+
+    model = SimpleNamespace(materialPoints={}, particles=dict(enumerate(particles)), cellElements={})
     system = MPMDiscreteSystem(
         model,
-        _LocationsOfOneDofPerParticle(list(particles.values())),
+        _LocationsOfOneDofPerParticle(particles, fields),
         NodeSet("nodes with persistent field values", []),
         NodeSet("nodes with volatile field values", []),
         None,
     )
+    return system.assembleLumpedMassOfEntitiesWithOwnInertia(lambda entities, work: [work(entities)])
 
-    M = system.assembleLumpedMassOfEntitiesWithOwnInertia(lambda entities, work: [work(entities)])
+
+def test_a_node_without_inertia_gets_no_mass():
+    masses = [1.0, 0.1 * COEFFICIENT_AT_ROUND_OFF, -0.1, 0.25, 10.0 * COEFFICIENT_AT_ROUND_OFF]
+
+    M = _lumpedMass([_ParticleOfMass(mass) for mass in masses])
 
     np.testing.assert_array_equal(M, [1.0, 0.0, 0.0, 0.25, 10.0 * COEFFICIENT_AT_ROUND_OFF])
+
+
+def test_a_nonlocal_field_has_no_inertia_where_only_deactivated_particles_reach_unless_no_active_particle_has_it():
+    """The inertia of a nonlocal field is zero at a node that only a deactivated particle reaches, that of the
+    displacement is not. A field that no active particle has keeps its inertia, whatever other particles are active.
+    Every particle has one degree of freedom: particles 0 and 1 of the displacement, 2 and 3 of the nonlocal field."""
+
+    fields = {"displacement": slice(0, 2), "nonlocal damage": slice(2, 4)}
+
+    def lumpedMass(deactivated: list[bool]) -> DofVector:
+        return _lumpedMass([_ParticleOfMass(1.0, isDeactivated) for isDeactivated in deactivated], fields)
+
+    np.testing.assert_array_equal(lumpedMass([False, False, False, False]), [1.0, 1.0, 1.0, 1.0])
+    np.testing.assert_array_equal(lumpedMass([False, True, False, True]), [1.0, 1.0, 1.0, 0.0])
+    np.testing.assert_array_equal(lumpedMass([False, True, True, True]), [1.0, 1.0, 1.0, 1.0])

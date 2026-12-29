@@ -41,6 +41,7 @@ system, see :meth:`~edelweissmeshfree.models.mpmmodel.MPMModel.buildDiscreteSyst
 from collections.abc import Callable
 
 import numpy as np
+from edelweissfe.config.phenomena import getInertiaKind
 from edelweissfe.models.discretesystem import DiscreteSystem
 from edelweissfe.numerics.chunkwiseassembly import assembleChunkByChunk
 from edelweissfe.numerics.dofvector import DofVector
@@ -570,7 +571,9 @@ class MPMDiscreteSystem(DiscreteSystem):
 
         A node carries inertia if its mass is positive beyond round-off, more than
         :data:`~edelweissmeshfree.models.mpmdiscretesystem.COEFFICIENT_AT_ROUND_OFF` of the largest one of its field;
-        every other node gets zero, the mass of a node without inertia, which both solvers take as such.
+        every other node gets zero, the mass of a node without inertia, which both solvers take as such. A nonlocal
+        field gets zero as well at a node that only deactivated particles reach: ``NED`` then does not integrate it
+        there (:mod:`~edelweissmeshfree.particles.deactivation`).
 
         Parameters
         ----------
@@ -596,7 +599,8 @@ class MPMDiscreteSystem(DiscreteSystem):
         it (``computeLumpedDamping``, e.g. :math:`\\eta\\, V_{0,p}\\, T_A(\\boldsymbol{x}_p)` on a nonlocal field with
         the nonlocal viscosity :math:`\\eta`), summed over the particles; see
         :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia`. Zero
-        up to round-off is zero, as for the mass.
+        up to round-off is zero, and so is the damping of a nonlocal field at a node that only deactivated particles
+        reach, both as for the mass.
 
         Parameters
         ----------
@@ -621,7 +625,8 @@ class MPMDiscreteSystem(DiscreteSystem):
         """Assemble a lumped coefficient of the particles (their mass or their damping), chunk by chunk
         (:func:`~edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk`). A coefficient of a node at or below
         :data:`~edelweissmeshfree.models.mpmdiscretesystem.COEFFICIENT_AT_ROUND_OFF` of the largest one of its field is
-        zero: field by field, since the coefficients of two fields (a mass and a micro-inertia) are of other units.
+        zero: field by field, since the coefficients of two fields (a mass and a micro-inertia) are of other units. So
+        is one of a nonlocal field at a node that only deactivated particles reach (:meth:`_dofsHeldByDeactivation`).
 
         Parameters
         ----------
@@ -648,8 +653,61 @@ class MPMDiscreteSystem(DiscreteSystem):
             if ofTheField.size:
                 ofTheField[ofTheField <= COEFFICIENT_AT_ROUND_OFF * np.max(ofTheField)] = 0.0
                 values[indices] = ofTheField
+        values[self._dofsHeldByDeactivation(forEachChunk)] = 0.0
 
         return coefficient
+
+    def _dofsHeldByDeactivation(self, forEachChunk: Callable[[list, Callable], list]) -> np.ndarray:
+        """The degrees of freedom of the nonlocal fields at the nodes that only deactivated particles reach, where
+        ``NED`` does not integrate the field: without an inertia and a damping, a degree of freedom has no increment.
+
+        A deactivated particle stays in the averaging of its nonlocal fields for the active particles around it. No
+        active particle reads the field at a node that only deactivated particles reach. Such a node can have a
+        stiffness of the averaging but hardly any inertia and damping, and would then set the critical time step of the
+        whole model. The nodes are found anew for every assembly: the field is integrated again where an active particle
+        reaches the node. The motion of the deactivated particles is not affected: they have no stiffness of it.
+        A finite element whose nonlocal field is tied to deactivated particles is tied to the value the field had when
+        its nodes were held. A field that no active particle has is not held: ``NED`` refuses a field without any
+        inertia or damping.
+
+        Held is every field that is not a motion (:func:`~edelweissfe.config.phenomena.getInertiaKind`): with the
+        particles there are, these are the nonlocal fields. A particle with a field that is transported through
+        deactivated particles as well, e.g. a temperature, would need a rule of its own.
+
+        Parameters
+        ----------
+        forEachChunk
+            The solver's loop over chunks of independent entities.
+
+        Returns
+        -------
+        np.ndarray
+            True for every such degree of freedom, a vector of the numbering.
+        """
+
+        held = np.zeros(self.numbering.nDof, dtype=bool)
+
+        def isAnyDeactivated(particlesOfChunk) -> bool:
+            return any(particle.deactivated for particle in particlesOfChunk)
+
+        if not any(forEachChunk(self.particles, isAnyDeactivated)):
+            return held
+
+        reachedByActiveParticles = np.zeros(self.numbering.nDof, dtype=bool)
+
+        def markTheNodesOfActiveParticles(particlesOfChunk):
+            # the particles of two chunks can share a node: both write the same value, in any order
+            active = [particle for particle in particlesOfChunk if not particle.deactivated]
+            for dofs in self.locations.ofEntities(active):
+                reachedByActiveParticles[dofs] = True
+
+        forEachChunk(self.particles, markTheNodesOfActiveParticles)
+
+        for field, indices in self.numbering.idcsOfFieldsInDofVector.items():
+            isNonlocal = getInertiaKind(field) == "non-mechanical"
+            if isNonlocal and reachedByActiveParticles[indices].any():
+                held[indices] = ~reachedByActiveParticles[indices]
+        return held
 
     def criticalTimeStepOfEntitiesWithOwnInertia(
         self,

@@ -40,12 +40,14 @@ follows the strain.
   on the nonlocal field: two 1x1 blocks (a viscosity alone) or one 2x2 block (a micro-inertia).
 * Deactivated particles (:mod:`~edelweissmeshfree.particles.deactivation`) take part in the critical time step with the
   averaging of their nonlocal field only, and a bar half of whose particles are deactivated is integrated with an
-  internal force that sums to zero, as the momentum requires, while its deactivated particles keep their shape.
+  internal force that sums to zero, as the momentum requires, while its deactivated particles keep their shape. The
+  nonlocal field is not integrated at the nodes that only deactivated particles reach.
 """
 
 import numpy as np
 import pytest
 from edelweissfe.journal.journal import Journal
+from edelweissfe.points.node import Node
 from edelweissfe.solvers.base.conservationchecks import linearMomentum
 from edelweissfe.solvers.nonlinearexplicitdynamic import NED
 from edelweissfe.steps.adaptivestepforexplicitsimulations import (
@@ -88,6 +90,8 @@ from edelweissmeshfree.particles.marmot.marmotparticlewrapper import (
 #: The side of a particle, and the number of particles across and along the bar.
 PARTICLE_SIZE = 10.0
 N_ACROSS, N_ALONG = 3, 6
+#: The support radius of the kernel functions, in sides of a particle.
+SUPPORT_SCALING = 2.4
 #: The stretching rate of the initial velocity, small enough that the bar stays elastic.
 STRETCHING_RATE = 4.0
 
@@ -108,8 +112,13 @@ def _properties(microInertia: float, viscosity: float) -> np.ndarray:
     )
 
 
-def _bar(journal: Journal, microInertia: float, viscosity: float) -> MPMModel:
-    """The bar along z, centered at z = 0, with the initial velocity of a uniform stretching along z."""
+def _bar(
+    journal: Journal, microInertia: float, viscosity: float, overlapOfANodeAboveTheBar: float | None = None
+) -> MPMModel:
+    """The bar along z, centered at z = 0, with the initial velocity of a uniform stretching along z. With
+    ``overlapOfANodeAboveTheBar``, one more node lies above the bar, so far that its support reaches beyond the centers
+    of the uppermost particles by this length only. No particle belongs to this node, so the nodes then stay in place
+    instead of moving with the particles."""
 
     dimension = 3
     model = MPMModel(dimension)
@@ -142,15 +151,26 @@ def _bar(journal: Journal, microInertia: float, viscosity: float) -> MPMModel:
         return MarmotMeshfreeKernelFunctionWrapper(node, "BSplineBoxed", supportRadius=supportSize, continuityOrder=3)
 
     generateKernelMatchingToParticle(
-        model, journal, kernelFunctionFactory, model.particleSets["bar_all"], supportScalingFactor=2.4
+        model, journal, kernelFunctionFactory, model.particleSets["bar_all"], supportScalingFactor=SUPPORT_SCALING
     )
+    if overlapOfANodeAboveTheBar is not None:
+        supportRadius = SUPPORT_SCALING * PARTICLE_SIZE
+        centersOfTheUppermostParticles = (length - PARTICLE_SIZE) / 2
+        label = max(model.nodes) + 1
+        node = Node(
+            label, np.array([0.0, 0.0, centersOfTheUppermostParticles + supportRadius - overlapOfANodeAboveTheBar])
+        )
+        model.nodes[label] = node
+        model.meshfreeKernelFunctions[label] = kernelFunctionFactory(node, supportRadius)
 
     particleKernelDomain = ParticleKernelDomain(
         list(model.particles.values()), list(model.meshfreeKernelFunctions.values())
     )
     model.particleKernelDomains["bar"] = particleKernelDomain
     model.particleManagers.append(
-        KDBinOrganizedParticleManager(particleKernelDomain, dimension, journal, bondParticlesToKernelFunctions=True)
+        KDBinOrganizedParticleManager(
+            particleKernelDomain, dimension, journal, bondParticlesToKernelFunctions=overlapOfANodeAboveTheBar is None
+        )
     )
     model.prepareYourself(journal)
 
@@ -403,8 +423,9 @@ def _upperHalf(model: MPMModel) -> list:
 
 def test_deactivated_particles_take_part_in_the_critical_time_step_of_the_nonlocal_field():
     """A deactivated particle describes the stiffness of the nonlocal averaging alone, not one of its motion:
-    deactivating half of the bar, and then the other half, can only raise the estimate of the critical time step, which
-    stays finite, the one of the nonlocal field."""
+    deactivating half of the bar, or all of it, can only raise the estimate of the critical time step, which stays
+    finite, the one of the nonlocal field. Deactivating the other half as well can lower it again: with no active
+    particle left, the nonlocal field is integrated at all its nodes."""
 
     # after a few increments: a particle has the nonlocal radius of its last material evaluation
     model, _ = runBar(**WITH_MICRO_INERTIA, courantNumber=0.5, nIncrements=3)
@@ -420,8 +441,125 @@ def test_deactivated_particles_take_part_in_the_critical_time_step_of_the_nonloc
     allDeactivated = estimateOfTheSystem(system).value
 
     assert np.isfinite(allActive)
-    assert allActive <= halfDeactivated <= allDeactivated
-    assert np.isfinite(allDeactivated)
+    assert allActive <= halfDeactivated < np.inf
+    assert allActive <= allDeactivated < np.inf
+
+
+def _dofsReachedByActiveParticles(system) -> np.ndarray:
+    """True for the degrees of freedom of the nodes that an active particle reaches."""
+
+    reached = np.zeros(system.numbering.nDof, dtype=bool)
+    for particle in system.particles:
+        if not particle.deactivated:
+            reached[np.asarray(system.locations[particle])] = True
+    return reached
+
+
+def _lumpedInertiaAndDamping(system) -> list[np.ndarray]:
+    """The lumped inertia and the lumped damping of all fields."""
+
+    return [
+        np.array(system.assembleLumpedMassOfEntitiesWithOwnInertia(serially)),
+        np.array(system.assembleLumpedDampingOfEntitiesWithOwnInertia(serially)),
+    ]
+
+
+def _barWithItsUpperHalfDeactivated(nonlocalField: dict):
+    """The bar after a few increments, its upper half then deactivated.
+
+    Returns
+    -------
+    tuple[MPMModel, NED, list, np.ndarray]
+        The model, the solver, the lumped inertia and damping before the deactivation, and True for the degrees of
+        freedom of the nonlocal field that only deactivated particles reach.
+    """
+
+    model, solver = runBar(**nonlocalField, courantNumber=0.5, nIncrements=3)
+    model.updateConnectivity()
+    system = model.buildDiscreteSystem()
+    allActive = _lumpedInertiaAndDamping(system)
+    for particle in _upperHalf(model):
+        particle.deactivate()
+
+    return model, solver, allActive, _dofsOfTheNonlocalField(system) & ~_dofsReachedByActiveParticles(system)
+
+
+def _dofsOfTheNonlocalField(system) -> np.ndarray:
+    """True for the degrees of freedom of the nonlocal field."""
+
+    ofTheField = np.zeros(system.numbering.nDof, dtype=bool)
+    ofTheField[system.numbering.idcsOfFieldsInDofVector["strain symmetric"]] = True
+    return ofTheField
+
+
+BOTH_NONLOCAL_SCHEMES = pytest.mark.parametrize(
+    "nonlocalField", [WITH_MICRO_INERTIA, VISCOSITY_ONLY], ids=["micro-inertia", "viscosity only"]
+)
+
+
+@BOTH_NONLOCAL_SCHEMES
+def test_the_nonlocal_field_has_no_inertia_and_damping_at_nodes_that_only_deactivated_particles_reach(nonlocalField):
+    """All other lumped coefficients, with the mass of the displacement, are what they were."""
+
+    model, _, allActive, held = _barWithItsUpperHalfDeactivated(nonlocalField)
+    assert np.any(allActive[1][held] > 0.0)
+
+    for before, after in zip(allActive, _lumpedInertiaAndDamping(model.buildDiscreteSystem())):
+        np.testing.assert_array_equal(after[held], 0.0)
+        np.testing.assert_array_equal(after[~held], before[~held])
+
+
+@BOTH_NONLOCAL_SCHEMES
+def test_the_nonlocal_field_does_not_change_at_nodes_that_only_deactivated_particles_reach(nonlocalField):
+    """An increment of the solver changes the nonlocal field at the other nodes only."""
+
+    model, solver, _, _ = _barWithItsUpperHalfDeactivated(nonlocalField)
+    _solveBar(model, Journal(verbose=False), solver, 3)
+
+    system = solver.system
+    increment = system.locations.constructDofVector()
+    increment[:] = 0.0
+    system.numbering.writeNodeFieldToDofVector(
+        increment, model.nodeFields["strain symmetric"], "dU", system.incrementalNodes
+    )
+    ofTheField, reached = _dofsOfTheNonlocalField(system), _dofsReachedByActiveParticles(system)
+    assert np.any(ofTheField & ~reached)
+    np.testing.assert_array_equal(np.asarray(increment)[ofTheField & ~reached], 0.0)
+    assert np.any(np.asarray(increment)[ofTheField & reached] != 0.0)
+
+
+@BOTH_NONLOCAL_SCHEMES
+def test_the_nonlocal_field_is_integrated_again_once_an_active_particle_reaches_the_node(nonlocalField):
+    """The inertia, if the field has one, and the damping are back at every node that had them before."""
+
+    model, _, allActive, held = _barWithItsUpperHalfDeactivated(nonlocalField)
+
+    active = next(particle for particle in model.particles.values() if not particle.deactivated)
+    active.assignKernelFunctions(list(model.meshfreeKernelFunctions.values()))
+
+    for before, after in zip(allActive, _lumpedInertiaAndDamping(model.buildDiscreteSystem())):
+        assert np.all(after[held & (before > 0.0)] > 0.0)
+
+
+@BOTH_NONLOCAL_SCHEMES
+def test_a_node_that_deactivated_particles_hardly_cover_does_not_limit_the_time_step(nonlocalField):
+    """The support of one more node above the bar ends just beyond the centers of its uppermost particles: their upper
+    faces lie in it, so the averaging has a stiffness at the node, but the inertia and the damping, lumped at the
+    centers, almost vanish. With these particles active, the node sets the critical time step of the bar. With them
+    deactivated, the node is not integrated, and the critical time step is that of the bar without it."""
+
+    def criticalTimeStep(deactivated: bool, **nodeAboveTheBar) -> float:
+        model = _bar(Journal(verbose=False), **nonlocalField, **nodeAboveTheBar)
+        _solveBar(model, Journal(verbose=False), NED({}, Journal(verbose=False), **{"courant-number": 0.5}), 1)
+        for particle in _upperHalf(model):
+            if deactivated:
+                particle.deactivate()
+        model.updateConnectivity()
+        return estimateOfTheSystem(model.buildDiscreteSystem()).value
+
+    overlap = 0.01 * PARTICLE_SIZE
+    assert criticalTimeStep(False, overlapOfANodeAboveTheBar=overlap) < 0.1 * criticalTimeStep(False)
+    assert criticalTimeStep(True, overlapOfANodeAboveTheBar=overlap) > 0.9 * criticalTimeStep(True)
 
 
 class _SolverRecordingTheInternalForce(NED):

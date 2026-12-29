@@ -44,13 +44,36 @@ with the nodes, without a stress. It
 - stays in the averaging of the nonlocal fields of a gradient-enhanced particle, with the local field it had: without
   it, the nonlocal field would fall in the particles around it, and with it a damage that follows the field;
 - keeps its mass (its lumped inertia, damping and momentum are those of an active particle);
-- computes no stress and calls its material no more: it adds no force on the displacement, and it takes part in the critical
-  time step with the nonlocal averaging only. A strongly stretched particle that reaches nodes hardly any other
-  particle covers can limit the time step that way (see Marmot's page, ``describeStiffness``);
+- computes no stress and calls its material no more: it adds no force on the displacement, and it takes part in the
+  critical time step with the nonlocal averaging only, and only at the nodes that an active particle reaches as well;
 - moves rigidly with the increment at its center, keeping its shape (its deformation gradient stays as it was), so it
   cannot turn inside out;
 - moves its own points (vertices, points on its faces) with its center, so that a support or a contact on them still
   acts on it, conservatively.
+
+**Nodes that only deactivated particles reach.** No active particle reads the nonlocal fields there, e.g. in the debris
+of a perforation. ``NED`` does not integrate them at these nodes: the discrete system gives such a node no inertia and no
+damping of its nonlocal fields
+(:meth:`~edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia`), so
+their increment is zero until an active particle reaches the node. Exception: if no active particle has the field any
+more, it is integrated at all its nodes, since ``NED`` refuses a field without any inertia or damping. The displacement
+of these nodes is integrated as everywhere: the particles keep their mass and move on.
+
+The reason is the time step. At a node :math:`A`, the averaging of a nonlocal field has the stiffness and the damping
+
+.. math::
+
+    K_{AA} = \\sum_p \\left( T_A N_A + c\\, \\nabla T_A \\cdot \\nabla N_A \\right) V_{0,p} , \\qquad
+    C_A = \\sum_p \\eta\\, T_A(\\boldsymbol{x}_p)\\, V_{0,p} ,
+
+with the square :math:`c` of the nonlocal radius and the viscosity :math:`\\eta`. Forward Euler allows at most
+:math:`\\Delta t = 2\\, C_A / K_{AA}`, and the central differences of a field with the micro-inertia :math:`m_A` at most
+:math:`2 \\sqrt{m_A / K_{AA}}`. The damping and the inertia are lumped with the test function at the center of the
+particle, but the gradients are smoothed over its faces. If the support of the node covers a face and hardly the center,
+:math:`T_A(\\boldsymbol{x}_p) \\to 0` while :math:`\\nabla T_A` stays, and :math:`\\Delta t \\to 0`: one deactivated,
+strongly stretched particle would slow down the whole analysis, for a field that nothing reads. A node that an active
+particle reaches as well is integrated, so it can still limit the time step if all its particles hardly cover it (see
+Marmot's page, ``describeStiffness``).
 
 What a deactivated particle does is Marmot's: `Deactivated Particles
 <https://materialmodelingtoolbox.github.io/Marmot/pages/features/particledeactivation.html>`_. When a particle is
