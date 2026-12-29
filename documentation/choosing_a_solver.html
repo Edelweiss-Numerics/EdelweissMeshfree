@@ -168,10 +168,15 @@ the solver option <code class="docutils literal notranslate"><span class="pre">a
 start of every step, so they carry no inertia, whatever they were given before. So does the explicit dynamic solver
 <code class="docutils literal notranslate"><span class="pre">NED</span></code>, which integrates the inertia at the nodes: the tangent it may ask a particle for holds no inertia of the
 Newmark scheme of an implicit dynamic step before it.</p>
-<p>Particles stabilized by V-NSNI (<code class="docutils literal notranslate"><span class="pre">...xVNSNI/...</span></code>) need the property <code class="docutils literal notranslate"><span class="pre">NSNI</span> <span class="pre">relaxation</span> <span class="pre">time</span></code> in an implicit solver and
-are refused without it. Their stabilization is a damping, and its default time, that of a wave through the particle, is
-made for <code class="docutils literal notranslate"><span class="pre">NED</span></code>: against the loading time of an implicit step it is so short that it would hardly stabilize the
-particles. For a loading that moves with the velocity <span class="math notranslate nohighlight">\(v\)</span>, take</p>
+<p>Particles stabilized by V-NSNI (<code class="docutils literal notranslate"><span class="pre">...xVNSNI/...</span></code>) need two properties in an implicit solver and are refused without
+them. Their stabilization is a damping, and the defaults are made for <code class="docutils literal notranslate"><span class="pre">NED</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">NSNI</span> <span class="pre">current</span> <span class="pre">tangent</span></code> sets the state of the material tangent they are damped with: 1 for the current state, the
+default, or 0 for the last accepted state. Set it to 0 in an implicit solver: with the current tangent, the force jumps
+between loading and unloading, and Newton’s method may not converge. A property stays as it was set: before a <code class="docutils literal notranslate"><span class="pre">NED</span></code>
+step that follows implicit steps, set it back to 1, and choose the relaxation time for that step.</p>
+<p><code class="docutils literal notranslate"><span class="pre">NSNI</span> <span class="pre">relaxation</span> <span class="pre">time</span></code> sets the time of the damping. Its default, that of a wave through the particle, is so short
+against the loading time of an implicit step that it would hardly stabilize the particles. For a loading that moves
+with the velocity <span class="math notranslate nohighlight">\(v\)</span>, take</p>
 <div class="math notranslate nohighlight">
 \[\theta = \kappa\,\frac{f}{E}\,\frac{\ell}{v} , \qquad \kappa \approx 1 ,\]</div>
 <p>with the strength <span class="math notranslate nohighlight">\(f\)</span> and Young’s modulus <span class="math notranslate nohighlight">\(E\)</span> of the material and the width <span class="math notranslate nohighlight">\(\ell\)</span> of the zone in
@@ -181,6 +186,7 @@ material whose threshold is a strain, this strain takes the place of <span class
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">relaxationTime</span> <span class="o">=</span> <span class="n">strength</span> <span class="o">/</span> <span class="n">youngsModulus</span> <span class="o">*</span> <span class="n">localizationWidth</span> <span class="o">/</span> <span class="n">loadingVelocity</span>
 <span class="k">for</span> <span class="n">particle</span> <span class="ow">in</span> <span class="n">model</span><span class="o">.</span><span class="n">particles</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
     <span class="n">particle</span><span class="o">.</span><span class="n">setProperty</span><span class="p">(</span><span class="s2">"NSNI relaxation time"</span><span class="p">,</span> <span class="n">relaxationTime</span><span class="p">)</span>
+    <span class="n">particle</span><span class="o">.</span><span class="n">setProperty</span><span class="p">(</span><span class="s2">"NSNI current tangent"</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span>
 </pre></div>
 </div>
 <p>The formula is made for materials that soften, where the deformation localizes. For a body that stays elastic, any time
@@ -476,7 +482,9 @@ second gradients of its shape functions and with them the damping grow without b
 accordingly: choose a support wide enough for the stretch. The stiffness is that of a zero increment over a unit time
 increment: a rate-independent material does not depend on the time increment, but for a rate-dependent one, e.g. with a
 Duvaut-Lions viscosity, it is the stiffness relaxed over that time, softer than the response within an explicit
-increment, and the estimate may be too large; take a smaller <code class="docutils literal notranslate"><span class="pre">courant-number</span></code> there.</p>
+increment, and the estimate may be too large; take a smaller <code class="docutils literal notranslate"><span class="pre">courant-number</span></code> there. The damping of
+V-NSNI particles is estimated as well. With the default of <code class="docutils literal notranslate"><span class="pre">NSNI</span> <span class="pre">current</span> <span class="pre">tangent</span></code>, 1, an increment is damped with the
+material tangent of its current state, which is not known before: the estimate takes that of a zero increment.</p>
 <p>A penalty constraint on the particles – a support (<code class="docutils literal notranslate"><span class="pre">ParticlePenaltyWeakDirichlet</span></code>), a Cartesian boundary or a
 contact with an analytical surface held by a penalty, a contact of points on their faces with finite elements or with
 a rigid body, or a tie of such points to finite elements, the one whose springs act along every axis
