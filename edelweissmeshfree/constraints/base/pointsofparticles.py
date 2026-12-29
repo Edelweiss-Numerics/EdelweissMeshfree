@@ -206,7 +206,7 @@ def interpolationMatrixOfPoints(
 ) -> scipy.sparse.csr_matrix:
     """The interpolation vectors of points of particles, as the rows of one matrix :math:`I_{pB}`: times values at the
     nodes, it gives the values at the points; its transpose times forces on the points gives the forces on the nodes.
-    The vectors are evaluated in parallel.
+    The rows are evaluated in parallel, chunk by chunk of points.
 
     Parameters
     ----------
@@ -232,16 +232,19 @@ def interpolationMatrixOfPoints(
     if not particlesOfPoints:
         return scipy.sparse.csr_matrix((0, nNodes))
 
-    def vectorsOfChunk(particlesWithPoints) -> list[np.ndarray]:
-        return [interpolationVectorAtPointOf(particle, x).ravel() for particle, x in particlesWithPoints]
+    def rowsOfChunk(points) -> tuple[np.ndarray, np.ndarray, list[int]]:
+        vectors = [interpolationVectorAtPointOf(particle, x).ravel() for particle, x, _ in points]
+        return (
+            np.concatenate(vectors),
+            np.concatenate([localNodes for _, _, localNodes in points]),
+            [len(vector) for vector in vectors],
+        )
 
-    vectorsOfChunks = mapChunksInParallel(list(zip(particlesOfPoints, coordinates)), vectorsOfChunk)
-    vectors = [vector for ofChunk in vectorsOfChunks for vector in ofChunk]
+    rowsOfChunks = mapChunksInParallel(list(zip(particlesOfPoints, coordinates, localNodesOfPoints)), rowsOfChunk)
     # compressed sparse rows: the values row by row, the column (the node) of each value, and where each row starts
-    startsOfRows = np.cumsum([0, *(len(vector) for vector in vectors)])
-    return scipy.sparse.csr_matrix(
-        (np.concatenate(vectors), np.concatenate(localNodesOfPoints), startsOfRows), shape=(len(vectors), nNodes)
-    )
+    values, columns, lengthsOfRows = (np.concatenate(ofChunks) for ofChunks in zip(*rowsOfChunks))
+    startsOfRows = np.concatenate(([0], np.cumsum(lengthsOfRows)))
+    return scipy.sparse.csr_matrix((values, columns, startsOfRows), shape=(len(particlesOfPoints), nNodes))
 
 
 class PointsOfParticles:
@@ -285,10 +288,21 @@ class PointsOfParticles:
         #: The nodes of the kernel functions of all particles, ordered by their labels, as of the last
         #: :meth:`updateNodes`: the block of the constraint.
         self.nodes = []
-        #: Per particle, its kernel functions as of the last :meth:`updateNodes`, and where their nodes sit in
-        #: :attr:`nodes`.
-        self._kernelFunctionsOfParticle = []
-        self._localNodesOfParticle = []
+        #: Per particle, its kernel functions as of the last :meth:`updateNodes`.
+        self._kernelFunctionsOfParticle = [[] for _ in self.particles]
+        #: Every node a particle has reached so far, with its number in the order in which they were reached. This number
+        #: stays when the block changes, so that only the particles with other kernel functions are looked at again.
+        self._numberOfReachedNode = {}
+        #: The labels of these nodes, by their number.
+        self._labelsOfReachedNodes = np.empty(0, dtype=np.int64)
+        #: Per particle, the numbers of the nodes of its kernel functions.
+        self._reachedNodesOfParticle = [np.empty(0, dtype=np.intp) for _ in self.particles]
+        #: The numbers of the nodes of the block, in the order of :attr:`nodes`.
+        self._reachedNodesOfTheBlock = np.empty(0, dtype=np.intp)
+        #: Where the nodes of the kernel functions sit in :attr:`nodes`, particle after particle, and where each particle
+        #: starts, with the end of the last one.
+        self._localNodes = np.empty(0, dtype=np.intp)
+        self._startOfParticle = [0] * (len(self.particles) + 1)
 
     def coordinates(self) -> np.ndarray:
         """The points of all particles, where they are now.
@@ -309,8 +323,9 @@ class PointsOfParticles:
         return np.concatenate(mapChunksInParallel(self.particles, coordinatesOfChunk)).reshape((-1, self._dimension))
 
     def updateNodes(self) -> bool:
-        """Collect the nodes of the kernel functions of the particles, after the particles have moved. If all particles
-        still have the kernel functions of the last update, there is nothing to collect.
+        """Collect the nodes of the kernel functions of the particles, after the particles have moved. Only the particles
+        that have other kernel functions than at the last update name their nodes again; if there are none, there is
+        nothing to collect.
 
         Returns
         -------
@@ -319,20 +334,45 @@ class PointsOfParticles:
         """
 
         kernelFunctionsOfParticle = [particle.kernelFunctions for particle in self.particles]
-        if kernelFunctionsOfParticle == self._kernelFunctionsOfParticle:
-            return False
+        changedParticles = [
+            i
+            for i, (now, before) in enumerate(zip(kernelFunctionsOfParticle, self._kernelFunctionsOfParticle))
+            if now is not before and now != before
+        ]
         self._kernelFunctionsOfParticle = kernelFunctionsOfParticle
+        if not changedParticles:
+            return False
 
-        # Ordered by label, the nodes, and with them the numbering of the model, do not depend on the order of the
-        # particles.
-        reachedNodes = {kernelFunction.node for kfs in kernelFunctionsOfParticle for kernelFunction in kfs}
-        nodes = sorted(reachedNodes, key=lambda node: node.label)
-        self._localNodesOfParticle = locateTheNodesOfParticles(
-            kernelFunctionsOfParticle, {node: index for index, node in enumerate(nodes)}
+        reachedNodesOfChanged = locateTheNodesOfParticles(
+            [kernelFunctionsOfParticle[i] for i in changedParticles], self._numberOfReachedNode
         )
-        haveChanged = nodes != self.nodes
-        self.nodes = nodes
-        return haveChanged
+        for i, reachedNodes in zip(changedParticles, reachedNodesOfChanged):
+            self._reachedNodesOfParticle[i] = reachedNodes
+        if len(self._numberOfReachedNode) > len(self._labelsOfReachedNodes):
+            self._labelsOfReachedNodes = np.array([node.label for node in self._numberOfReachedNode], dtype=np.int64)
+
+        # The block: the nodes that a particle reaches now. Ordered by label, the nodes, and with them the numbering of
+        # the model, do not depend on the order of the particles.
+        reachedNodes = np.concatenate(self._reachedNodesOfParticle)
+        isInTheBlock = np.zeros(len(self._numberOfReachedNode), dtype=bool)
+        isInTheBlock[reachedNodes] = True
+        nodesOfTheBlock = np.flatnonzero(isInTheBlock)
+        nodesOfTheBlock = nodesOfTheBlock[np.argsort(self._labelsOfReachedNodes[nodesOfTheBlock])]
+
+        localIndexOfReachedNode = np.empty(len(self._numberOfReachedNode), dtype=np.intp)
+        localIndexOfReachedNode[nodesOfTheBlock] = np.arange(len(nodesOfTheBlock))
+        self._localNodes = localIndexOfReachedNode[reachedNodes]
+        self._startOfParticle = [
+            0,
+            *np.cumsum([len(ofParticle) for ofParticle in self._reachedNodesOfParticle]).tolist(),
+        ]
+
+        if np.array_equal(nodesOfTheBlock, self._reachedNodesOfTheBlock):
+            return False
+        self._reachedNodesOfTheBlock = nodesOfTheBlock
+        nodes = list(self._numberOfReachedNode)
+        self.nodes = [nodes[number] for number in nodesOfTheBlock]
+        return True
 
     def interpolationMatrix(
         self,
@@ -357,11 +397,12 @@ class PointsOfParticles:
             The matrix, one row per index, one column per node of :attr:`nodes`.
         """
 
-        particleOfPoint = [index // self.nPointsPerParticle for index in pointIndices]
+        particleOfPoint = (np.asarray(pointIndices) // self.nPointsPerParticle).tolist()
+        start = self._startOfParticle
         return interpolationMatrixOfPoints(
             [self.particles[i] for i in particleOfPoint],
             coordinates[pointIndices],
-            [self._localNodesOfParticle[i] for i in particleOfPoint],
+            [self._localNodes[start[i] : start[i + 1]] for i in particleOfPoint],
             len(self.nodes),
             interpolationVectorAtPointOf,
         )

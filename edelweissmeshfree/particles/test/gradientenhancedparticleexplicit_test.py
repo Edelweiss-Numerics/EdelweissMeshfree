@@ -264,3 +264,37 @@ def test_a_particle_deactivation_needs_particles():
 
     with pytest.raises(ValueError, match="no particle"):
         ParticleDeactivation("none", [], "velocity", 1.0)
+
+
+def test_a_particle_prepares_itself_from_its_accepted_state():
+    """Preparing a particle discards the trial state of an attempt that was not accepted. After an accepted increment
+    there is nothing to discard, and the particle stays as it is: its state, its geometry and its next increment are
+    those of a particle brought to the accepted state from the state alone."""
+
+    particle, fromTheState = _particle(), _particle()
+    nDof = particle.nDof
+    trial = 1e-4 * np.cos(np.arange(nDof))
+    _advanced(particle, 1e-4 * np.sin(np.arange(nDof)))
+    fromTheState.readRestartData(np.array(particle.getRestartData()))
+
+    def assertEqual():
+        np.testing.assert_array_equal(particle._stateVarsTemp, fromTheState._stateVarsTemp)
+        np.testing.assert_array_equal(particle.getVertexCoordinates(), fromTheState.getVertexCoordinates())
+        np.testing.assert_array_equal(particle.getCenterCoordinates(), fromTheState.getCenterCoordinates())
+
+    particle.prepareYourself(1.0, 0.0)
+    assertEqual()
+
+    particle.updatePhysicsExplicit(trial, 2.0, 1.0)
+    assert np.any(np.asarray(particle._stateVarsTemp) != np.asarray(particle._stateVars))
+    particle.prepareYourself(1.0, 0.0)
+    assertEqual()
+
+    forces = np.zeros(nDof), np.zeros(nDof)
+    for ofTheTwo, force in zip((particle, fromTheState), forces):
+        _advanced(ofTheTwo, trial)
+        ofTheTwo.prepareYourself(2.0, 0.0)
+        ofTheTwo.updateShapeFunctions()
+        ofTheTwo.computePhysicsKernelsExplicit(force)
+    assertEqual()
+    np.testing.assert_array_equal(*forces)

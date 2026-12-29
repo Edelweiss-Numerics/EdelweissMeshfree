@@ -181,10 +181,12 @@ cdef class MarmotParticleWrapper:
 
         cdef double[::1] _value = np.array(value, dtype=np.float64).reshape((1,))
 
+        self._isAtTheAcceptedState = False  # Marmot may derive something else from the state with another property
         self._marmotParticle.setProperty(propertyName.encode('utf-8'), &_value[0])
 
     def setProperties(self, double[::1] properties):
         """Set a list of properties of the particle."""
+        self._isAtTheAcceptedState = False  # as for a single property
         self._marmotParticle.setProperties(&properties[0], len(properties))
 
 
@@ -336,6 +338,9 @@ cdef class MarmotParticleWrapper:
         )
 
     cpdef void _initializeStateVarsTemp(self, ) nogil:
+        """Start a change of the state from the accepted one: until it is accepted, the particle is not at its accepted
+        state."""
+        self._isAtTheAcceptedState = False
         self._stateVarsTemp[:] = self._stateVars
 
     def computeBodyLoad(self,
@@ -419,13 +424,21 @@ cdef class MarmotParticleWrapper:
             self._marmotParticle.updateShapeFunctions()
 
     def prepareYourself(self, timeTotal: float, dTime: float):
+        """Bring the particle to its accepted state; see
+        :meth:`edelweissmeshfree.particles.base.baseparticle.BaseParticle.prepareYourself`. A particle that is there, as
+        after every accepted increment, stays as it is."""
+
+        if self._isAtTheAcceptedState:
+            return
         self._stateVarsTemp[:] = self._stateVars
         self._marmotParticle.acceptStateAndPosition() # this is to set the state of the particle to "ready"
         self._stateVarsTemp[:] = self._stateVars
+        self._isAtTheAcceptedState = True
 
     def acceptStateAndPosition(self,):
         self._marmotParticle.acceptStateAndPosition() # this is to set the state of the particle to "ready"
         self._stateVars[:] = self._stateVarsTemp
+        self._isAtTheAcceptedState = True
 
     def initializeYourself(self):
         self._stateVarsTemp[:] = self._stateVars
@@ -557,6 +570,7 @@ cdef class MarmotParticleWrapper:
         from its state, and is brought to it as at the start of an increment (see :meth:`prepareYourself`)."""
 
         np.asarray(self._stateVars)[:] = data[:]
+        self._isAtTheAcceptedState = False
         self.prepareYourself(0.0, 0.0)
 
     @property

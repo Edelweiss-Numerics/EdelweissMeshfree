@@ -45,7 +45,10 @@ from edelweissfe.config.phenomena import getInertiaKind
 from edelweissfe.models.discretesystem import DiscreteSystem
 from edelweissfe.numerics.chunkwiseassembly import assembleChunkByChunk
 from edelweissfe.numerics.dofvector import DofVector
-from edelweissfe.numerics.parallelizationutilities import forEachSliceInParallel
+from edelweissfe.numerics.parallelizationutilities import (
+    floatsOfThisThread,
+    forEachSliceInParallel,
+)
 from edelweissfe.sets.nodeset import NodeSet
 from edelweissfe.solvers.base.criticaltimestep import CriticalTimeStepEstimateOfTheDofs
 from edelweissfe.timesteppers.timestep import TimeStep
@@ -371,7 +374,8 @@ class MPMDiscreteSystem(DiscreteSystem):
         def advance(particles):
             # what all threads share is taken once per chunk, not once per particle: see the page "Parallelization" of
             # the documentation of EdelweissFE, "What all threads share"
-            increment, time, dT = dU.view(np.ndarray), timeStep.totalTime, timeStep.timeIncrement
+            increment = dU.view(np.ndarray)
+            time, dT = floatsOfThisThread(timeStep.totalTime, timeStep.timeIncrement)
             for particle, dofs in zip(particles, self.locations.ofEntities(particles)):
                 particle.updatePhysicsExplicit(increment[dofs], time, dT)
 
