@@ -134,9 +134,12 @@ the stiffness is that of an accepted state after the accept, where <code class="
 order, and these contracts are written down once, in Marmot’s documentation: <a class="reference external" href="https://materialmodelingtoolbox.github.io/Marmot/pages/features/meshfreeparticles.html#explicit-life-cycle-of-a-particle">the explicit life cycle of a particle</a>.</p>
 <p>A particle can be <strong>deactivated</strong> in an explicit analysis, e.g. once its material is fully damaged: it keeps its mass
 and moves with the nodes, rigidly, but it computes no stress and adds no force on the displacement. It stays in the
-averaging of its nonlocal fields, and takes part in the critical time step with that alone. A support or a contact on
-its vertices or faces still acts on it. A <code class="docutils literal notranslate"><span class="pre">ParticleDeactivation</span></code> in the model’s <code class="docutils literal notranslate"><span class="pre">particleDeactivations</span></code> decides
-when, with a criterion on a state of the particles, see below.</p>
+averaging of its nonlocal fields, and takes part in the critical time step with that alone. The nonlocal fields are not
+integrated at nodes that only deactivated particles reach, as long as an active particle has the field: their increment
+is zero there, so the nonlocal field of the debris stays as it is, and a finite element tied to it is tied to this
+value. A support or a contact on the vertices or faces of a deactivated particle still acts on it. A
+<code class="docutils literal notranslate"><span class="pre">ParticleDeactivation</span></code> in the model’s <code class="docutils literal notranslate"><span class="pre">particleDeactivations</span></code> decides when a particle is deactivated, with a
+criterion on a state of the particles, see below.</p>
 <section id="module-edelweissmeshfree.particles.base.baseparticle">
 <span id="baseparticle-class"></span><h2><code class="docutils literal notranslate"><span class="pre">BaseParticle</span></code> class<a class="headerlink" href="#module-edelweissmeshfree.particles.base.baseparticle" title="Link to this heading"></a></h2>
 <p>Together with meshfree kernel functions (<code class="xref py py-class docutils literal notranslate"><span class="pre">BaseMeshfreeKernelFunction</span></code>), particles represent the basic building blocks of a particle based method. They
@@ -1391,14 +1394,32 @@ with the nodes, without a stress. It</p>
 <li><p>stays in the averaging of the nonlocal fields of a gradient-enhanced particle, with the local field it had: without
 it, the nonlocal field would fall in the particles around it, and with it a damage that follows the field;</p></li>
 <li><p>keeps its mass (its lumped inertia, damping and momentum are those of an active particle);</p></li>
-<li><p>computes no stress and calls its material no more: it adds no force on the displacement, and it takes part in the critical
-time step with the nonlocal averaging only. A strongly stretched particle that reaches nodes hardly any other
-particle covers can limit the time step that way (see Marmot’s page, <code class="docutils literal notranslate"><span class="pre">describeStiffness</span></code>);</p></li>
+<li><p>computes no stress and calls its material no more: it adds no force on the displacement, and it takes part in the
+critical time step with the nonlocal averaging only, and only at the nodes that an active particle reaches as well;</p></li>
 <li><p>moves rigidly with the increment at its center, keeping its shape (its deformation gradient stays as it was), so it
 cannot turn inside out;</p></li>
 <li><p>moves its own points (vertices, points on its faces) with its center, so that a support or a contact on them still
 acts on it, conservatively.</p></li>
 </ul>
+<p><strong>Nodes that only deactivated particles reach.</strong> No active particle reads the nonlocal fields there, e.g. in the debris
+of a perforation. <code class="docutils literal notranslate"><span class="pre">NED</span></code> does not integrate them at these nodes: the discrete system gives such a node no inertia and no
+damping of its nonlocal fields
+(<a class="reference internal" href="models.html#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleLumpedMassOfEntitiesWithOwnInertia()</span></code></a>), so
+their increment is zero until an active particle reaches the node. Exception: if no active particle has the field any
+more, it is integrated at all its nodes, since <code class="docutils literal notranslate"><span class="pre">NED</span></code> refuses a field without any inertia or damping. The displacement
+of these nodes is integrated as everywhere: the particles keep their mass and move on.</p>
+<p>The reason is the time step. At a node <span class="math notranslate nohighlight">\(A\)</span>, the averaging of a nonlocal field has the stiffness and the damping</p>
+<div class="math notranslate nohighlight">
+\[K_{AA} = \sum_p \left( T_A N_A + c\, \nabla T_A \cdot \nabla N_A \right) V_{0,p} , \qquad
+C_A = \sum_p \eta\, T_A(\boldsymbol{x}_p)\, V_{0,p} ,\]</div>
+<p>with the square <span class="math notranslate nohighlight">\(c\)</span> of the nonlocal radius and the viscosity <span class="math notranslate nohighlight">\(\eta\)</span>. Forward Euler allows at most
+<span class="math notranslate nohighlight">\(\Delta t = 2\, C_A / K_{AA}\)</span>, and the central differences of a field with the micro-inertia <span class="math notranslate nohighlight">\(m_A\)</span> at most
+<span class="math notranslate nohighlight">\(2 \sqrt{m_A / K_{AA}}\)</span>. The damping and the inertia are lumped with the test function at the center of the
+particle, but the gradients are smoothed over its faces. If the support of the node covers a face and hardly the center,
+<span class="math notranslate nohighlight">\(T_A(\boldsymbol{x}_p) \to 0\)</span> while <span class="math notranslate nohighlight">\(\nabla T_A\)</span> stays, and <span class="math notranslate nohighlight">\(\Delta t \to 0\)</span>: one deactivated,
+strongly stretched particle would slow down the whole analysis, for a field that nothing reads. A node that an active
+particle reaches as well is integrated, so it can still limit the time step if all its particles hardly cover it (see
+Marmot’s page, <code class="docutils literal notranslate"><span class="pre">describeStiffness</span></code>).</p>
 <p>What a deactivated particle does is Marmot’s: <a class="reference external" href="https://materialmodelingtoolbox.github.io/Marmot/pages/features/particledeactivation.html">Deactivated Particles</a>. When a particle is
 deactivated is the model’s: a <a class="reference internal" href="#edelweissmeshfree.particles.deactivation.ParticleDeactivation" title="edelweissmeshfree.particles.deactivation.ParticleDeactivation"><code class="xref py py-class docutils literal notranslate"><span class="pre">ParticleDeactivation</span></code></a> in <a class="reference internal" href="models.html#edelweissmeshfree.models.mpmmodel.MPMModel.particleDeactivations" title="edelweissmeshfree.models.mpmmodel.MPMModel.particleDeactivations"><code class="xref py py-attr docutils literal notranslate"><span class="pre">particleDeactivations</span></code></a>
 deactivates the particles of a set once a state of theirs reaches a threshold, e.g. the damage of their material,

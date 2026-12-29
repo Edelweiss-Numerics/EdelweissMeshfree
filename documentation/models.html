@@ -1390,7 +1390,8 @@ It is summed chunk by chunk (<a class="reference external" href="https://edelwei
 it (<code class="docutils literal notranslate"><span class="pre">computeLumpedDamping</span></code>, e.g. <span class="math notranslate nohighlight">\(\eta\, V_{0,p}\, T_A(\boldsymbol{x}_p)\)</span> on a nonlocal field with
 the nonlocal viscosity <span class="math notranslate nohighlight">\(\eta\)</span>), summed over the particles; see
 <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleLumpedDampingOfEntitiesWithOwnInertia()</span></code></a>. Zero
-up to round-off is zero, as for the mass.</p>
+up to round-off is zero, and so is the damping of a nonlocal field at a node that only deactivated particles
+reach, both as for the mass.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>forEachChunk</strong> (<em>Callable</em><em>[</em><em>[</em><em>list</em><em>, </em><em>Callable</em><em>]</em><em>, </em><em>list</em><em>]</em>) – The solver’s loop over chunks of independent entities.</p>
@@ -1415,7 +1416,9 @@ assembly of this mass: the explicit dynamic solver <code class="docutils literal
 the mass of the nodes when it integrates the particles’ inertia there.</p>
 <p>A node carries inertia if its mass is positive beyond round-off, more than
 <a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.COEFFICIENT_AT_ROUND_OFF" title="edelweissmeshfree.models.mpmdiscretesystem.COEFFICIENT_AT_ROUND_OFF"><code class="xref py py-data docutils literal notranslate"><span class="pre">COEFFICIENT_AT_ROUND_OFF</span></code></a> of the largest one of its field;
-every other node gets zero, the mass of a node without inertia, which both solvers take as such.</p>
+every other node gets zero, the mass of a node without inertia, which both solvers take as such. A nonlocal
+field gets zero as well at a node that only deactivated particles reach: <code class="docutils literal notranslate"><span class="pre">NED</span></code> then does not integrate it
+there (<a class="reference internal" href="particles.html#module-edelweissmeshfree.particles.deactivation" title="edelweissmeshfree.particles.deactivation"><code class="xref py py-mod docutils literal notranslate"><span class="pre">deactivation</span></code></a>).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>forEachChunk</strong> (<em>Callable</em><em>[</em><em>[</em><em>list</em><em>, </em><em>Callable</em><em>]</em><em>, </em><em>list</em><em>]</em>) – The solver’s loop over chunks of independent entities: the particles are evaluated and summed in it.</p>

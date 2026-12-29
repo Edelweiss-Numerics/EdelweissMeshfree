@@ -116,6 +116,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.config.phenomena</span><span class="w"> </span><span class="kn">import</span> <span class="n">getInertiaKind</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.models.discretesystem</span><span class="w"> </span><span class="kn">import</span> <span class="n">DiscreteSystem</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.numerics.chunkwiseassembly</span><span class="w"> </span><span class="kn">import</span> <span class="n">assembleChunkByChunk</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.numerics.dofvector</span><span class="w"> </span><span class="kn">import</span> <span class="n">DofVector</span>
@@ -679,7 +680,9 @@
 
 <span class="sd">        A node carries inertia if its mass is positive beyond round-off, more than</span>
 <span class="sd">        :data:`~edelweissmeshfree.models.mpmdiscretesystem.COEFFICIENT_AT_ROUND_OFF` of the largest one of its field;</span>
-<span class="sd">        every other node gets zero, the mass of a node without inertia, which both solvers take as such.</span>
+<span class="sd">        every other node gets zero, the mass of a node without inertia, which both solvers take as such. A nonlocal</span>
+<span class="sd">        field gets zero as well at a node that only deactivated particles reach: ``NED`` then does not integrate it</span>
+<span class="sd">        there (:mod:`~edelweissmeshfree.particles.deactivation`).</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
@@ -708,7 +711,8 @@
 <span class="sd">        it (``computeLumpedDamping``, e.g. :math:`\\eta\\, V_{0,p}\\, T_A(\\boldsymbol{x}_p)` on a nonlocal field with</span>
 <span class="sd">        the nonlocal viscosity :math:`\\eta`), summed over the particles; see</span>
 <span class="sd">        :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia`. Zero</span>
-<span class="sd">        up to round-off is zero, as for the mass.</span>
+<span class="sd">        up to round-off is zero, and so is the damping of a nonlocal field at a node that only deactivated particles</span>
+<span class="sd">        reach, both as for the mass.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
@@ -734,7 +738,8 @@
 <span class="w">        </span><span class="sd">"""Assemble a lumped coefficient of the particles (their mass or their damping), chunk by chunk</span>
 <span class="sd">        (:func:`~edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk`). A coefficient of a node at or below</span>
 <span class="sd">        :data:`~edelweissmeshfree.models.mpmdiscretesystem.COEFFICIENT_AT_ROUND_OFF` of the largest one of its field is</span>
-<span class="sd">        zero: field by field, since the coefficients of two fields (a mass and a micro-inertia) are of other units.</span>
+<span class="sd">        zero: field by field, since the coefficients of two fields (a mass and a micro-inertia) are of other units. So</span>
+<span class="sd">        is one of a nonlocal field at a node that only deactivated particles reach (:meth:`_dofsHeldByDeactivation`).</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
@@ -761,8 +766,61 @@
             <span class="k">if</span> <span class="n">ofTheField</span><span class="o">.</span><span class="n">size</span><span class="p">:</span>
                 <span class="n">ofTheField</span><span class="p">[</span><span class="n">ofTheField</span> <span class="o">&lt;=</span> <span class="n">COEFFICIENT_AT_ROUND_OFF</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">ofTheField</span><span class="p">)]</span> <span class="o">=</span> <span class="mf">0.0</span>
                 <span class="n">values</span><span class="p">[</span><span class="n">indices</span><span class="p">]</span> <span class="o">=</span> <span class="n">ofTheField</span>
+        <span class="n">values</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_dofsHeldByDeactivation</span><span class="p">(</span><span class="n">forEachChunk</span><span class="p">)]</span> <span class="o">=</span> <span class="mf">0.0</span>
 
         <span class="k">return</span> <span class="n">coefficient</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_dofsHeldByDeactivation</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="nb">list</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The degrees of freedom of the nonlocal fields at the nodes that only deactivated particles reach, where</span>
+<span class="sd">        ``NED`` does not integrate the field: without an inertia and a damping, a degree of freedom has no increment.</span>
+
+<span class="sd">        A deactivated particle stays in the averaging of its nonlocal fields for the active particles around it. No</span>
+<span class="sd">        active particle reads the field at a node that only deactivated particles reach. Such a node can have a</span>
+<span class="sd">        stiffness of the averaging but hardly any inertia and damping, and would then set the critical time step of the</span>
+<span class="sd">        whole model. The nodes are found anew for every assembly: the field is integrated again where an active particle</span>
+<span class="sd">        reaches the node. The motion of the deactivated particles is not affected: they have no stiffness of it.</span>
+<span class="sd">        A finite element whose nonlocal field is tied to deactivated particles is tied to the value the field had when</span>
+<span class="sd">        its nodes were held. A field that no active particle has is not held: ``NED`` refuses a field without any</span>
+<span class="sd">        inertia or damping.</span>
+
+<span class="sd">        Held is every field that is not a motion (:func:`~edelweissfe.config.phenomena.getInertiaKind`): with the</span>
+<span class="sd">        particles there are, these are the nonlocal fields. A particle with a field that is transported through</span>
+<span class="sd">        deactivated particles as well, e.g. a temperature, would need a rule of its own.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        forEachChunk</span>
+<span class="sd">            The solver's loop over chunks of independent entities.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        np.ndarray</span>
+<span class="sd">            True for every such degree of freedom, a vector of the numbering.</span>
+<span class="sd">        """</span>
+
+        <span class="n">held</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">numbering</span><span class="o">.</span><span class="n">nDof</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span><span class="p">)</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">isAnyDeactivated</span><span class="p">(</span><span class="n">particlesOfChunk</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+            <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">particle</span><span class="o">.</span><span class="n">deactivated</span> <span class="k">for</span> <span class="n">particle</span> <span class="ow">in</span> <span class="n">particlesOfChunk</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">forEachChunk</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">particles</span><span class="p">,</span> <span class="n">isAnyDeactivated</span><span class="p">)):</span>
+            <span class="k">return</span> <span class="n">held</span>
+
+        <span class="n">reachedByActiveParticles</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">numbering</span><span class="o">.</span><span class="n">nDof</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span><span class="p">)</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">markTheNodesOfActiveParticles</span><span class="p">(</span><span class="n">particlesOfChunk</span><span class="p">):</span>
+            <span class="c1"># the particles of two chunks can share a node: both write the same value, in any order</span>
+            <span class="n">active</span> <span class="o">=</span> <span class="p">[</span><span class="n">particle</span> <span class="k">for</span> <span class="n">particle</span> <span class="ow">in</span> <span class="n">particlesOfChunk</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">particle</span><span class="o">.</span><span class="n">deactivated</span><span class="p">]</span>
+            <span class="k">for</span> <span class="n">dofs</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">locations</span><span class="o">.</span><span class="n">ofEntities</span><span class="p">(</span><span class="n">active</span><span class="p">):</span>
+                <span class="n">reachedByActiveParticles</span><span class="p">[</span><span class="n">dofs</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
+
+        <span class="n">forEachChunk</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">particles</span><span class="p">,</span> <span class="n">markTheNodesOfActiveParticles</span><span class="p">)</span>
+
+        <span class="k">for</span> <span class="n">field</span><span class="p">,</span> <span class="n">indices</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">numbering</span><span class="o">.</span><span class="n">idcsOfFieldsInDofVector</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="n">isNonlocal</span> <span class="o">=</span> <span class="n">getInertiaKind</span><span class="p">(</span><span class="n">field</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"non-mechanical"</span>
+            <span class="k">if</span> <span class="n">isNonlocal</span> <span class="ow">and</span> <span class="n">reachedByActiveParticles</span><span class="p">[</span><span class="n">indices</span><span class="p">]</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+                <span class="n">held</span><span class="p">[</span><span class="n">indices</span><span class="p">]</span> <span class="o">=</span> <span class="o">~</span><span class="n">reachedByActiveParticles</span><span class="p">[</span><span class="n">indices</span><span class="p">]</span>
+        <span class="k">return</span> <span class="n">held</span>
 
 <div class="viewcode-block" id="MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia">
 <a class="viewcode-back" href="../../../documentation/models.html#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia">[docs]</a>
