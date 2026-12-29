@@ -17,7 +17,7 @@ The particles are Marmot's axisymmetric particles, the twins of the plane-strain
    * - Axisymmetric particle
      - Stabilization, solvers
    * - ``GradientEnhancedFiniteStrainSQCNIxVNSNI/Axisymmetric/Quad``
-     - SQCNI smoothed gradients with V-NSNI; implicit (with the property ``NSNI relaxation time``, see
+     - SQCNI smoothed gradients with V-NSNI; implicit (with the properties of V-NSNI, see
        :doc:`choosing_a_solver`) and explicit (``NED``)
    * - ``DisplacementSQCNI/Axisymmetric/Quad``
      - SQCNI smoothed gradients only; implicit and explicit (``NED``)

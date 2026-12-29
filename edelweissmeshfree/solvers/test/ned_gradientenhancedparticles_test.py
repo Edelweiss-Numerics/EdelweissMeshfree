@@ -393,7 +393,9 @@ def test_the_particles_carry_no_newmark_inertia_in_a_step_after_an_implicit_dyna
         particle = next(iter(model.particles.values()))
         zero = np.zeros(particle.nDof)
         tangent = np.zeros(particle.nDof**2)
-        particle.setProperty("NSNI relaxation time", 1.0)  # computeKernels is the implicit scheme, which asks for it
+        # computeKernels is the implicit scheme, which asks for the properties of V-NSNI
+        particle.setProperty("NSNI relaxation time", 1.0)
+        particle.setProperty("NSNI current tangent", 0.0)
         particle.computeKernels(tangent, np.zeros(particle.nDof), zero, zero, 0.0, 1.0)
         tangents.append(tangent)
 
