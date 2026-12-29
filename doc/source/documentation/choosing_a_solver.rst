@@ -45,7 +45,7 @@ stress gradient of their stabilization, which contains tangents of the material.
 these tangents jump between loading and unloading, and Newton's method may not converge. Use ``NISTParallelInPasses`` or
 ``NIDParallelInPasses`` then: they are ``NISTParallel`` and ``NIDParallel``, but the particles hold the tangents while
 Newton's method iterates, and the solver renews them until the state is in equilibrium with its own tangents (see
-:doc:`solvers`). For a material that softens by damage, use DH-NSNI: NSNI and GE-NSNI still transmit a load when the
+:doc:`solvers`). An increment then takes more iterations, but larger increments converge. For a material that softens by damage, use DH-NSNI: NSNI and GE-NSNI still transmit a load when the
 material is broken. ``examples/198_nsni_methods_in_softening_test`` compares the methods.
 
 Particles stabilized by V-NSNI (``...xVNSNI/...``) need two properties in an implicit solver and are refused without

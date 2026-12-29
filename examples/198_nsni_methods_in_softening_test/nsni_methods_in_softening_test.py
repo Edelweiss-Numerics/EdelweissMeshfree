@@ -48,9 +48,9 @@
         u_y = 0
 
 A plane-strain strip of gradient-enhanced particles is pulled apart. Its material is a neo-Hookean solid with a damage
-driven by the nonlocal field: :math:`\\boldsymbol\\tau = (1 - \\omega)\\, \\bar{\\boldsymbol\\tau}`. The rows of particles in
-the middle have a lower damage threshold, so the damage localizes there, and the strip breaks: at the end, the damage in
-the middle is nearly one, and hardly any load is left.
+driven by the nonlocal field: :math:`\\boldsymbol\\tau = (1 - \\omega)\\, \\bar{\\boldsymbol\\tau}`. The rows of
+particles in the middle have a lower damage threshold, so the damage localizes there, and the strip breaks: at the end,
+the damage in the middle is nearly one, and hardly any load is left.
 
 The particles differ only in the stress gradient of their stabilization (Marmot's documentation, page "Naturally
 Stabilized Nodal Integration"):
@@ -66,10 +66,11 @@ more. NSNI transmits more than GE-NSNI: the stress decreases with the nonlocal f
 account. With DH-NSNI and V-NSNI, the load vanishes as the damage grows
 (``test_the_strip_breaks_with_dh_nsni_and_v_nsni``).
 
-**The solver.** The step is quasi-static, solved by ``NISTParallelInPasses``: the particles with a stored stress gradient
-hold the tangents of their material while Newton's method iterates, and the solver renews them between the passes
-(:mod:`edelweissmeshfree.solvers.solutioninpasses`). V-NSNI takes the tangent of the last accepted state and needs no
-passes; for its particles, the solver does the same as EdelweissFE's ``NISTParallel``.
+**The solver.** The step is quasi-static, solved by ``NISTParallelInPasses``: the particles with a stored stress
+gradient hold the tangents of their material while Newton's method iterates, and the solver renews them between the
+passes (:mod:`edelweissmeshfree.solvers.solutioninpasses`). With DH-NSNI, EdelweissFE's ``NISTParallel`` has to cut
+increments back while the strip softens; this solver does not. V-NSNI takes the tangent of the last accepted state and
+needs no passes; for its particles, the solver does the same as EdelweissFE's ``NISTParallel``.
 """
 
 import argparse

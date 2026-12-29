@@ -35,13 +35,15 @@ an increment in *passes*:
 1. The particles hold the tangents of the last accepted state, so that the force is a continuous function of the
    unknowns, and Newton's method iterates until it converges.
 2. The particles take the tangents of the state found and hold them, and Newton's method goes on. If the next iterate
-   is converged at once, the state is in equilibrium with its own tangents, and the increment is done.
+   is converged at once, the state is in equilibrium with its own tangents, and the increment is done. (This iterate
+   differs from the state found by one more correction, but that one is as small as the residual it follows from.)
 3. Otherwise, this is the first iterate of the next pass.
 
 A state in equilibrium with its own tangents need not exist where a tangent jumps. After ``maxPasses`` passes, the state
 is therefore accepted, and reported, if only the forces are not in equilibrium, by at most
-``residualToleranceAfterLastPass`` times the largest load so far; otherwise the increment is cut back. How often this
-happens is worth a look at the log: these increments are less accurate than the others.
+``residualToleranceAfterLastPass`` times the largest load so far; otherwise the increment is cut back. Look for "State
+accepted, but" in the log: these increments are less accurate than the others. If there are many of them, or if an
+increment is cut back again and again, raise ``maxPasses``: the jump of a tangent need not shrink with the increment.
 
 Newton's method itself is EdelweissFE's, and it does not know about the passes: :class:`SolutionInPasses` only answers
 whether an iterate is converged. It is inherited before the solver:
@@ -88,7 +90,7 @@ class _Passes:
         self.P = P
         #: The number of the current pass, from 1.
         self.number = 1
-        #: The iteration of the increment at which the current pass has started.
+        #: The iteration of the increment before the first one of the current pass.
         self.firstIteration = 0
         #: The number of iterations of the longest pass so far.
         self.iterationsOfLongest = 0
@@ -111,9 +113,8 @@ class _Passes:
 class SolutionInPasses:
     """The solution in passes (see the module), inherited before an implicit solver of EdelweissFE.
 
-    The limits of Newton's method, e.g. the largest number of iterations, hold for each pass. The number of iterations
-    that a step adapts its increments to is that of the longest pass. The first iterate with renewed tangents may end
-    the increment, so the solver option ``minimumIterations`` must not be larger than one.
+    The largest number of iterations, the number of growths of the residual and the tolerances of Newton's method hold
+    for each pass. The number of iterations that a step adapts its increments to is that of the longest pass.
 
     Parameters
     ----------
@@ -124,9 +125,9 @@ class SolutionInPasses:
     maxPasses
         The largest number of passes of an increment.
     residualToleranceAfterLastPass
-        The largest nodal residual of the displacement field, relative to the largest load so far (:func:`totalLoad`),
-        with which the state of the last pass is accepted. This is much more than Newton's method tolerates, which
-        compares the residual with the average nodal force instead of the total load.
+        The largest nodal residual of the displacement field, relative to the largest load that this solver has seen so
+        far (:func:`totalLoad`), with which the state of the last pass is accepted. This is much more than Newton's
+        method tolerates, which compares the residual with the average nodal force instead of the total load.
     **kwargs
         The options of the solver.
     """
@@ -151,9 +152,6 @@ class SolutionInPasses:
         (:meth:`~edelweissfe.solvers.nonlinearimplicitstatic.NIST.solveIncrement`)."""
 
         particles = [particle for particle in self.system.particles if HELD_TANGENT in particle.propertyNames]
-        if particles and self.options["minimumIterations"] > 1:
-            raise ValueError("The solution in passes needs minimumIterations <= 1")
-
         passes = self._passes = _Passes(particles, maxIter, P)
         passes.holdTangents(OF_ACCEPTED_STATE)
         try:
@@ -204,6 +202,8 @@ class SolutionInPasses:
         )
 
         if passes.tangentsAreRenewed:
+            # this iterate still counts as one of the last pass: it is judged with the tolerances that have ended it,
+            # which may depend on the number of the iteration
             passes.tangentsAreRenewed = False
             if converged:
                 return True, nodesWithLargestResidual
@@ -211,6 +211,8 @@ class SolutionInPasses:
                 self._checkStateAfterLastPass(R, ddU, dU, iterationOfPass, residualHistory)
                 return True, nodesWithLargestResidual
             passes.number += 1
+            passes.firstIteration = iterationCounter - 1
+            iterationOfPass = 1
 
         elif converged:
             passes.iterationsOfLongest = max(passes.iterationsOfLongest, iterationOfPass)
@@ -218,7 +220,6 @@ class SolutionInPasses:
                 return True, nodesWithLargestResidual
             passes.holdTangents(OF_EVALUATED_STATE)
             passes.tangentsAreRenewed = True
-            passes.firstIteration = iterationCounter
             # the solver counts how often the residual grows in the history: from now on, in the next pass
             for historyOfField in residualHistory.values():
                 historyOfField.clear()

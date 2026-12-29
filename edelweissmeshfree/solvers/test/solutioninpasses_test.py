@@ -71,13 +71,13 @@ G = "NSNI stress gradient"
 
 class GivenResiduals:
     """Takes the place of a solver: the residuals of the iterates, from the first correction on, are given, that of the
-    displacement field or a pair with that of the nonlocal field. An iterate is converged with residuals below one."""
+    displacement field or a pair with that of the nonlocal field. An iterate is converged with residuals below one, from
+    the fifth iteration on below ten, as with the alternative tolerance of the solvers."""
 
     identification = "GivenResiduals"
 
-    def __init__(self, jobInfo, journal, residuals: list, minimumIterations: int = 1):
+    def __init__(self, jobInfo, journal, residuals: list):
         self.journal = journal
-        self.options = {"minimumIterations": minimumIterations}
         self.residuals = iter(residuals)
         self.incrementStatus = {}
         #: The iteration that the convergence criterion was told, and the length of the history before every check.
@@ -97,11 +97,13 @@ class GivenResiduals:
         given = next(self.residuals)
         residuals = given if isinstance(given, tuple) else (given, 0.0)
         self.checks.append((iterationCounter, len(residualHistory["displacement"])))
+        tolerance = 1.0 if iterationCounter < 5 else 10.0
         for history, residual in zip(residualHistory.values(), residuals):
+            isConverged = residual < tolerance
             history.append(
-                SimpleNamespace(fluxResidual=residual, fluxResidualConverged=residual < 1.0, correctionConverged=True)
+                SimpleNamespace(fluxResidual=residual, fluxResidualConverged=isConverged, correctionConverged=True)
             )
-        return max(residuals) < 1.0, {}
+        return max(residuals) < tolerance, {}
 
     def printResidualOutlierNodes(self, nodes):
         pass
@@ -139,8 +141,17 @@ def test_the_passes_end_when_the_state_is_in_equilibrium_with_its_own_tangents()
 
     assert solver.solve() == 3  # the iterations of the longest pass
     assert solver.held == [OF_ACCEPTED_STATE, OF_EVALUATED_STATE, OF_EVALUATED_STATE, OF_NO_STATE]
-    # the iterations, and the history in which the solver counts the growths of the residual, start anew in every pass
-    assert solver.checks == [(1, 0), (2, 1), (3, 2), (1, 0), (2, 1), (1, 0)]
+    # The iterations, and the history in which the solver counts the growths of the residual, start anew in every pass.
+    # The first iterate with renewed tangents is judged as the fourth one of the first pass, and is the first one of the
+    # second pass, since it is not converged.
+    assert solver.checks == [(1, 0), (2, 1), (3, 2), (4, 0), (2, 1), (3, 0)]
+
+
+def test_the_tolerance_that_ends_a_pass_also_decides_about_the_renewed_tangents():
+    # The nonlocal residual stays at its round-off, between the two tolerances. This is no reason for another pass.
+    solver = GivenResidualsInPasses([(0.1, 2.0)] * 6)
+    assert solver.solve(maxIter=5) == 5
+    assert solver.held == [OF_ACCEPTED_STATE, OF_EVALUATED_STATE, OF_NO_STATE]
 
 
 def test_the_limit_of_the_iterations_holds_for_a_pass():
@@ -206,11 +217,6 @@ def test_particles_that_hold_no_tangents_are_solved_without_passes():
 def test_no_pass_at_all_is_refused():
     with pytest.raises(ValueError, match="maxPasses must be at least 1"):
         GivenResidualsInPasses([], maxPasses=0)
-
-
-def test_more_than_one_minimum_iteration_is_refused():
-    with pytest.raises(ValueError, match="minimumIterations"):
-        GivenResidualsInPasses([0.1], minimumIterations=2).solve()
 
 
 def test_the_total_load_is_what_enters_and_leaves_the_body():
@@ -283,6 +289,12 @@ def _results(model, name: str) -> np.ndarray:
     return np.array([particle.getResultArray(name) for particle in model.particles.values()])
 
 
+def _assertTheLargestLoadSurvivesARestart(solver):
+    resumed = type(solver)(jobInfoWithMeshfreeTolerances(), Journal(verbose=False))
+    resumed.setRestartData(solver.getRestartData())
+    assert resumed.largestLoad == solver.largestLoad > 0.0
+
+
 def _difference(a: np.ndarray, b: np.ndarray) -> float:
     """The largest difference, relative to the largest value."""
 
@@ -309,7 +321,7 @@ def test_the_state_found_is_the_one_with_the_current_tangents(solvedInPasses):
 
 
 def test_a_single_pass_takes_the_tangents_of_the_last_accepted_state(solvedInPasses):
-    onePass, _, messages = _stretchedPlate(NISTParallelInPasses, maxPasses=1, residualToleranceAfterLastPass=1.0)
+    onePass, _, messages = _stretchedPlate(NISTParallelInPasses, maxPasses=1)
     assert [m for m in messages if m.startswith("State accepted, but not in equilibrium with its own tangents")]
 
     lastAccepted, _, _ = _stretchedPlate(NISTParallel, currentTangent=0.0)
@@ -326,7 +338,8 @@ def test_v_nsni_is_solved_as_without_passes():
 
 
 def test_the_dynamic_solver_finds_the_motion_with_the_current_tangents():
-    inPasses, _, messages = _stretchedPlate(NIDParallelInPasses, maxPasses=30)
+    inPasses, solver, messages = _stretchedPlate(NIDParallelInPasses, maxPasses=30)
+    _assertTheLargestLoadSurvivesARestart(solver)
     withoutPasses, _, _ = _stretchedPlate(NIDParallel)
     assert [m for m in messages if "pass(es)" in m and not m.startswith("1 pass")], "this plate tests nothing"
     for result in (G, "velocity", "acceleration"):
@@ -364,10 +377,7 @@ def test_a_failed_increment_leaves_no_trace():
 
 
 def test_the_largest_load_survives_a_restart(solvedInPasses):
-    _, solver, _ = solvedInPasses
-    resumed = NISTParallelInPasses(jobInfoWithMeshfreeTolerances(), Journal(verbose=False))
-    resumed.setRestartData(solver.getRestartData())
-    assert resumed.largestLoad == solver.largestLoad > 0.0
+    _assertTheLargestLoadSurvivesARestart(solvedInPasses[1])
 
 
 def test_the_checkpoint_of_the_solver_without_passes_can_be_resumed():
