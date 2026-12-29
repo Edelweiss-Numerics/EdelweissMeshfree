@@ -406,8 +406,8 @@ particle with :math:`\mathbf{G}`, and the reference
 point with the force and its moment. Points farther than the search distance from the rigid surface take no part
 until they approach. Its tests are ``edelweissmeshfree/constraints/test/particlefacerigidcontact_test.py`` (the force
 and the moment of a pressed face, action = reaction, the tangent by central differences against a moved and rotated
-body, a particle that approaches), on stand-ins of particles with given vertices and interpolation vectors, not on
-Marmot particles. The particle constraints for analytical surfaces above
+body, a particle that approaches, the points near the body and where the located points are, compared with those of all
+points), on stand-ins of particles with given vertices and interpolation vectors, not on Marmot particles. The particle constraints for analytical surfaces above
 (``ParticlePenaltyRigidBodyContact``, with an implicit function) remain the way to describe a boundary by a formula
 rather than by a mesh.
 

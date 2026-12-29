@@ -823,9 +823,9 @@ def _stretchingBodyWithinItsCriticalTimeStep(journal: Journal) -> MPMModel:
 def _recordTheEstimates(monkeypatch, solver: _SolverRecordingTheCarriedWeights):
     """Let every estimate of the particles' critical time step be recorded in the solver's events."""
 
-    def recordingTheEstimate(system, inertia, damping, forEachChunk, weightsOfTheEstimate=None):
-        handed = np.array(weightsOfTheEstimate)
-        estimate = ESTIMATE_OF_THE_PARTICLES(system, inertia, damping, forEachChunk, weightsOfTheEstimate)
+    def recordingTheEstimate(system, inertia, damping, forEachChunk, carriedWeights=None):
+        handed = np.array(carriedWeights)
+        estimate = ESTIMATE_OF_THE_PARTICLES(system, inertia, damping, forEachChunk, carriedWeights)
         withoutWeights = ESTIMATE_OF_THE_PARTICLES(system, inertia, damping, forEachChunk).value
         solver.events.append((handed, estimate.value, withoutWeights, exactCriticalTimeStepOfTheSystem(system)))
         return estimate

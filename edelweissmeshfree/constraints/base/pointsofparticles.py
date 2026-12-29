@@ -139,29 +139,29 @@ def pointsAtLocation(
     raise ValueError("The location on a particle must be 'center', 'face' or 'vertex', not {!r}.".format(location))
 
 
-def locateTheNodesOfParticles(kernelFunctionsOfParticles: Iterable[list], localIndexOfNode: dict) -> list[np.ndarray]:
-    """Locate the nodes of the kernel functions of particles in the block of a constraint: a node not located yet is
-    added to ``localIndexOfNode`` at the next index, in the order in which the particles name their kernel functions;
-    a node shared by several particles is located once.
+def locateTheNodesOfParticles(kernelFunctionsOfParticles: Iterable[list], numberOfNode: dict) -> list[np.ndarray]:
+    """Number the nodes of the kernel functions of particles: a node without a number is added to ``numberOfNode`` with
+    the next one, in the order in which the particles name their kernel functions; a node shared by several particles
+    is numbered once.
 
     Parameters
     ----------
     kernelFunctionsOfParticles
         The kernel functions of each particle.
-    localIndexOfNode
-        Where each node located so far sits in the block of the constraint; extended here. The keys, in their order,
-        are the nodes of the constraint.
+    numberOfNode
+        The number of each node so far, e.g. its place in the block of a constraint; extended here. The keys are in the
+        order of the numbers.
 
     Returns
     -------
     list[numpy.ndarray]
-        Per particle, where the nodes of its kernel functions sit in the block, in the order of its kernel functions.
+        Per particle, the numbers of the nodes of its kernel functions, in the order of its kernel functions.
     """
 
     # indices also for a particle without kernel functions: an empty array without a type would be one of floats
     return [
         np.array(
-            [localIndexOfNode.setdefault(kernelFunction.node, len(localIndexOfNode)) for kernelFunction in kfs],
+            [numberOfNode.setdefault(kernelFunction.node, len(numberOfNode)) for kernelFunction in kfs],
             dtype=np.intp,
         )
         for kfs in kernelFunctionsOfParticles
@@ -308,6 +308,14 @@ class PointsOfParticles:
         The faces, if ``location`` is ``"face"``.
     vertexIDs
         The vertices, if ``location`` is ``"vertex"``.
+
+    Notes
+    -----
+    A node has a *label*, and two positions here. Its *number* is its position in the order in which the particles first
+    reached it. It never changes, so a particle whose kernel functions stay names its nodes once. Its *place in the
+    block* is its position in :attr:`nodes`, which are ordered by label; it changes when the block does.
+    :meth:`updateNodes` asks only the particles with other kernel functions for their nodes, and derives the block and
+    the places from the numbers.
     """
 
     def __init__(
@@ -332,18 +340,17 @@ class PointsOfParticles:
         self.nodes = []
         #: Per particle, its kernel functions as of the last :meth:`updateNodes`.
         self._kernelFunctionsOfParticle = [[] for _ in self.particles]
-        #: Every node a particle has reached so far, with its number in the order in which they were reached. This number
-        #: stays when the block changes, so that only the particles with other kernel functions are looked at again.
-        self._numberOfReachedNode = {}
-        #: The labels of these nodes, by their number.
-        self._labelsOfReachedNodes = np.empty(0, dtype=np.int64)
+        #: The number of every node a particle has reached so far (see the class documentation).
+        self._numberOfNode = {}
+        #: The label of every number.
+        self._labelOfNumber = np.empty(0, dtype=np.int64)
         #: Per particle, the numbers of the nodes of its kernel functions.
-        self._reachedNodesOfParticle = [np.empty(0, dtype=np.intp) for _ in self.particles]
+        self._numbersOfParticle = [np.empty(0, dtype=np.intp) for _ in self.particles]
         #: The numbers of the nodes of the block, in the order of :attr:`nodes`.
-        self._reachedNodesOfTheBlock = np.empty(0, dtype=np.intp)
-        #: Where the nodes of the kernel functions sit in :attr:`nodes`, particle after particle, and where each particle
+        self._numbersOfTheBlock = np.empty(0, dtype=np.intp)
+        #: The places in the block of the nodes of the kernel functions, particle after particle, and where each particle
         #: starts, with the end of the last one.
-        self._localNodes = np.empty(0, dtype=np.intp)
+        self._placesInTheBlock = np.empty(0, dtype=np.intp)
         self._startOfParticle = [0] * (len(self.particles) + 1)
 
     def coordinates(self) -> np.ndarray:
@@ -385,35 +392,35 @@ class PointsOfParticles:
         if not changedParticles:
             return False
 
-        reachedNodesOfChanged = locateTheNodesOfParticles(
-            [kernelFunctionsOfParticle[i] for i in changedParticles], self._numberOfReachedNode
+        numbersOfChanged = locateTheNodesOfParticles(
+            [kernelFunctionsOfParticle[i] for i in changedParticles], self._numberOfNode
         )
-        for i, reachedNodes in zip(changedParticles, reachedNodesOfChanged):
-            self._reachedNodesOfParticle[i] = reachedNodes
-        if len(self._numberOfReachedNode) > len(self._labelsOfReachedNodes):
-            self._labelsOfReachedNodes = np.array([node.label for node in self._numberOfReachedNode], dtype=np.int64)
+        for i, numbers in zip(changedParticles, numbersOfChanged):
+            self._numbersOfParticle[i] = numbers
+        if len(self._numberOfNode) > len(self._labelOfNumber):
+            self._labelOfNumber = np.array([node.label for node in self._numberOfNode], dtype=np.int64)
 
         # The block: the nodes that a particle reaches now. Ordered by label, the nodes, and with them the numbering of
         # the model, do not depend on the order of the particles.
-        reachedNodes = np.concatenate(self._reachedNodesOfParticle)
-        isInTheBlock = np.zeros(len(self._numberOfReachedNode), dtype=bool)
-        isInTheBlock[reachedNodes] = True
-        nodesOfTheBlock = np.flatnonzero(isInTheBlock)
-        nodesOfTheBlock = nodesOfTheBlock[np.argsort(self._labelsOfReachedNodes[nodesOfTheBlock])]
+        numbers = np.concatenate(self._numbersOfParticle)
+        isInTheBlock = np.zeros(len(self._numberOfNode), dtype=bool)
+        isInTheBlock[numbers] = True
+        numbersOfTheBlock = np.flatnonzero(isInTheBlock)
+        numbersOfTheBlock = numbersOfTheBlock[np.argsort(self._labelOfNumber[numbersOfTheBlock])]
 
-        localIndexOfReachedNode = np.empty(len(self._numberOfReachedNode), dtype=np.intp)
-        localIndexOfReachedNode[nodesOfTheBlock] = np.arange(len(nodesOfTheBlock))
-        self._localNodes = localIndexOfReachedNode[reachedNodes]
+        placeOfNumber = np.empty(len(self._numberOfNode), dtype=np.intp)
+        placeOfNumber[numbersOfTheBlock] = np.arange(len(numbersOfTheBlock))
+        self._placesInTheBlock = placeOfNumber[numbers]
         self._startOfParticle = [
             0,
-            *np.cumsum([len(ofParticle) for ofParticle in self._reachedNodesOfParticle]).tolist(),
+            *np.cumsum([len(ofParticle) for ofParticle in self._numbersOfParticle]).tolist(),
         ]
 
-        if np.array_equal(nodesOfTheBlock, self._reachedNodesOfTheBlock):
+        if np.array_equal(numbersOfTheBlock, self._numbersOfTheBlock):
             return False
-        self._reachedNodesOfTheBlock = nodesOfTheBlock
-        nodes = list(self._numberOfReachedNode)
-        self.nodes = [nodes[number] for number in nodesOfTheBlock]
+        self._numbersOfTheBlock = numbersOfTheBlock
+        nodes = list(self._numberOfNode)
+        self.nodes = [nodes[number] for number in numbersOfTheBlock]
         return True
 
     def interpolationMatrix(
@@ -444,7 +451,7 @@ class PointsOfParticles:
         return interpolationMatrixOfPoints(
             [self.particles[i] for i in particleOfPoint],
             coordinates[pointIndices],
-            [self._localNodes[start[i] : start[i + 1]] for i in particleOfPoint],
+            [self._placesInTheBlock[start[i] : start[i + 1]] for i in particleOfPoint],
             len(self.nodes),
             interpolationVectorAtPointOf,
         )

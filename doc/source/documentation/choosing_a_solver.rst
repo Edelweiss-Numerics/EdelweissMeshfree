@@ -363,13 +363,12 @@ critical time step of EdelweissFE, "The particles: the rows inside their field m
 - **Weights constant per field:** where the rows raise no diagonal entry of the field matrix, the particles' estimate
   stands; a support or a contact far stiffer than the particles sets the critical time step.
 - **Carried weights:** the rows also add to the rows of the Collatz-Wielandt bound, which can lower the estimate a
-  little where they raise no diagonal entry. ``NED`` takes the rows of the constraints with the weights :math:`w` of the
-  estimate, :math:`r_i = \sum_j |S^\mathrm{c}_{ij}|\, w_j / w_i`: the particles' rows and the constraints' are then
-  rows of :math:`\boldsymbol{W}^{-1}(|\boldsymbol{S}| + |\boldsymbol{S}^\mathrm{c}|)\boldsymbol{W}`, whose largest
-  bounds the two together for any positive weights. The weights an estimate leaves are the image of the particles and
-  the constraints together; a degree of freedom outside the particles that a constraint couples with them, e.g. of the
-  reference point of a rigid projectile, has a weight as well. What decides whether the weights are started anew is the
-  critical time step with the constraints.
+  little where they raise no diagonal entry. ``NED`` takes the rows of the constraints with the weights of the
+  estimate, so that they are rows of the same weighted matrix as the particles' (theory page on the critical time step
+  of EdelweissFE, "With carried weights"), and the weights an estimate leaves are the image of the two together. A
+  degree of freedom outside the particles that a constraint couples with them, e.g. of the reference point of a rigid
+  projectile, has a weight as well. What decides whether the weights are started anew is the critical time step with
+  the constraints.
 - **Margin policy:** the particles' margin policy watches the estimate with the constraints of the current increment
   as well.
 - **One field per constraint:** this bounds the particles and the constraints together, for the unsymmetric tangent of

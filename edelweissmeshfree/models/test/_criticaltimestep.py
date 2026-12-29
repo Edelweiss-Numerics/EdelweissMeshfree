@@ -43,16 +43,14 @@ def serially(entities, work):
     return [work(entities)]
 
 
-def estimateOfTheSystem(
-    system, weightsOfTheEstimate: np.ndarray | None = None
-) -> CriticalTimeStepEstimateFromTheFieldMatrix:
+def estimateOfTheSystem(system, carriedWeights: np.ndarray | None = None) -> CriticalTimeStepEstimateFromTheFieldMatrix:
     """The estimate of the particles' critical time step of a discrete system, from the lumped mass and damping it
     assembles, with the given carried weights (None: without)."""
 
     return system.criticalTimeStepOfEntitiesWithOwnInertia(
         *system.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(serially),
         serially,
-        weightsOfTheEstimate,
+        carriedWeights,
     )
 
 

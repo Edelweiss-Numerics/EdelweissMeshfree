@@ -372,6 +372,23 @@ class ContactPointsOnParticleFaces(ContactPoints):
             self._coordinatesOfFaceVertices(verticesOfParticles, particleOfFace, self._verticesOfFace[faces])
         )
 
+    def _pointsOfFaces(self, faces: np.ndarray) -> np.ndarray:
+        """The indices of the points of the given faces, face after face: ``face * nQuadraturePoints + q``."""
+
+        return (faces[:, None] * self.nQuadraturePoints + np.arange(self.nQuadraturePoints)).ravel()
+
+    def _coordinatesOfPoints(self, points: np.ndarray) -> np.ndarray:
+        """Where the given points are now, (number of points, nDim); only their own particles are asked."""
+
+        if not len(points):
+            return np.zeros((0, self.nDim))
+        faces = np.unique(self._faceOfPoint[points])
+        particles, rowOfParticle = np.unique(self._particleOfFace[faces], return_inverse=True)
+        vertices = self._verticesOfParticles([self._particles[particle] for particle in particles])
+        coordinates = self._coordinatesOfThePointsOfFaces(faces, vertices, rowOfParticle)
+        # the points of ascending faces are ascending, so each point is found among them by bisection
+        return coordinates[np.searchsorted(self._pointsOfFaces(faces), points)]
+
     def describe(self) -> str:
         """The number of points, particle faces and quadrature points per face, for the journal.
 
@@ -430,8 +447,7 @@ class ContactPointsOnParticleFaces(ContactPoints):
 
         coordinates = self._coordinatesOfThePointsOfFaces(faces, vertices, self._particleOfFace[faces])
         isInTheBox = box.contains(coordinates)
-        points = (faces[:, None] * self.nQuadraturePoints + np.arange(self.nQuadraturePoints)).ravel()
-        return points[isInTheBox], coordinates[isInTheBox]
+        return self._pointsOfFaces(faces)[isInTheBox], coordinates[isInTheBox]
 
     def locatePoints(self, points: np.ndarray) -> list:
         """Locate the given points: the nodes of the kernel functions of their particles, each once, and the sparse
@@ -461,16 +477,7 @@ class ContactPointsOnParticleFaces(ContactPoints):
             )
         )
 
-        self._originsOfLocated = np.zeros((0, self.nDim))
-        if len(points):
-            faces, faceOfLocated = np.unique(self._faceOfPoint[points], return_inverse=True)
-            # only the particles of these faces are asked where they are
-            particlesOfFaces, particleOfFace = np.unique(self._particleOfFace[faces], return_inverse=True)
-            vertices = self._verticesOfParticles([self._particles[particle] for particle in particlesOfFaces])
-            pointsOfFaces = self._coordinatesOfThePointsOfFaces(faces, vertices, particleOfFace)
-            self._originsOfLocated = pointsOfFaces[
-                faceOfLocated * self.nQuadraturePoints + points % self.nQuadraturePoints
-            ]
+        self._originsOfLocated = self._coordinatesOfPoints(points)
         self._interpolationMatrix = interpolationMatrixOfPoints(
             [self._particles[particle] for particle in particleOfPoint],
             self._originsOfLocated,

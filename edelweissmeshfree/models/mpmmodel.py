@@ -414,8 +414,9 @@ class MPMModel(FEModel):
             The material points or the particles.
         """
 
-        # own floats, since most particles have nothing to discard: see the page "Parallelization" of the documentation
-        # of EdelweissFE, "What all threads share"
+        # Most entities have nothing to discard, so handing them the numbers is most of the work, and floats that all
+        # threads share would make them wait for each other: see the page "Parallelization" of the documentation of
+        # EdelweissFE, "What all threads share".
         time, dT = floatsOfThisThread(self.time, 0.0)
         for entity in entities:
             entity.prepareYourself(time, dT)
