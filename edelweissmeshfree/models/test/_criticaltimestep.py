@@ -50,8 +50,7 @@ def estimateOfTheSystem(
     assembles, with the given carried weights (None: without)."""
 
     return system.criticalTimeStepOfEntitiesWithOwnInertia(
-        system.assembleLumpedMassOfEntitiesWithOwnInertia(serially),
-        system.assembleLumpedDampingOfEntitiesWithOwnInertia(serially),
+        *system.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(serially),
         serially,
         weightsOfTheEstimate,
     )
@@ -74,8 +73,7 @@ def exactCriticalTimeStepOfTheSystem(system, constraints: tuple = ()) -> float:
     damping alone. The stiffness a particle describes for a time increment :math:`\\Delta t / 2` is
     :math:`\\boldsymbol{K} + 2 \\boldsymbol{D} / \\Delta t`, so the first limit is that of this stiffness alone."""
 
-    M = np.asarray(system.assembleLumpedMassOfEntitiesWithOwnInertia(serially))
-    C = np.asarray(system.assembleLumpedDampingOfEntitiesWithOwnInertia(serially))
+    M, C = map(np.asarray, system.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(serially))
 
     ofTheConstraints = np.zeros((len(M), len(M)))
     for constraint in constraints:

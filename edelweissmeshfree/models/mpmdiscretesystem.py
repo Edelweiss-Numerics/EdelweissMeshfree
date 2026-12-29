@@ -587,20 +587,22 @@ class MPMDiscreteSystem(DiscreteSystem):
         """
 
         def computeMass(particlesOfChunk):
-            for particle, _, (coefficient,) in particlesOfChunk:
-                particle.computeLumpedInertia(coefficient)
+            for particle, _, (mass,) in particlesOfChunk:
+                particle.computeLumpedInertia(mass)
 
-        return self._assembleLumpedCoefficientOfParticles(computeMass, forEachChunk)
+        coefficients = self._assembleLumpedCoefficientsOfParticles(1, computeMass, forEachChunk)
+        return None if coefficients is None else coefficients[0]
 
-    def assembleLumpedDampingOfEntitiesWithOwnInertia(
+    def assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(
         self, forEachChunk: Callable[[list, Callable], list]
-    ) -> DofVector | None:
-        """The lumped damping of the particles at the nodes of their current kernel functions, as each particle reports
-        it (``computeLumpedDamping``, e.g. :math:`\\eta\\, V_{0,p}\\, T_A(\\boldsymbol{x}_p)` on a nonlocal field with
-        the nonlocal viscosity :math:`\\eta`), summed over the particles; see
-        :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia`. Zero
-        up to round-off is zero, and so is the damping of a nonlocal field at a node that only deactivated particles
-        reach, both as for the mass.
+    ) -> tuple[DofVector, DofVector] | None:
+        """The lumped mass (:meth:`assembleLumpedMassOfEntitiesWithOwnInertia`) and the lumped damping of the particles
+        at the nodes of their current kernel functions, in one loop over the particles; see
+        :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia`.
+        Each particle reports its damping (``computeLumpedDamping``), e.g. :math:`\\eta\\, V_{0,p}\\,
+        T_A(\\boldsymbol{x}_p)` on a nonlocal field with the nonlocal viscosity :math:`\\eta`. Zero up to round-off is
+        zero, and so is the damping of a nonlocal field at a node that only deactivated particles reach, both as for the
+        mass.
 
         Parameters
         ----------
@@ -609,20 +611,22 @@ class MPMDiscreteSystem(DiscreteSystem):
 
         Returns
         -------
-        DofVector | None
-            The lumped damping, one value per degree of freedom; None if the model has no particles.
+        tuple[DofVector, DofVector] | None
+            The lumped mass and the lumped damping, one value per degree of freedom; None if the model has no particles.
         """
 
-        def computeDamping(particlesOfChunk):
-            for particle, _, (coefficient,) in particlesOfChunk:
-                particle.computeLumpedDamping(coefficient)
+        def computeMassAndDamping(particlesOfChunk):
+            for particle, _, (mass, damping) in particlesOfChunk:
+                particle.computeLumpedInertia(mass)
+                particle.computeLumpedDamping(damping)
 
-        return self._assembleLumpedCoefficientOfParticles(computeDamping, forEachChunk)
+        coefficients = self._assembleLumpedCoefficientsOfParticles(2, computeMassAndDamping, forEachChunk)
+        return None if coefficients is None else tuple(coefficients)
 
-    def _assembleLumpedCoefficientOfParticles(
-        self, computeCoefficient: Callable, forEachChunk: Callable[[list, Callable], list]
-    ) -> DofVector | None:
-        """Assemble a lumped coefficient of the particles (their mass or their damping), chunk by chunk
+    def _assembleLumpedCoefficientsOfParticles(
+        self, nCoefficients: int, computeCoefficients: Callable, forEachChunk: Callable[[list, Callable], list]
+    ) -> list[DofVector] | None:
+        """Assemble lumped coefficients of the particles (their mass, their damping), chunk by chunk
         (:func:`~edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk`). A coefficient of a node at or below
         :data:`~edelweissmeshfree.models.mpmdiscretesystem.COEFFICIENT_AT_ROUND_OFF` of the largest one of its field is
         zero: field by field, since the coefficients of two fields (a mass and a micro-inertia) are of other units. So
@@ -630,32 +634,38 @@ class MPMDiscreteSystem(DiscreteSystem):
 
         Parameters
         ----------
-        computeCoefficient
-            The loop over the particles of one chunk, in which each adds its coefficient; see
+        nCoefficients
+            The number of coefficients.
+        computeCoefficients
+            The loop over the particles of one chunk, in which each adds its coefficients; see
             :func:`~edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk`.
         forEachChunk
             The solver's loop over chunks of independent entities.
 
         Returns
         -------
-        DofVector | None
-            The lumped coefficient, one value per degree of freedom; None if the model has no particles.
+        list[DofVector] | None
+            The lumped coefficients, each one value per degree of freedom; None if the model has no particles.
         """
 
         if not self.particles:
             return None
 
-        (coefficient,) = assembleChunkByChunk(self.particles, self.locations, 1, computeCoefficient, forEachChunk)
+        coefficients = assembleChunkByChunk(
+            self.particles, self.locations, nCoefficients, computeCoefficients, forEachChunk
+        )
+        heldDofs = self._dofsHeldByDeactivation(forEachChunk)
 
-        values = coefficient.asPlainArray()
-        for indices in self.numbering.idcsOfFieldsInDofVector.values():
-            ofTheField = values[indices]
-            if ofTheField.size:
-                ofTheField[ofTheField <= COEFFICIENT_AT_ROUND_OFF * np.max(ofTheField)] = 0.0
-                values[indices] = ofTheField
-        values[self._dofsHeldByDeactivation(forEachChunk)] = 0.0
+        for coefficient in coefficients:
+            values = coefficient.asPlainArray()
+            for indices in self.numbering.idcsOfFieldsInDofVector.values():
+                ofTheField = values[indices]
+                if ofTheField.size:
+                    ofTheField[ofTheField <= COEFFICIENT_AT_ROUND_OFF * np.max(ofTheField)] = 0.0
+                    values[indices] = ofTheField
+            values[heldDofs] = 0.0
 
-        return coefficient
+        return coefficients
 
     def _dofsHeldByDeactivation(self, forEachChunk: Callable[[list, Callable], list]) -> np.ndarray:
         """The degrees of freedom of the nonlocal fields at the nodes that only deactivated particles reach, where
@@ -833,7 +843,7 @@ class MPMDiscreteSystem(DiscreteSystem):
             The lumped mass of the particles at their current configuration
             (:meth:`assembleLumpedMassOfEntitiesWithOwnInertia`), which the solver has just assembled.
         lumpedDamping
-            Their lumped damping (:meth:`assembleLumpedDampingOfEntitiesWithOwnInertia`), likewise.
+            Their lumped damping, likewise.
         forEachChunk
             The solver's loop over chunks of independent entities.
         weightsOfTheEstimate

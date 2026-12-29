@@ -44,6 +44,7 @@ import os
 import numpy as np
 import pytest
 import pyvista as pv
+from edelweissfe.constraints.base.contactpoints import BoxInTheBodyFrame, ContactPoints
 from edelweissfe.constraints.surfacetodiscreterigidbodypenalty import (
     Constraint as RigidSurfaceContact,
 )
@@ -257,3 +258,52 @@ def test_the_restart_locates_the_points_once_the_particles_are_connected(tmp_pat
     particle.kernelFunctions = kernelFunctions
     assert restored.updateConnectivity(model)
     np.testing.assert_array_equal(_residual(restored), forces)
+
+
+@pytest.mark.parametrize("nQuadraturePoints", [1, 4, 16])
+def test_the_points_near_a_body_are_those_of_all_points(nQuadraturePoints):
+    """The points in a box around a body, from the particles near it alone, are the ones found among all points: for a
+    rotated body, with particles in the box, across its boundary and far away, on all faces of tilted particles."""
+
+    rng = np.random.default_rng(1)
+    particles = [
+        _particle(*rng.uniform(-1.0, 1.0, 3), number=i, angle=angle)
+        for i, angle in enumerate(rng.uniform(-np.pi, np.pi, 200))
+    ]
+    faces = [(particle, face) for face in range(1, 7) for particle in particles]
+    points = ContactPointsOnParticleFaces(faces, MPMModel(3), nQuadraturePoints)
+    c, s = np.cos(0.7), np.sin(0.7)
+    rotation = np.array([[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]])
+    origin = np.array([0.2, 0.1, -0.1])
+
+    def boxOfTheHalfWidth(halfWidth: float) -> BoxInTheBodyFrame:
+        corner = np.full(3, halfWidth)
+        return BoxInTheBodyFrame(3.0 - corner, 3.0 + corner, np.full(3, 3.0), origin, rotation)
+
+    for halfWidth, isAnyInside in ((0.4, True), (np.inf, True), (0.4, False)):
+        box = boxOfTheHalfWidth(halfWidth)
+        if not isAnyInside:
+            for particle in particles:
+                _move(particle, [10.0, 0.0, 0.0])
+        near, coordinates = points.currentPointsWithin(box, None)
+        expected, expectedCoordinates = ContactPoints.currentPointsWithin(points, box, None)
+
+        np.testing.assert_array_equal(near, expected)
+        np.testing.assert_allclose(coordinates, expectedCoordinates, rtol=0, atol=1e-13)
+        assert (len(near) > 0) == isAnyInside
+        assert (len(near) == points.nPoints) == (halfWidth == np.inf)
+
+
+def test_located_points_are_where_the_search_sees_them():
+    """The origins of the located points, computed from their own particles alone, are the coordinates among all."""
+
+    particles = [_particle(0.3 * i, 0.1, 0.05 * i, number=i, angle=0.1 * i) for i in range(6)]
+    faces = [(particle, face) for particle in particles for face in (1, 4)]
+    points = ContactPointsOnParticleFaces(faces, MPMModel(3), 4)
+    located = np.array([1, 2, 7, 21, 40, 47])
+
+    points.locatePoints(located)
+
+    np.testing.assert_allclose(
+        points.originsOfLocatedPoints(), points.currentPointCoordinates(None)[located], rtol=0, atol=1e-14
+    )

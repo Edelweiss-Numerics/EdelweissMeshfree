@@ -286,8 +286,7 @@ def test_carried_weights_tighten_the_estimate_and_keep_it_below_the_exact_critic
     for estimate in estimates:
         assert withoutWeights <= estimate <= exact
     assert estimates[-1] > 1.05 * withoutWeights
-    M = np.asarray(system.assembleLumpedMassOfEntitiesWithOwnInertia(serially))
-    C = np.asarray(system.assembleLumpedDampingOfEntitiesWithOwnInertia(serially))
+    M, C = map(np.asarray, system.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(serially))
     ofTheSchemes = (M > 0.0) | (C > 0.0)
     assert np.all(weights[ofTheSchemes] > 0.0) and np.all(weights[~ofTheSchemes] == 0.0)
     assert np.max(weights) == 1.0
@@ -318,8 +317,7 @@ def _barWithAPenaltySupport(nonlocalField: dict, penalty: float):
     model.updateConnectivity()
     system = model.buildDiscreteSystem()
 
-    M = np.asarray(system.assembleLumpedMassOfEntitiesWithOwnInertia(serially))
-    C = np.asarray(system.assembleLumpedDampingOfEntitiesWithOwnInertia(serially))
+    M, C = map(np.asarray, system.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(serially))
     s = np.zeros_like(M)
     s[M > 0.0] = 1.0 / np.sqrt(M[M > 0.0])
     indices = np.asarray(system.locations[support])
@@ -458,10 +456,7 @@ def _dofsReachedByActiveParticles(system) -> np.ndarray:
 def _lumpedInertiaAndDamping(system) -> list[np.ndarray]:
     """The lumped inertia and the lumped damping of all fields."""
 
-    return [
-        np.array(system.assembleLumpedMassOfEntitiesWithOwnInertia(serially)),
-        np.array(system.assembleLumpedDampingOfEntitiesWithOwnInertia(serially)),
-    ]
+    return [np.array(vector) for vector in system.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(serially)]
 
 
 def _barWithItsUpperHalfDeactivated(nonlocalField: dict):

@@ -118,8 +118,7 @@ def _plateWithAPenaltySupport(penalty: float):
     model.updateConnectivity()
     system = model.buildDiscreteSystem()
 
-    M = np.asarray(system.assembleLumpedMassOfEntitiesWithOwnInertia(serially))
-    C = np.asarray(system.assembleLumpedDampingOfEntitiesWithOwnInertia(serially))
+    M, C = map(np.asarray, system.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(serially))
     withMass = M > 0.0
     s = np.zeros_like(M)
     s[withMass] = 1.0 / np.sqrt(M[withMass])

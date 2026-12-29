@@ -403,12 +403,14 @@ def test_a_node_without_inertia_has_no_velocity(monkeypatch):
     it had a mass, and lost it as the body moved on, keeps none. The test takes away the mass of the node with the
     largest one, from the tenth evaluation on, as a body leaving the node would."""
 
-    assembleLumpedMassOfEntitiesWithOwnInertia = MPMDiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia
+    assembleLumpedMassAndDampingOfEntitiesWithOwnInertia = (
+        MPMDiscreteSystem.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia
+    )
     evaluations = []
     nodeLosingItsMass = []
 
     def assembleWithoutTheMassOfOneNode(system, forEachChunk):
-        M = assembleLumpedMassOfEntitiesWithOwnInertia(system, forEachChunk)
+        M, C = assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(system, forEachChunk)
         evaluations.append(len(evaluations))
         if len(evaluations) >= 10:
             dofs = system.numbering.idcsOfFieldVariablesInDofVector
@@ -418,10 +420,10 @@ def test_a_node_without_inertia_has_no_velocity(monkeypatch):
                 )
             if nodeLosingItsMass[0] in system.activeNodes:
                 M[dofs[nodeLosingItsMass[0].fields["displacement"]]] = 0.0
-        return M
+        return M, C
 
     monkeypatch.setattr(
-        MPMDiscreteSystem, "assembleLumpedMassOfEntitiesWithOwnInertia", assembleWithoutTheMassOfOneNode
+        MPMDiscreteSystem, "assembleLumpedMassAndDampingOfEntitiesWithOwnInertia", assembleWithoutTheMassOfOneNode
     )
 
     journal = Journal()
@@ -526,15 +528,17 @@ def test_the_lumped_mass_is_assembled_anew_in_every_increment_not_only_for_new_l
     changes from one increment to the next, also when no hook is called: it cannot be derived in onNewLocations."""
 
     solver = _SolverRecordingTheBuildPath(Journal())
-    assembleLumpedMassOfEntitiesWithOwnInertia = MPMDiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia
+    assembleLumpedMassAndDampingOfEntitiesWithOwnInertia = (
+        MPMDiscreteSystem.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia
+    )
     massesWithTheNumberOfHooksSoFar = []
 
     def recordingTheMass(system, forEachChunk):
-        M = assembleLumpedMassOfEntitiesWithOwnInertia(system, forEachChunk)
+        M, C = assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(system, forEachChunk)
         massesWithTheNumberOfHooksSoFar.append((len(solver.hooks), np.array(M)))
-        return M
+        return M, C
 
-    monkeypatch.setattr(MPMDiscreteSystem, "assembleLumpedMassOfEntitiesWithOwnInertia", recordingTheMass)
+    monkeypatch.setattr(MPMDiscreteSystem, "assembleLumpedMassAndDampingOfEntitiesWithOwnInertia", recordingTheMass)
 
     journal = Journal()
     _solve(_translatingBody(journal), journal, [solver], [N_INCREMENTS])
