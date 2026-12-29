@@ -35,6 +35,14 @@ start of every step, so they carry no inertia, whatever they were given before. 
 ``NED``, which integrates the inertia at the nodes: the tangent it may ask a particle for holds no inertia of the
 Newmark scheme of an implicit dynamic step before it.
 
+Particles stabilized by NSNI, GE-NSNI or DH-NSNI (``...xNSNI/...``, ``...xGENSNI/...``, ``...xDHNSNI/...``) store the
+stress gradient of their stabilization, which contains tangents of the material. In an implicit solver, these particles
+hold the tangents while Newton's method iterates, and EdelweissFE's implicit solvers (static, dynamic, arc length) solve
+an increment in passes: they renew the tangents when a pass has converged, and start another one if the state is not in
+equilibrium with them (see the documentation of EdelweissFE's solvers, options ``maxPasses`` and
+``residualToleranceAfterLastPass``). Nothing has to be set for this. For a material that softens by damage, use DH-NSNI: NSNI and GE-NSNI still transmit a load when the
+material is broken. ``examples/198_nsni_methods_in_softening_test`` compares the methods.
+
 Particles stabilized by V-NSNI (``...xVNSNI/...``) need two properties in an implicit solver and are refused without
 them. Their stabilization is a damping, and the defaults are made for ``NED``.
 

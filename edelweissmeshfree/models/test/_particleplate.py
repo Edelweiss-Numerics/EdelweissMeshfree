@@ -50,6 +50,10 @@ MATERIALS = {
         "material": "GRADIENTENHANCEDCOMPRESSIBLENEOHOOKEDAMAGE",
         "properties": np.array([K, G, 1e-3, 1e-2, 5.0, RHO]),
     },
+    "GradientEnhancedFiniteStrainSQCNIxDHNSNI/PlaneStrain/Quad": {
+        "material": "GRADIENTENHANCEDCOMPRESSIBLENEOHOOKEDAMAGE",
+        "properties": np.array([K, G, 1e-3, 1e-2, 5.0, RHO]),
+    },
     "DisplacementSQCNI/PlaneStrain/Quad": {
         # isochoric part (0: NeoHooke), volumetric part (6: DollSchweizerhof), G, K, alpha, beta, density
         "material": "CompressibleHyperelasticity",

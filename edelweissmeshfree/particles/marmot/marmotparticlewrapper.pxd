@@ -194,6 +194,12 @@ cdef extern from "Marmot/MarmotParticle.h":
 
         void checkImplicitIncrementIsPossible() except +
 
+        bool holdsTangents() except +
+
+        void holdTangentsOfAcceptedState() except +
+
+        void holdTangentsOfCurrentState() except +
+
 # The host's visitors of the stiffness the particle describes, outside the particle: its assembly and the bound of
 # its absolute value.
 cdef extern from "Marmot/MarmotParticleStiffnessVisitors.h" namespace "Marmot::Discretizations::Meshfree" nogil:

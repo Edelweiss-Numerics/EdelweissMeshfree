@@ -246,6 +246,25 @@ cdef class MarmotParticleWrapper:
             raise CutbackRequest(str(e), 0.5)
 
 
+    @property
+    def holdsTangents(self) -> bool:
+        """True if the particle holds tangents of its material during the iterations; see
+        :attr:`edelweissmeshfree.particles.base.baseparticle.BaseParticle.holdsTangents`."""
+
+        return self._marmotParticle.holdsTangents()
+
+    def holdTangentsOfAcceptedState(self):
+        """See :meth:`edelweissmeshfree.particles.base.baseparticle.BaseParticle.holdTangentsOfAcceptedState`."""
+
+        self._marmotParticle.holdTangentsOfAcceptedState()
+
+    def holdTangentsOfCurrentState(self):
+        """See :meth:`edelweissmeshfree.particles.base.baseparticle.BaseParticle.holdTangentsOfCurrentState`. Marmot
+        reads the tangents from the state variables, the working copy, which :meth:`computeKernels` leaves at the state
+        it evaluated."""
+
+        self._marmotParticle.holdTangentsOfCurrentState()
+
     def updatePhysicsExplicit(self,
                               double[::1] dUc,
                               double timeNew,
