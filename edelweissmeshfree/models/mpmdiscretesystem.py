@@ -796,10 +796,12 @@ class MPMDiscreteSystem(DiscreteSystem):
         reachedByActiveParticles = np.zeros(self.numbering.nDof, dtype=bool)
 
         def markTheNodesOfActiveParticles(particlesOfChunk):
-            # the particles of two chunks can share a node: both write the same value, in any order
+            # The particles of two chunks can share a node: both write the same value, in any order. One assignment per
+            # chunk, not one per particle: each counts a reference to the array all threads share (see "What all threads
+            # share" on the page "Parallelization" of EdelweissFE).
             active = [particle for particle in particlesOfChunk if not particle.deactivated]
-            for dofs in self.locations.ofEntities(active):
-                reachedByActiveParticles[dofs] = True
+            if active:
+                reachedByActiveParticles[np.concatenate(self.locations.ofEntities(active))] = True
 
         forEachChunk(self.particles, markTheNodesOfActiveParticles)
 

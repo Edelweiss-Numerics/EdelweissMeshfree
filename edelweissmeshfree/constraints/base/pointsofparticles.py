@@ -66,10 +66,16 @@ from edelweissfe.constraints.base.penaltysprings import (
     SpringGradientOnSharedNodes,
     addBoundOfAbsoluteStiffnessOfSprings,
 )
-from edelweissfe.numerics.parallelizationutilities import mapChunksInParallel
+from edelweissfe.numerics.parallelizationutilities import (
+    forEachSliceInParallel,
+    mapChunksInParallel,
+)
 from edelweissfe.surfaces.entitybasedsurface import EntityBasedSurface
 
 from edelweissmeshfree.particles.base.baseparticle import BaseParticle
+
+#: The values of a field are interpolated to the points in slices of this many; fewer are interpolated by one thread.
+POINTS_PER_SLICE = 4096
 
 
 def pointsAtLocation(
@@ -245,6 +251,42 @@ def interpolationMatrixOfPoints(
     values, columns, lengthsOfRows = (np.concatenate(ofChunks) for ofChunks in zip(*rowsOfChunks))
     startsOfRows = np.concatenate(([0], np.cumsum(lengthsOfRows)))
     return scipy.sparse.csr_matrix((values, columns, startsOfRows), shape=(len(particlesOfPoints), nNodes))
+
+
+def interpolateToPoints(interpolationMatrix: scipy.sparse.csr_matrix, valuesAtNodes: np.ndarray) -> np.ndarray:
+    """The values of a field at points of particles, the product of their interpolation matrix
+    (:func:`interpolationMatrixOfPoints`) with the values at the nodes. SciPy multiplies on one thread; here, slices of
+    the points are multiplied in parallel. A point is a row of the matrix and does not depend on the others, so the
+    result is the one of the whole product.
+
+    Parameters
+    ----------
+    interpolationMatrix
+        The matrix, one row per point, one column per node.
+    valuesAtNodes
+        The values at the nodes, of shape (number of nodes, number of components).
+
+    Returns
+    -------
+    numpy.ndarray
+        The values at the points, of shape (number of points, number of components).
+    """
+
+    nPoints, nNodes = interpolationMatrix.shape
+    startsOfRows, columns, values = interpolationMatrix.indptr, interpolationMatrix.indices, interpolationMatrix.data
+    valuesAtPoints = np.empty((nPoints, valuesAtNodes.shape[1]))
+
+    def interpolateSlice(points: slice):
+        # the rows of these points as a matrix on the memory of the whole one: interpolationMatrix[points] would copy it
+        first, end = startsOfRows[points.start], startsOfRows[points.stop]
+        rows = scipy.sparse.csr_matrix(
+            (values[first:end], columns[first:end], startsOfRows[points.start : points.stop + 1] - first),
+            shape=(points.stop - points.start, nNodes),
+        )
+        valuesAtPoints[points] = rows @ valuesAtNodes
+
+    forEachSliceInParallel(interpolateSlice, nPoints, POINTS_PER_SLICE)
+    return valuesAtPoints
 
 
 class PointsOfParticles:

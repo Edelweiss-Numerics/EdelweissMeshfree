@@ -104,8 +104,13 @@ cdef class BinsOfKernelFunctions:
             raise ValueError("The bins are for one, two or three dimensions.")
 
         if nKernels:
-            self._gridLowerCorner = np.min(lower, axis=0)
-            self._gridUpperCorner = np.max(upper, axis=0)
+            # the lowest and the highest corner of every slice of the kernel functions, then those of the slices
+            self._gridLowerCorner = np.min(
+                forEachSliceInParallel(lambda s: np.min(lower[s], axis=0), nKernels, KERNELS_PER_SLICE), axis=0
+            )
+            self._gridUpperCorner = np.max(
+                forEachSliceInParallel(lambda s: np.max(upper[s], axis=0), nKernels, KERNELS_PER_SLICE), axis=0
+            )
             # Half the mean box: smaller bins hold fewer kernel functions for a point to test, but every box then lies
             # in more bins (from 2^d to 3^d for a box of mean size).
             self._binSize = np.mean(upper - lower, axis=0) / 2.0

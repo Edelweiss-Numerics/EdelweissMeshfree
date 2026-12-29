@@ -173,6 +173,21 @@ def test_after_motion_the_changed_particles_are_reported(monkeypatch, threads, h
         assert particle.assignments == (2 if particle in changed else 1)
 
 
+@pytest.mark.skipif(not isFreeThreadingSupported(), reason="no free threading")
+def test_after_a_change_of_the_number_of_threads_every_particle_is_assigned_its_kernel_functions_again(monkeypatch):
+    """The record of the last search is kept by the chunks, which follow from the number of threads."""
+
+    _, kernels, particles, manager, _ = _searchedOnce(monkeypatch, "4", True)
+
+    monkeypatch.setenv("OMP_NUM_THREADS", "1")
+    assert manager.updateConnectivity()
+    assert manager.particlesWithChangedKernelFunctions == particles
+    for particle in particles:
+        assert particle.kernelFunctions == _expected(kernels, particle)
+
+    assert not manager.updateConnectivity()
+
+
 def test_with_a_skin_and_without_motion_only_the_shape_functions_are_updated(monkeypatch):
     _, _, particles, manager, _ = _searchedOnce(monkeypatch, "1", True, neighbourListSkinFraction=0.1)
 

@@ -147,6 +147,7 @@ from edelweissfe.utils.isoparametricshapes import shapeFunctionsAndDerivatives
 from scipy.sparse import csr_matrix
 
 from edelweissmeshfree.constraints.base.pointsofparticles import (
+    interpolateToPoints,
     interpolationMatrixOfPoints,
     locateTheNodesOfParticles,
 )
@@ -511,7 +512,7 @@ class ContactPointsOnParticleFaces(ContactPoints):
             The changes, of shape (nLocated, number of components of the field).
         """
 
-        return self._interpolationMatrix @ dU.reshape((-1, nComponents))
+        return interpolateToPoints(self._interpolationMatrix, dU.reshape((-1, nComponents)))
 
     def valuesOfAFieldAtTheOriginsOfLocatedPoints(self, field: str) -> np.ndarray:
         """The values of a scalar field of the particles at the located points, at the update: the value at the center

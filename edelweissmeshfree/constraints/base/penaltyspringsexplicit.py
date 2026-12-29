@@ -55,6 +55,7 @@ from edelweissmeshfree.constraints.base.mpmexplicitconstraintbase import (
 from edelweissmeshfree.constraints.base.pointsofparticles import (
     PointsOfParticles,
     SpringsOnPoints,
+    interpolateToPoints,
 )
 from edelweissmeshfree.particles.base.baseparticle import (
     BaseParticle,
@@ -297,7 +298,7 @@ class PenaltySpringsOnPointsOfParticlesExplicit(MPMExplicitConstraintBase):
         gradients = self._gradientsOfTheGaps(self._pointsWithinReach)
 
         def gapsAt(U, dU, timeStep):
-            motion = self._interpolationMatrix @ np.reshape(dU, (-1, self._fieldSize))
+            motion = interpolateToPoints(self._interpolationMatrix, np.reshape(dU, (-1, self._fieldSize)))
             return self._gapsOfPoints(self._pointsWithinReach, timeStep) + rowDot(gradients, motion)
 
         # the gaps are measured from the positions now, so the solution and the increment to start from are zero

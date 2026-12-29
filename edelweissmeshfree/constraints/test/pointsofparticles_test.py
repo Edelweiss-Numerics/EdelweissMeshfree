@@ -30,12 +30,15 @@ of the particles sit in the block of a constraint, and how the forces on points 
 
 import numpy as np
 import pytest
+import scipy.sparse
 from edelweissfe.journal.journal import Journal
 from edelweissfe.points.node import Node
 
+from edelweissmeshfree.constraints.base import pointsofparticles
 from edelweissmeshfree.constraints.base.pointsofparticles import (
     PointsOfParticles,
     SpringsOnPoints,
+    interpolateToPoints,
     locateTheNodesOfParticles,
     pointsAtLocation,
 )
@@ -202,3 +205,14 @@ def test_the_nodes_follow_the_particles_as_points_made_anew_would():
         np.testing.assert_array_equal(interpolationsOf(points), interpolationsOf(madeAnew))
 
     assert any(nodesChanged) and not all(nodesChanged)
+
+
+@pytest.mark.parametrize("nPoints", [0, 1, 7, 50])
+def test_values_interpolated_slice_by_slice_are_those_of_the_whole_product(nPoints, monkeypatch):
+    monkeypatch.setenv("OMP_NUM_THREADS", "4")
+    monkeypatch.setattr(pointsofparticles, "POINTS_PER_SLICE", 7)
+    rng = np.random.default_rng(nPoints)
+    matrix = scipy.sparse.random(nPoints, 20, density=0.3, format="csr", random_state=rng)
+    values = rng.normal(size=(20, 3))
+
+    np.testing.assert_array_equal(interpolateToPoints(matrix, values), matrix @ values)
