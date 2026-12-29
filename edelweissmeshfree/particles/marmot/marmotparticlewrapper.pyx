@@ -314,9 +314,7 @@ cdef class MarmotParticleWrapper:
 
         cdef Py_ssize_t nDof = self._numberOfDofs()
         requireLength("assembleStiffness", "K", K.shape[0], nDof * nDof)
-        assembleStiffness(
-            dereference(self._marmotParticle), &K[0], 0.0, timeIncrement, TimeIntegrationScheme.Explicit
-        )
+        assembleStiffness(dereference(self._marmotParticle), &K[0], 0.0, timeIncrement)
 
     def addBoundOfAbsoluteStiffnessTimes(
         self, double[::1, :] W, double[::1, :] bound, double[::1, :] boundOfDamping

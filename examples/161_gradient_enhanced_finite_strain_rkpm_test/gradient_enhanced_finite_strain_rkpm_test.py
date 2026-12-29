@@ -142,6 +142,7 @@ def run_sim(particleType, materialName):
             # localizes and the strain f / E at the strength: the damage threshold KAPPA0 of the neo-Hookean solid,
             # which is close to c0 / E of the Drucker-Prager one
             particle.setProperty("NSNI relaxation time", KAPPA0 * NONLOCAL_LENGTH / abs(COMPRESSION))
+            particle.setProperty("NSNI current tangent", 0.0)  # implicit: of the last accepted state
         return particle
 
     model = generateRectangularQuadParticleGrid(

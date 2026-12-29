@@ -194,20 +194,10 @@ cdef extern from "Marmot/MarmotParticle.h":
 
         void checkImplicitIncrementIsPossible() except +
 
-# The scheme whose internal force a stiffness belongs to.
-cdef extern from "Marmot/MarmotParticle.h" namespace "Marmot::Discretizations::Meshfree" nogil:
-    cdef enum class TimeIntegrationScheme:
-        Implicit
-        Explicit
-
 # The host's visitors of the stiffness the particle describes, outside the particle: its assembly and the bound of
 # its absolute value.
 cdef extern from "Marmot/MarmotParticleStiffnessVisitors.h" namespace "Marmot::Discretizations::Meshfree" nogil:
-    void assembleStiffness( MarmotParticle& particle,
-                            double* K,
-                            double timeNew,
-                            double dT,
-                            TimeIntegrationScheme scheme) except +
+    void assembleStiffness( MarmotParticle& particle, double* K, double timeNew, double dT) except +
 
     void addBoundOfAbsoluteStiffnessTimes( MarmotParticle& particle,
                                            const double* columnWeights,

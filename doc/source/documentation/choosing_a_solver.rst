@@ -35,10 +35,17 @@ start of every step, so they carry no inertia, whatever they were given before. 
 ``NED``, which integrates the inertia at the nodes: the tangent it may ask a particle for holds no inertia of the
 Newmark scheme of an implicit dynamic step before it.
 
-Particles stabilized by V-NSNI (``...xVNSNI/...``) need the property ``NSNI relaxation time`` in an implicit solver and
-are refused without it. Their stabilization is a damping, and its default time, that of a wave through the particle, is
-made for ``NED``: against the loading time of an implicit step it is so short that it would hardly stabilize the
-particles. For a loading that moves with the velocity :math:`v`, take
+Particles stabilized by V-NSNI (``...xVNSNI/...``) need two properties in an implicit solver and are refused without
+them. Their stabilization is a damping, and the defaults are made for ``NED``.
+
+``NSNI current tangent`` sets the state of the material tangent they are damped with: 1 for the current state, the
+default, or 0 for the last accepted state. Set it to 0 in an implicit solver: with the current tangent, the force jumps
+between loading and unloading, and Newton's method may not converge. A property stays as it was set: before a ``NED``
+step that follows implicit steps, set it back to 1, and choose the relaxation time for that step.
+
+``NSNI relaxation time`` sets the time of the damping. Its default, that of a wave through the particle, is so short
+against the loading time of an implicit step that it would hardly stabilize the particles. For a loading that moves
+with the velocity :math:`v`, take
 
 .. math::
 
@@ -54,6 +61,7 @@ material whose threshold is a strain, this strain takes the place of :math:`f/E`
     relaxationTime = strength / youngsModulus * localizationWidth / loadingVelocity
     for particle in model.particles.values():
         particle.setProperty("NSNI relaxation time", relaxationTime)
+        particle.setProperty("NSNI current tangent", 0.0)
 
 The formula is made for materials that soften, where the deformation localizes. For a body that stays elastic, any time
 well below the loading time will do. The loading needs a known velocity: with an arc length control, the pseudo-time
@@ -339,8 +347,8 @@ accordingly: choose a support wide enough for the stretch. The stiffness is that
 increment: a rate-independent material does not depend on the time increment, but for a rate-dependent one, e.g. with a
 Duvaut-Lions viscosity, it is the stiffness relaxed over that time, softer than the response within an explicit
 increment, and the estimate may be too large; take a smaller ``courant-number`` there. The damping of
-V-NSNI particles is estimated in the same way: an increment is damped with the material tangent of its current state,
-which is not known before, and the estimate takes that of a zero increment.
+V-NSNI particles is estimated as well. With the default of ``NSNI current tangent``, 1, an increment is damped with the
+material tangent of its current state, which is not known before: the estimate takes that of a zero increment.
 
 A penalty constraint on the particles -- a support (``ParticlePenaltyWeakDirichlet``), a Cartesian boundary or a
 contact with an analytical surface held by a penalty, a contact of points on their faces with finite elements or with

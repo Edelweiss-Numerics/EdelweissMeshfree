@@ -279,7 +279,7 @@ class BaseParticle(BaseNodeCouplingEntity):
         ------
         RuntimeError
             If the particle takes no implicit increment, whatever its size is: it is deactivated (:meth:`deactivate`), or
-            a V-NSNI particle without the property ``NSNI relaxation time``.
+            a V-NSNI particle without the properties ``NSNI relaxation time`` and ``NSNI current tangent``.
         """
 
     @abstractmethod
@@ -430,9 +430,9 @@ class BaseParticle(BaseNodeCouplingEntity):
         K: np.ndarray,
         timeIncrement: float = 1.0,
     ):
-        """Explicit dynamics: add the stiffness of the particle, the tangent of the explicit internal force with respect
-        to the degrees of freedom of the kernel functions currently assigned, without inertia, of a zero increment of
-        the last accepted configuration and the working state: after an accept, the stiffness of the accepted state. It
+        """Explicit dynamics: add the stiffness of the particle, the tangent of the internal force with respect to the
+        degrees of freedom of the kernel functions currently assigned, without inertia, of a zero increment of the
+        last accepted configuration and the working state: after an accept, the stiffness of the accepted state. It
         leaves the particle as it was found. The stiffness the bound of :meth:`addBoundOfAbsoluteStiffnessTimes`
         bounds, e.g. to check that bound against.
 
