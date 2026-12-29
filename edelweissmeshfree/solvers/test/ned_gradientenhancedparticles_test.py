@@ -54,7 +54,6 @@ from edelweissfe.steps.adaptivestepforexplicitsimulations import (
     AdaptiveStepForExplicitSimulations,
 )
 from edelweissfe.steps.stepmanager import StepActionCollection
-from edelweissfe.timesteppers.timestep import TimeStep
 
 from edelweissmeshfree.constraints.particlepenaltyweakdirichtlet import (
     ParticlePenaltyWeakDirichlet,
@@ -76,6 +75,7 @@ from edelweissmeshfree.meshfree.particlekerneldomain import ParticleKernelDomain
 from edelweissmeshfree.models.mpmmodel import MPMModel
 from edelweissmeshfree.models.test._criticaltimestep import (
     estimateOfTheSystem,
+    estimatesWithCarriedWeights,
     exactCriticalTimeStep,
     exactCriticalTimeStepOfTheSystem,
     serially,
@@ -279,9 +279,9 @@ def test_carried_weights_tighten_the_estimate_and_keep_it_below_the_exact_critic
     exact = exactCriticalTimeStep(model)
     system = model.buildDiscreteSystem()
     withoutWeights = estimateOfTheSystem(system).value
-    weights = np.zeros(system.numbering.nDof)
 
-    estimates = [estimateOfTheSystem(system, weights).value for _ in range(8)]
+    estimates, _, weights = estimatesWithCarriedWeights(system, 8)
+    estimates = [estimate.value for estimate in estimates]
 
     for estimate in estimates:
         assert withoutWeights <= estimate <= exact
@@ -295,9 +295,8 @@ def test_carried_weights_tighten_the_estimate_and_keep_it_below_the_exact_critic
 def _barWithAPenaltySupport(nonlocalField: dict, penalty: float):
     """The bar with a support of the displacement along z held by a penalty at the vertices of its bottom face
     (:class:`~edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet`, with the
-    particles' interpolation linearized about their centers): its discrete system, the lumped mass and damping of the
-    particles, the row sums of the support's mass-scaled stiffness as ``NED`` takes them, and the exact critical time
-    step of the particles' tangent with the support's springs."""
+    particles' interpolation linearized about their centers): its discrete system, the support, and the exact critical
+    time step of the particles' tangent with the support's springs."""
 
     model = _bar(Journal(verbose=False), **nonlocalField)
     bottom = -N_ALONG * PARTICLE_SIZE / 2
@@ -317,47 +316,36 @@ def _barWithAPenaltySupport(nonlocalField: dict, penalty: float):
     model.updateConnectivity()
     system = model.buildDiscreteSystem()
 
-    M, C = map(np.asarray, system.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(serially))
-    s = np.zeros_like(M)
-    s[M > 0.0] = 1.0 / np.sqrt(M[M > 0.0])
-    indices = np.asarray(system.locations[support])
-    bound = np.zeros(support.nDof)
-    zero = np.zeros(support.nDof)
-    support.addBoundOfAbsoluteStiffnessTimes(zero, zero, s[indices], bound, TimeStep(0, 0.0, 0.0, 0.0, 0.0, 0.0))
-    rowSums = np.zeros_like(M)
-    np.add.at(rowSums, indices, bound)
-    rowSums *= s
-
-    return system, M, C, rowSums, exactCriticalTimeStepOfTheSystem(system, (support,))
+    return system, support, exactCriticalTimeStepOfTheSystem(system, (support,))
 
 
 @pytest.mark.parametrize("penalty", [1e5, 1e12], ids=["soft support", "stiff support"])
 @pytest.mark.parametrize("nonlocalField", [VISCOSITY_ONLY, WITH_MICRO_INERTIA], ids=["two 1x1 blocks", "one 2x2 block"])
 def test_with_carried_weights_the_rows_of_a_penalty_support_bound_the_exact_critical_time_step(nonlocalField, penalty):
-    """A support of the displacement, held by a penalty, with weights carried over a few estimates: the weights of the
-    displacement, the field the support acts on, stay constant per field, those of the nonlocal field are carried.
-    With a viscosity alone, the nonlocal field is of first order, and the field matrix has one 1x1 block per order;
-    with a micro-inertia, both fields are of second order, in one 2x2 block, whose Perron root the support's rows raise
-    through its diagonal entry of the displacement. Either way the estimate with the rows lies below the exact
+    """A support of the displacement, held by a penalty, with weights carried over a few estimates, on the displacement,
+    the field the support acts on, as on the nonlocal field: the rows of the support are taken with the weights of the
+    estimate. With a viscosity alone, the nonlocal field is of first order, and the field matrix has one 1x1 block per
+    order; with a micro-inertia, both fields are of second order, in one 2x2 block, whose Perron root the support's rows
+    raise through its diagonal entry of the displacement. Either way the estimate with the rows lies below the exact
     critical time step of the particles' tangent with the support's springs; the soft support leaves the estimate as it
     is, the stiff one sets it."""
 
-    system, M, C, rowSums, exact = _barWithAPenaltySupport(nonlocalField, penalty)
-    weights = np.zeros(system.numbering.nDof)
-    for _ in range(8):
-        estimate = system.criticalTimeStepOfEntitiesWithOwnInertia(M, C, serially, weights)
+    system, support, exact = _barWithAPenaltySupport(nonlocalField, penalty)
+
+    estimates, rowSumsOfTheEstimates, weights = estimatesWithCarriedWeights(system, 8, support)
+    estimate, rowSums = estimates[-1], rowSumsOfTheEstimates[-1]
 
     displacement = system.numbering.idcsOfFieldsInDofVector["displacement"]
-    strainSymmetric = system.numbering.idcsOfFieldsInDofVector["strain symmetric"]
-    assert np.all(estimate._factorOfThePenaltyRows[displacement] == 1.0), "constant weights on the support's field"
-    assert np.any(estimate._factorOfThePenaltyRows[strainSymmetric] > 1.0), "carried weights on the nonlocal field"
+    weightsOfTheDisplacement = weights[displacement][weights[displacement] > 0.0]
+    assert np.min(weightsOfTheDisplacement) < 0.99 * np.max(weightsOfTheDisplacement), "carried on the support's field"
 
     withTheSupport = estimate.criticalTimeStep(rowSums)
     assert 0.5 * exact < withTheSupport <= exact
     if penalty < 1e6:
         assert withTheSupport == estimate.value, "the soft support leaves the estimate as it is"
     else:
-        assert withTheSupport < 0.1 * estimate.value, "the stiff support sets the critical time step"
+        assert withTheSupport < 0.5 * estimateOfTheSystem(system).value, "the stiff support sets the critical time step"
+        assert withTheSupport > estimates[0].criticalTimeStep(rowSumsOfTheEstimates[0]), "carried weights tighten it"
 
 
 def isStable(model: MPMModel) -> bool:

@@ -320,9 +320,10 @@ the largest eigenvalue from above, whatever state they were refined at, but weig
 it less tightly than the weights constant per field where the stiffness changed faster than they followed: an estimate
 below the one the weights started from starts them anew, so an increment that ``NED`` lowers only never falls below the
 smallest estimate with weights constant per field (with ``follow-critical-time-step``, it can, down to the estimate the
-weights started from). The weights start anew also with a new numbering, every step and after a resume. In a field a
-constraint acts on, the weights stay constant per field, so that the rows of a penalty constraint add to the
-particles' as they are (below). No tangent is assembled for it: every particle
+weights started from). The weights start anew also with a new numbering, every step and after a resume. The rows of a
+penalty constraint are taken with the weights of the estimate, and the constraints take part in the power iteration,
+so the weights are carried on every field, also on one a contact or a support acts on (below). No tangent is assembled
+for it: every particle
 bounds the row sums of the absolute value of its own stiffness, node by node, from the derivatives of its forces with
 respect to the increment it interpolates (Marmot), at a cost proportional to its nodes instead of their square. It takes
 the tangent as it is, unsymmetric: the tangent of gradient-enhanced particles couples the stress to the
@@ -352,7 +353,13 @@ critical time step of EdelweissFE, "The particles: the rows inside their field m
 - **Weights constant per field:** where the rows raise no diagonal entry of the field matrix, the particles' estimate
   stands; a support or a contact far stiffer than the particles sets the critical time step.
 - **Carried weights:** the rows also add to the rows of the Collatz-Wielandt bound, which can lower the estimate a
-  little where they raise no diagonal entry. In a field a constraint acts on, the weights stay constant per field.
+  little where they raise no diagonal entry. ``NED`` takes the rows of the constraints with the weights :math:`w` of the
+  estimate, :math:`r_i = \sum_j |S^\mathrm{c}_{ij}|\, w_j / w_i`: the particles' rows and the constraints' are then
+  rows of :math:`\boldsymbol{W}^{-1}(|\boldsymbol{S}| + |\boldsymbol{S}^\mathrm{c}|)\boldsymbol{W}`, whose largest
+  bounds the two together for any positive weights. The weights an estimate leaves are the image of the particles and
+  the constraints together; a degree of freedom outside the particles that a constraint couples with them, e.g. of the
+  reference point of a rigid projectile, has a weight as well. What decides whether the weights are started anew is the
+  critical time step with the constraints.
 - **Margin policy:** the particles' margin policy watches the estimate with the constraints of the current increment
   as well.
 - **One field per constraint:** this bounds the particles and the constraints together, for the unsymmetric tangent of
