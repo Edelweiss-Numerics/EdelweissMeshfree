@@ -361,14 +361,14 @@ class ContactPointsOnParticleFaces(ContactPoints):
 
         return np.einsum("qa,fad->fqd", self._shapeFunctions, faceVertices).reshape((-1, self.nDim))
 
-    def _currentCoordinatesOfThePointsOfFaces(self, faces: np.ndarray) -> np.ndarray:
-        """Where the points of the given faces are in the current configuration of the particles, face after face,
-        (nFaces * nQuadraturePoints, nDim). Only the particles of these faces are asked."""
+    def _coordinatesOfThePointsOfFaces(
+        self, faces: np.ndarray, verticesOfParticles: np.ndarray, particleOfFace: np.ndarray
+    ) -> np.ndarray:
+        """Where the points of the given faces are, face after face, (number of faces * nQuadraturePoints, nDim), from
+        the vertices of particles, (nParticles, nVertices, nDim), and the row of each face's particle in them."""
 
-        particles, particleOfFace = np.unique(self._particleOfFace[faces], return_inverse=True)
-        vertices = self._verticesOfParticles([self._particles[particle] for particle in particles])
         return self._coordinatesOfPointsOnFaces(
-            self._coordinatesOfFaceVertices(vertices, particleOfFace, self._verticesOfFace[faces])
+            self._coordinatesOfFaceVertices(verticesOfParticles, particleOfFace, self._verticesOfFace[faces])
         )
 
     def describe(self) -> str:
@@ -398,7 +398,9 @@ class ContactPointsOnParticleFaces(ContactPoints):
             The coordinates, of shape (nPoints, nDim).
         """
 
-        return self._currentCoordinatesOfThePointsOfFaces(np.arange(len(self.faceIDs)))
+        return self._coordinatesOfThePointsOfFaces(
+            np.arange(len(self.faceIDs)), self._verticesOfParticles(self._particles), self._particleOfFace
+        )
 
     def currentPointsWithin(self, box: BoxInTheBodyFrame, model: FEModel) -> tuple[np.ndarray, np.ndarray]:
         """The points in a box around a rigid body; see
@@ -419,12 +421,13 @@ class ContactPointsOnParticleFaces(ContactPoints):
             The indices of the points in the box, ascending, and their current coordinates, (number of them, nDim).
         """
 
-        isParticleNear = box.meetsTheBoundingBoxesOf(self._verticesOfParticles(self._particles))
+        vertices = self._verticesOfParticles(self._particles)
+        isParticleNear = box.meetsTheBoundingBoxesOf(vertices)
         faces = np.flatnonzero(isParticleNear[self._particleOfFace])
         if not len(faces):
             return np.zeros(0, dtype=np.intp), np.zeros((0, self.nDim))
 
-        coordinates = self._currentCoordinatesOfThePointsOfFaces(faces)
+        coordinates = self._coordinatesOfThePointsOfFaces(faces, vertices, self._particleOfFace[faces])
         isInTheBox = box.contains(coordinates)
         points = (faces[:, None] * self.nQuadraturePoints + np.arange(self.nQuadraturePoints)).ravel()
         return points[isInTheBox], coordinates[isInTheBox]
@@ -460,7 +463,10 @@ class ContactPointsOnParticleFaces(ContactPoints):
         self._originsOfLocated = np.zeros((0, self.nDim))
         if len(points):
             faces, faceOfLocated = np.unique(self._faceOfPoint[points], return_inverse=True)
-            pointsOfFaces = self._currentCoordinatesOfThePointsOfFaces(faces)
+            # only the particles of these faces are asked where they are
+            particlesOfFaces, particleOfFace = np.unique(self._particleOfFace[faces], return_inverse=True)
+            vertices = self._verticesOfParticles([self._particles[particle] for particle in particlesOfFaces])
+            pointsOfFaces = self._coordinatesOfThePointsOfFaces(faces, vertices, particleOfFace)
             self._originsOfLocated = pointsOfFaces[
                 faceOfLocated * self.nQuadraturePoints + points % self.nQuadraturePoints
             ]

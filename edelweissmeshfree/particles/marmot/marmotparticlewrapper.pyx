@@ -447,7 +447,8 @@ cdef class MarmotParticleWrapper:
 
     def getResultArray(self, result:str, getPersistentView:bool=True, qp:int=0):
         """Get the array of a result, possibly as a persistent view which is continiously
-        updated by the underlying MarmotParticle."""
+        updated by the underlying MarmotParticle. A value written through such a view belongs to the state of the
+        particle only once it is accepted (:meth:`acceptStateAndPosition`)."""
 
         cdef string result_ =  result.encode('UTF-8')
         return np.array(  self.getStateView(result_, qp), copy= not getPersistentView, )

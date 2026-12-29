@@ -845,7 +845,7 @@ class MPMDiscreteSystem(DiscreteSystem):
         ----------
         lumpedMass
             The lumped mass of the particles at their current configuration
-            (:meth:`assembleLumpedMassOfEntitiesWithOwnInertia`), which the solver has just assembled.
+            (:meth:`assembleLumpedMassAndDampingOfEntitiesWithOwnInertia`), which the solver has just assembled.
         lumpedDamping
             Their lumped damping, likewise.
         forEachChunk
