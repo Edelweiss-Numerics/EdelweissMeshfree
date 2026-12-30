@@ -1090,9 +1090,6 @@ class MPMDiscreteSystem(DiscreteSystem):
             :meth:`~edelweissfe.solvers.base.nonlinearsolverbase.NonlinearSolverBase.forEachChunk`.
         """
 
-        time = timeStep.totalTime
-        dT = timeStep.timeIncrement
-
         def prepare(materialPoints):
             time, dT = floatsOfThisThread(timeStep.totalTime, timeStep.timeIncrement)
             for materialPoint in materialPoints:
@@ -1103,6 +1100,7 @@ class MPMDiscreteSystem(DiscreteSystem):
                 cell.interpolateFieldsToMaterialPoints(dU[cell])
 
         def compute(materialPoints):
+            time, dT = floatsOfThisThread(timeStep.totalTime, timeStep.timeIncrement)
             for materialPoint in materialPoints:
                 materialPoint.computeYourself(time, dT)
 

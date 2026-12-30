@@ -54,12 +54,15 @@ def estimateOfTheSystem(system, carriedWeights: np.ndarray | None = None) -> Cri
     )
 
 
-def rowSumsOfAPenaltyConstraint(system, constraint, weights: np.ndarray | None = None) -> np.ndarray:
+def rowSumsOfAPenaltyConstraint(
+    system, constraint, weights: np.ndarray | None = None, massOfTheOthers: np.ndarray | float = 0.0
+) -> np.ndarray:
     """The row sums of the mass-scaled stiffness of a penalty constraint of a discrete system at rest, as ``NED`` takes
     them: :math:`r_i = \\sum_j |K^\\mathrm{c}_{ij}|\\, w_j / (w_i \\sqrt{M_i M_j})`, with the weights of an estimate of
-    the particles (None: weights of one)."""
+    the particles (None: weights of one). ``massOfTheOthers`` is the lumped mass of what is not a particle, e.g. a rigid
+    body, a vector of the numbering."""
 
-    M = np.asarray(system.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(serially)[0])
+    M = np.asarray(system.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(serially)[0]) + massOfTheOthers
     scaling = np.zeros_like(M)
     scaling[M > 0.0] = 1.0 / np.sqrt(M[M > 0.0])
     w = np.ones_like(M) if weights is None else weights
@@ -74,21 +77,30 @@ def rowSumsOfAPenaltyConstraint(system, constraint, weights: np.ndarray | None =
     return scaling / w * rowSums
 
 
-def estimatesWithCarriedWeights(system, nEstimates: int, constraint=None) -> tuple[list, list, np.ndarray]:
+def estimatesWithCarriedWeights(
+    system,
+    nEstimates: int,
+    constraint=None,
+    massOfTheOthers: np.ndarray | float = 0.0,
+    weights: np.ndarray | None = None,
+) -> tuple[list, list, np.ndarray]:
     """Estimates of the particles' critical time step of a discrete system at rest with carried weights, as ``NED``
-    takes them one after the other: every estimate takes the weights the last one left, the first one none (zeros),
-    and leaves the next ones with the row sums of the penalty constraint taken with its own weights.
+    takes them one after the other: every estimate takes the weights the last one left, the first one the given ones
+    (None: none, zeros), and leaves the next ones with the row sums of the penalty constraint taken with its own weights
+    (:func:`rowSumsOfAPenaltyConstraint`, also for ``massOfTheOthers``).
 
     Returns the estimates, the row sums of the constraint taken with the weights of each (None without a constraint),
     and the weights the last estimate left."""
 
     M, C = system.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(serially)
-    weights = np.zeros(system.numbering.nDof)
+    weights = np.zeros(system.numbering.nDof) if weights is None else weights
     estimates, rowSumsOfTheEstimates = [], []
     for _ in range(nEstimates):
         estimate = system.criticalTimeStepOfEntitiesWithOwnInertia(M, C, serially, weights)
         rowSums = (
-            None if constraint is None else rowSumsOfAPenaltyConstraint(system, constraint, estimate.weightsOfTheRows)
+            None
+            if constraint is None
+            else rowSumsOfAPenaltyConstraint(system, constraint, estimate.weightsOfTheRows, massOfTheOthers)
         )
         weights = estimate.weightsForTheNextEstimate(rowSums)
         estimates.append(estimate)
@@ -104,16 +116,20 @@ def exactCriticalTimeStep(model) -> float:
     return exactCriticalTimeStepOfTheSystem(model.buildDiscreteSystem())
 
 
-def exactCriticalTimeStepOfTheSystem(system, constraints: tuple = ()) -> float:
+def exactCriticalTimeStepOfTheSystem(
+    system, constraints: tuple = (), massOfTheOthers: np.ndarray | float = 0.0
+) -> float:
     """The critical time step of the explicit scheme for the particles' stiffness and the damping of their stabilization
     of a discrete system as it is, and for the tangent of the given constraints of it, from the eigenvalues of the
     assembled system: the largest time increment with :math:`\\lambda_\\mathrm{max}(\\boldsymbol{M}^{-1}(\\Delta t^2
     \\boldsymbol{K} + 2\\Delta t\\, \\boldsymbol{D})) \\le 4` of the central differences on the degrees of freedom with
     an inertia, whatever their lumped damping, and :math:`2/\\lambda_\\mathrm{max}` of forward Euler on those with a
     damping alone. The stiffness a particle describes for a time increment :math:`\\Delta t / 2` is
-    :math:`\\boldsymbol{K} + 2 \\boldsymbol{D} / \\Delta t`, so the first limit is that of this stiffness alone."""
+    :math:`\\boldsymbol{K} + 2 \\boldsymbol{D} / \\Delta t`, so the first limit is that of this stiffness alone.
+    ``massOfTheOthers`` is the lumped mass of what is not a particle, as in :func:`rowSumsOfAPenaltyConstraint`."""
 
     M, C = map(np.asarray, system.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(serially))
+    M = M + massOfTheOthers
 
     ofTheConstraints = np.zeros((len(M), len(M)))
     for constraint in constraints:

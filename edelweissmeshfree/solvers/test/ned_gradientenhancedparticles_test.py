@@ -37,7 +37,8 @@ follows the strain.
   below the exact critical time step of the particles' tangent, and the explicit scheme is stable up to that exact
   increment, whatever the damping.
 * A support of the displacement held by a penalty adds its rows to the particles' field matrix with carried weights
-  on the nonlocal field: two 1x1 blocks (a viscosity alone) or one 2x2 block (a micro-inertia).
+  on the nonlocal field: two 1x1 blocks (a viscosity alone) or one 2x2 block (a micro-inertia). The contact with a
+  free rigid body also couples them with the body's reference point, which has a carried weight of its own.
 * Deactivated particles (:mod:`~edelweissmeshfree.particles.deactivation`) take part in the critical time step with the
   averaging of their nonlocal field only, and a bar half of whose particles are deactivated is integrated with an
   internal force that sums to zero, as the momentum requires, while its deactivated particles keep their shape. The
@@ -46,6 +47,16 @@ follows the strain.
 
 import numpy as np
 import pytest
+import pyvista as pv
+from edelweissfe.constraints.surfacetodiscreterigidbodypenalty import (
+    Constraint as RigidContact,
+)
+from edelweissfe.constraints.surfacetodiscreterigidbodypenalty import (
+    SurfaceToDiscreteRigidBodyPenaltySchema,
+)
+from edelweissfe.generators.discreterigidbodygenerator import (
+    generateDiscreteRigidBodyFromMeshFile,
+)
 from edelweissfe.journal.journal import Journal
 from edelweissfe.points.node import Node
 from edelweissfe.solvers.base.conservationchecks import linearMomentum
@@ -55,6 +66,9 @@ from edelweissfe.steps.adaptivestepforexplicitsimulations import (
 )
 from edelweissfe.steps.stepmanager import StepActionCollection
 
+from edelweissmeshfree.constraints.base.contactpointsonparticlefaces import (
+    ContactPointsOnParticleFaces,
+)
 from edelweissmeshfree.constraints.particlepenaltyweakdirichtlet import (
     ParticlePenaltyWeakDirichlet,
 )
@@ -346,6 +360,93 @@ def test_with_carried_weights_the_rows_of_a_penalty_support_bound_the_exact_crit
     else:
         assert withTheSupport < 0.5 * estimateOfTheSystem(system).value, "the stiff support sets the critical time step"
         assert withTheSupport > estimates[0].criticalTimeStep(rowSumsOfTheEstimates[0]), "carried weights tighten it"
+
+
+def _barPressedAgainstARigidBody(penalty: float, massOfTheBody: float, directory):
+    """The bar with a free rigid body, a box, in contact with its upper face, both fields of the bar with an inertia: its
+    discrete system, the contact, and the lumped mass of the body, at the degrees of freedom of its reference point."""
+
+    journal = Journal(verbose=False)
+    model = _bar(journal, **WITH_MICRO_INERTIA)
+    h, top = PARTICLE_SIZE, N_ALONG * PARTICLE_SIZE / 2 - 1e-3 * PARTICLE_SIZE
+    meshFile = str(directory / "box.stl")
+    pv.Box(bounds=(-0.6 * h, 1.3 * h, -0.7 * h, 0.9 * h, top, top + 2 * h)).triangulate().save(meshFile)
+    model.topology.adoptSetupNodeNumbers()
+    with model.topology.changes():
+        body = generateDiscreteRigidBodyFromMeshFile(
+            model,
+            journal,
+            "box",
+            meshFile,
+            mass=massOfTheBody,
+            inertia=[massOfTheBody * h**2] * 3,
+            rpCoordinate=np.array([0.0, 0.0, top + h]),
+        )
+    faces = [(particle, face) for particle in model.particles.values() for face in range(1, 7)]
+    contact = RigidContact(
+        "contact",
+        model,
+        ContactPointsOnParticleFaces(faces, model, nQuadraturePoints=4),
+        body,
+        journal,
+        configuration=SurfaceToDiscreteRigidBodyPenaltySchema(penalty=penalty, searchDistance=0.6 * h, rigidBody="box"),
+    )
+    model.constraints["contact"] = contact
+    model.prepareYourself(journal)
+    model.updateConnectivity()
+    system = model.buildDiscreteSystem()
+
+    (pointMass,) = system.elementsWithNodalInertia
+    lumpedMassOfTheBody = np.zeros(pointMass.nDof)
+    pointMass.computeLumpedInertia(lumpedMassOfTheBody)
+    massAtTheDofs = np.zeros(system.numbering.nDof)
+    massAtTheDofs[np.asarray(system.locations[pointMass])] = lumpedMassOfTheBody
+    return system, contact, massAtTheDofs
+
+
+@pytest.mark.parametrize("massOverThatOfAParticle", [0.01, 1.0, 100.0])
+def test_with_carried_weights_the_reference_point_of_a_rigid_body_takes_part_in_the_power_iteration(
+    massOverThatOfAParticle, tmp_path
+):
+    """A free rigid body in a stiff contact with the particles: the degrees of freedom of its reference point are rows
+    and columns of the matrix whose largest eigenvalue is bounded, but not of the particles. Their rows are bounded with
+    the lumped mass of the body, as ``NED`` does with its point mass. With a weight of its own there, carried like those
+    of the particles, every estimate is a bound, and a few estimates approach the exact critical time step of the
+    particles, the body and the springs of the contact, whatever the mass of the body; with a weight of one at the
+    reference point, the estimate stays at 0.75 to 0.91 of it.
+
+    A contact that closes after the weights of the particles were refined without it meets a reference point without a
+    weight: it takes the largest one of its block, so that the first estimate is a useful bound as well."""
+
+    massOfAParticle = _properties(**WITH_MICRO_INERTIA)[14] * PARTICLE_SIZE**3
+    system, contact, massOfTheBody = _barPressedAgainstARigidBody(
+        1e8, massOverThatOfAParticle * massOfAParticle, tmp_path
+    )
+    ofTheReferencePoint = np.flatnonzero(massOfTheBody)
+    exact = exactCriticalTimeStepOfTheSystem(system, (contact,), massOfTheBody)
+
+    def criticalTimeSteps(nEstimates: int, weights: np.ndarray | None = None) -> np.ndarray:
+        estimates, rowSumsOfTheEstimates, _ = estimatesWithCarriedWeights(
+            system, nEstimates, contact, massOfTheBody, weights
+        )
+        return np.array(
+            [
+                min(estimate.criticalTimeStep(rowSums), 2.0 / np.sqrt(np.max(rowSums[ofTheReferencePoint])))
+                for estimate, rowSums in zip(estimates, rowSumsOfTheEstimates)
+            ]
+        )
+
+    fromWeightsOfOne = criticalTimeSteps(6)
+    assert np.all(fromWeightsOfOne <= exact)
+    assert fromWeightsOfOne[-1] > 0.915 * exact
+    assert fromWeightsOfOne[-1] > 1.1 * fromWeightsOfOne[0]
+
+    weightsWithoutTheContact = estimatesWithCarriedWeights(system, 6)[2]
+    weightsWithoutTheContact[ofTheReferencePoint] = 0.0
+    whereTheContactCloses = criticalTimeSteps(6, weightsWithoutTheContact)
+    assert np.all(whereTheContactCloses <= exact)
+    assert whereTheContactCloses[0] > 0.2 * exact
+    assert whereTheContactCloses[-1] > 0.915 * exact
 
 
 def isStable(model: MPMModel) -> bool:
