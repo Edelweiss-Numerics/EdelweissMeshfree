@@ -325,10 +325,10 @@ estimate refines them by one step of the power iteration, :math:`\boldsymbol{w} 
 |\boldsymbol{S}|\boldsymbol{w}`, towards the Perron vector, where the bound is exact; the carried weights take the
 place of the ones in the same pass over the particles, which costs as much as without them. Any positive weights bound
 the largest eigenvalue from above, whatever state they were refined at, but weights refined at another state can bound
-it less tightly than the weights constant per field where the stiffness changed faster than they followed: an estimate
-below the one the weights started from starts them anew, so an increment that ``NED`` lowers only never falls below the
-smallest estimate with weights constant per field (with ``follow-critical-time-step``, it can, down to the estimate the
-weights started from). The weights start anew also with a new numbering, every step and after a resume. The rows of a
+it less tightly than the weights constant per field where the stiffness changed faster than they followed. The weights
+then start anew (EdelweissFE's ``CriticalTimeStepOfEntitiesWithOwnInertia``, "Carried weights"), so an increment that
+``NED`` lowers only never falls below the smallest estimate with weights constant per field; with
+``follow-critical-time-step``, it can, and a run may need more increments than without the option. The rows of a
 penalty constraint are taken with the weights of the estimate, and the constraints take part in the power iteration,
 so the weights are carried on every field, also on one a contact or a support acts on (below). No tangent is assembled
 for it: every particle
@@ -367,8 +367,7 @@ critical time step of EdelweissFE, "The particles: the rows inside their field m
   estimate, so that they are rows of the same weighted matrix as the particles' (theory page on the critical time step
   of EdelweissFE, "With carried weights"), and the weights an estimate leaves are the image of the two together. A
   degree of freedom outside the particles that a constraint couples with them, e.g. of the reference point of a rigid
-  projectile, has a weight as well. What decides whether the weights are started anew is the critical time step with
-  the constraints.
+  projectile, has a weight as well.
 - **Margin policy:** the particles' margin policy watches the estimate with the constraints of the current increment
   as well.
 - **One field per constraint:** this bounds the particles and the constraints together, for the unsymmetric tangent of

@@ -348,8 +348,8 @@ class PointsOfParticles:
         self._numbersOfParticle = [np.empty(0, dtype=np.intp) for _ in self.particles]
         #: The numbers of the nodes of the block, in the order of :attr:`nodes`.
         self._numbersOfTheBlock = np.empty(0, dtype=np.intp)
-        #: The places in the block of the nodes of the kernel functions, particle after particle, and where each particle
-        #: starts, with the end of the last one.
+        #: The places in the block of the nodes of the kernel functions, particle after particle, and where each
+        #: particle starts, with the end of the last one.
         self._placesInTheBlock = np.empty(0, dtype=np.intp)
         self._startOfParticle = [0] * (len(self.particles) + 1)
 
@@ -372,9 +372,9 @@ class PointsOfParticles:
         return np.concatenate(mapChunksInParallel(self.particles, coordinatesOfChunk)).reshape((-1, self._dimension))
 
     def updateNodes(self) -> bool:
-        """Collect the nodes of the kernel functions of the particles, after the particles have moved. Only the particles
-        that have other kernel functions than at the last update name their nodes again; if there are none, there is
-        nothing to collect.
+        """Collect the nodes of the kernel functions of the particles, after the particles have moved. Only the
+        particles that have other kernel functions than at the last update name their nodes again; if there are none,
+        there is nothing to collect.
 
         Returns
         -------

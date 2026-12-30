@@ -29,6 +29,7 @@
 and the exact one, from the eigenvalues of the assembled tangent."""
 
 import numpy as np
+from edelweissfe.solvers.base.criticaltimestep import PenaltyConstraintsAtAState
 from edelweissfe.timesteppers.timestep import TimeStep
 from edelweissfe.utils.residualtangentcheck import residualContributionAndTangent
 
@@ -57,24 +58,24 @@ def estimateOfTheSystem(system, carriedWeights: np.ndarray | None = None) -> Cri
 def rowSumsOfAPenaltyConstraint(
     system, constraint, weights: np.ndarray | None = None, massOfTheOthers: np.ndarray | float = 0.0
 ) -> np.ndarray:
-    """The row sums of the mass-scaled stiffness of a penalty constraint of a discrete system at rest, as ``NED`` takes
-    them: :math:`r_i = \\sum_j |K^\\mathrm{c}_{ij}|\\, w_j / (w_i \\sqrt{M_i M_j})`, with the weights of an estimate of
-    the particles (None: weights of one). ``massOfTheOthers`` is the lumped mass of what is not a particle, e.g. a rigid
-    body, a vector of the numbering."""
+    """The row sums ``NED`` takes of a penalty constraint
+    (:class:`~edelweissfe.solvers.base.criticaltimestep.PenaltyConstraintsAtAState`), of a discrete system at rest, with
+    the weights of an estimate of the particles (None: weights of one). ``massOfTheOthers`` is the lumped mass of what
+    is not a particle, e.g. a rigid body, a vector of the numbering."""
 
     M = np.asarray(system.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(serially)[0]) + massOfTheOthers
-    scaling = np.zeros_like(M)
-    scaling[M > 0.0] = 1.0 / np.sqrt(M[M > 0.0])
-    w = np.ones_like(M) if weights is None else weights
-    indices = np.asarray(system.locations[constraint])
-    bound = np.zeros(constraint.nDof)
-    zero = np.zeros(constraint.nDof)
-    constraint.addBoundOfAbsoluteStiffnessTimes(
-        zero, zero, (scaling * w)[indices], bound, TimeStep(0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    massScaling = np.zeros_like(M)
+    massScaling[M > 0.0] = 1.0 / np.sqrt(M[M > 0.0])
+    atRest = system.locations.constructDofVector()
+    constraints = PenaltyConstraintsAtAState(
+        {constraint: np.asarray(system.locations[constraint])},
+        massScaling,
+        None,
+        atRest,
+        atRest,
+        TimeStep(0, 0.0, 0.0, 0.0, 0.0, 0.0),
     )
-    rowSums = np.zeros_like(M)
-    np.add.at(rowSums, indices, bound)
-    return scaling / w * rowSums
+    return constraints.rowSums(weights)
 
 
 def estimatesWithCarriedWeights(

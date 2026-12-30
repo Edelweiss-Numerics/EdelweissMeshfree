@@ -487,7 +487,8 @@ class BaseParticle(BaseNodeCouplingEntity):
         Parameters
         ----------
         kernelFunctions
-            The kernel functions.
+            The kernel functions, in a new list whenever they change: who keeps the last list, e.g. a constraint on
+            points of the particle, sees the change by comparing the two.
         """
 
     @abstractmethod

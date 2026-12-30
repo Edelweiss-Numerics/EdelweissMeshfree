@@ -38,8 +38,8 @@ resume on another numbering is refused.
 
 With ``carry-critical-time-step-weights``, the weights of the estimate of the particles' critical time step are carried
 across new locations -- particles reaching other kernel functions -- and the estimate stays below the exact critical
-time step; they start anew where an estimate with them falls below the one they started from, with a new numbering, and
-after a resume."""
+time step; they start anew where an estimate with them falls below the last one from weights of one, with a
+new numbering, and after a resume."""
 
 import h5py
 import numpy as np
@@ -874,7 +874,7 @@ def test_carried_weights_survive_particles_reaching_other_kernel_functions_and_b
 def test_carried_weights_start_anew_with_a_new_numbering(monkeypatch):
     """Building the discrete system anew whenever the connectivity changed gives a new numbering each time: the first
     estimate on every numbering is handed no weights, the estimates after it the weights the last one left, unless the
-    last one fell below the estimate its weights started from."""
+    last one fell below the last estimate from weights of one."""
 
     journal = Journal()
 

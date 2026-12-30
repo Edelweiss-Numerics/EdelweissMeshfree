@@ -109,6 +109,9 @@ class CriticalTimeStepEstimateFromTheFieldMatrix(CriticalTimeStepEstimateOfTheDo
     weight of one there, the row of a particle whose weight the power iteration has made small would hold the coupling
     to it divided by that small weight.
 
+    In the code, a *group* is the number of a block of fields in the estimate, and *block* its position among the blocks
+    of its scheme.
+
     Parameters
     ----------
     stiffnessRows
@@ -210,8 +213,8 @@ class CriticalTimeStepEstimateFromTheFieldMatrix(CriticalTimeStepEstimateOfTheDo
         The image is scaled block by block of fields, to a largest weight of one in each block. The scale between the
         blocks is not carried: every estimate balances its blocks anew, by the Perron vector of its field matrix. Scaled
         by scheme instead, the weights of a block that is orders of magnitude below another in the Perron vector -- the
-        displacement next to a nonlocal field of little inertia -- would all end at the limit of the arithmetic, and lose
-        their shape. A block without an image (no stiffness) keeps weights of one.
+        displacement next to a nonlocal field of little inertia -- would all end at the limit of the arithmetic, and
+        lose their shape. A block without an image (no stiffness) keeps weights of one.
 
         No weight is kept below the machine epsilon of the largest of its block. The power iteration shrinks the weights
         far from the stiffest degrees of freedom by a factor per estimate, without limit. A weight below what a double
@@ -219,8 +222,8 @@ class CriticalTimeStepEstimateFromTheFieldMatrix(CriticalTimeStepEstimateOfTheDo
         particle reaches another kernel function, the row would be divided by round-off, and the bound would be useless
         until the weight has grown back.
 
-        A degree of freedom outside the blocks that a constraint couples with the particles has the image of its row
-        of the constraints, scaled with the block it is coupled with; without a row, it keeps its weight.
+        A degree of freedom outside the blocks that a constraint couples with the particles is one more row of the block
+        it is coupled with, which holds the row of the constraints alone; without one, it keeps its weight.
 
         Parameters
         ----------
@@ -237,36 +240,25 @@ class CriticalTimeStepEstimateFromTheFieldMatrix(CriticalTimeStepEstimateOfTheDo
         if self._groupOfWeight is None:
             return None
 
-        # kept as they are: the weights of the degrees of freedom outside the blocks that a constraint couples with them
-        weights = np.where((self._groupOfDof < 0) & (self._groupOfWeight >= 0), self._weights, 0.0)
         ofTheSchemes = self._criticalTimeStepsOfTheSchemesWith(rowSumsOfThePenaltyConstraints)
-        for (order, groups, dofs), (criticalTimeStep, factorOfTheBlocks) in zip(self._schemes, ofTheSchemes):
+        penaltyRows = 0.0 * self._weights if rowSumsOfThePenaltyConstraints is None else rowSumsOfThePenaltyConstraints
+
+        weights = np.where(self._groupOfWeight >= 0, self._weights, 0.0)
+        hasARow = (self._groupOfDof >= 0) | (penaltyRows > 0.0)
+        for (order, groups, _), (criticalTimeStep, factorOfTheBlocks) in zip(self._schemes, ofTheSchemes):
+            # The particles have no rows at the degrees of freedom outside the blocks: there, these are zero.
+            dofs = np.flatnonzero(np.isin(self._groupOfWeight, groups) & hasARow)
             rows = np.column_stack([self._stiffnessRows[group][dofs] for group in groups])
             if order == "second" and np.isfinite(criticalTimeStep):
                 damping = np.column_stack([self._dampingRows[group][dofs] for group in groups])
                 rows = rows + 2.0 / criticalTimeStep * damping
-            blockOfRow = np.searchsorted(groups, self._groupOfDof[dofs])
-            image = rows @ factorOfTheBlocks
-            if rowSumsOfThePenaltyConstraints is not None:
-                image += factorOfTheBlocks[blockOfRow] * rowSumsOfThePenaltyConstraints[dofs]
-            image *= self._weights[dofs]
-            for block, group in enumerate(groups):
-                dofsOfTheBlock = dofs[blockOfRow == block]
-                imageOfTheBlock = image[blockOfRow == block]
-                if rowSumsOfThePenaltyConstraints is not None:
-                    coupled = np.flatnonzero(
-                        (self._groupOfWeight == group) & (self._groupOfDof < 0) & (rowSumsOfThePenaltyConstraints > 0.0)
-                    )
-                    dofsOfTheBlock = np.concatenate((dofsOfTheBlock, coupled))
-                    imageOfTheBlock = np.concatenate(
-                        (
-                            imageOfTheBlock,
-                            factorOfTheBlocks[block] * self._weights[coupled] * rowSumsOfThePenaltyConstraints[coupled],
-                        )
-                    )
-                largest = np.max(imageOfTheBlock, initial=0.0)
-                weights[dofsOfTheBlock] = (
-                    1.0 if largest <= 0.0 else np.maximum(imageOfTheBlock / largest, np.finfo(float).eps)
+            blockOfRow = np.searchsorted(groups, self._groupOfWeight[dofs])
+            image = self._weights[dofs] * (rows @ factorOfTheBlocks + factorOfTheBlocks[blockOfRow] * penaltyRows[dofs])
+            for block in range(len(groups)):
+                ofTheBlock = blockOfRow == block
+                largest = np.max(image[ofTheBlock], initial=0.0)
+                weights[dofs[ofTheBlock]] = (
+                    1.0 if largest <= 0.0 else np.maximum(image[ofTheBlock] / largest, np.finfo(float).eps)
                 )
         return weights
 
@@ -1003,9 +995,9 @@ class MPMDiscreteSystem(DiscreteSystem):
         """The weights an estimate of the critical time step with carried weights takes, on every degree of freedom:
         those the last estimate left, where it left one, and the largest weight of its block of fields where it left
         none (a degree of freedom without inertia or damping at the last estimate, or one outside the blocks that a
-        constraint couples with the particles only now). One everywhere -- constant per field -- at their start (all
-        zero), and if a block of fields has none (see :meth:`criticalTimeStepOfEntitiesWithOwnInertia`, "Carried
-        weights").
+        constraint couples with the particles only now). A block of fields without any starts from one, whatever the
+        others hold; so at the start (all zero), the weights are one everywhere, constant per field. The scale between
+        the blocks does not matter: every estimate balances them anew.
 
         Parameters
         ----------
@@ -1027,9 +1019,8 @@ class MPMDiscreteSystem(DiscreteSystem):
         for group in range(nGroups):
             ofTheGroup = groupOfWeight == group
             carried = carriedWeights[ofTheGroup]
-            if not np.any(carried > 0.0):
-                return np.ones(len(groupOfWeight))
-            weights[ofTheGroup] = np.where(carried > 0.0, carried, np.max(carried))
+            if np.any(carried > 0.0):
+                weights[ofTheGroup] = np.where(carried > 0.0, carried, np.max(carried))
         return weights
 
     def carriersOfTheMotion(self) -> set[str]:

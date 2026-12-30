@@ -60,6 +60,10 @@ from edelweissfe.generators.discreterigidbodygenerator import (
 from edelweissfe.journal.journal import Journal
 from edelweissfe.points.node import Node
 from edelweissfe.solvers.base.conservationchecks import linearMomentum
+from edelweissfe.solvers.base.criticaltimestep import (
+    CriticalTimeStepOfTheElements,
+    CriticalTimeStepWithThePenaltyConstraints,
+)
 from edelweissfe.solvers.nonlinearexplicitdynamic import NED
 from edelweissfe.steps.adaptivestepforexplicitsimulations import (
     AdaptiveStepForExplicitSimulations,
@@ -306,6 +310,27 @@ def test_carried_weights_tighten_the_estimate_and_keep_it_below_the_exact_critic
     assert np.max(weights) == 1.0
 
 
+def test_a_field_without_carried_weights_starts_from_one_and_the_other_field_keeps_its_own():
+    """A field may have no weights yet while the other one carries some, e.g. one that has just got its first inertia:
+    it starts from weights of one, the other keeps its own, and the estimate is a bound."""
+
+    model = _bar(Journal(verbose=False), **WITH_MICRO_INERTIA)
+    exact = exactCriticalTimeStep(model)
+    system = model.buildDiscreteSystem()
+    weights = estimatesWithCarriedWeights(system, 4)[2]
+    carried = weights > 0.0
+    ofTheDisplacement = np.zeros(system.numbering.nDof, dtype=bool)
+    ofTheDisplacement[system.numbering.idcsOfFieldsInDofVector["displacement"]] = True
+
+    estimate = estimateOfTheSystem(system, np.where(ofTheDisplacement, weights, 0.0))
+
+    ofTheRows = estimate.weightsOfTheRows
+    np.testing.assert_array_equal(ofTheRows[carried & ofTheDisplacement], weights[carried & ofTheDisplacement])
+    assert np.min(weights[carried & ofTheDisplacement]) < 1.0, "weights that differ from those of the start"
+    assert np.all(ofTheRows[carried & ~ofTheDisplacement] == 1.0)
+    assert estimate.value <= exact
+
+
 def _barWithAPenaltySupport(nonlocalField: dict, penalty: float):
     """The bar with a support of the displacement along z held by a penalty at the vertices of its bottom face
     (:class:`~edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet`, with the
@@ -363,8 +388,9 @@ def test_with_carried_weights_the_rows_of_a_penalty_support_bound_the_exact_crit
 
 
 def _barPressedAgainstARigidBody(penalty: float, massOfTheBody: float, directory):
-    """The bar with a free rigid body, a box, in contact with its upper face, both fields of the bar with an inertia: its
-    discrete system, the contact, and the lumped mass of the body, at the degrees of freedom of its reference point."""
+    """The bar with a free rigid body, a box, in contact with its upper face, both fields of the bar with an inertia:
+    its discrete system, the contact, and the lumped mass of the body, at the degrees of freedom of its reference
+    point."""
 
     journal = Journal(verbose=False)
     model = _bar(journal, **WITH_MICRO_INERTIA)
@@ -409,11 +435,11 @@ def test_with_carried_weights_the_reference_point_of_a_rigid_body_takes_part_in_
     massOverThatOfAParticle, tmp_path
 ):
     """A free rigid body in a stiff contact with the particles: the degrees of freedom of its reference point are rows
-    and columns of the matrix whose largest eigenvalue is bounded, but not of the particles. Their rows are bounded with
-    the lumped mass of the body, as ``NED`` does with its point mass. With a weight of its own there, carried like those
-    of the particles, every estimate is a bound, and a few estimates approach the exact critical time step of the
-    particles, the body and the springs of the contact, whatever the mass of the body; with a weight of one at the
-    reference point, the estimate stays at 0.75 to 0.91 of it.
+    and columns of the matrix whose largest eigenvalue is bounded, but not of the particles. ``NED`` bounds their rows
+    with the estimate of the finite elements, among which the body is a point mass. With a weight of its own there,
+    carried like those of the particles, every estimate is a bound of the exact critical time step of the particles, the
+    body and the springs of the contact, whatever the mass of the body, and a few estimates come closer to it than with
+    a weight of one at the reference point.
 
     A contact that closes after the weights of the particles were refined without it meets a reference point without a
     weight: it takes the largest one of its block, so that the first estimate is a useful bound as well."""
@@ -425,28 +451,37 @@ def test_with_carried_weights_the_reference_point_of_a_rigid_body_takes_part_in_
     ofTheReferencePoint = np.flatnonzero(massOfTheBody)
     exact = exactCriticalTimeStepOfTheSystem(system, (contact,), massOfTheBody)
 
-    def criticalTimeSteps(nEstimates: int, weights: np.ndarray | None = None) -> np.ndarray:
-        estimates, rowSumsOfTheEstimates, _ = estimatesWithCarriedWeights(
-            system, nEstimates, contact, massOfTheBody, weights
-        )
-        return np.array(
-            [
-                min(estimate.criticalTimeStep(rowSums), 2.0 / np.sqrt(np.max(rowSums[ofTheReferencePoint])))
-                for estimate, rowSums in zip(estimates, rowSumsOfTheEstimates)
-            ]
-        )
+    elements = CriticalTimeStepOfTheElements()
+    elements.estimate(system, system.locations.constructDofVector())
+    integratedByCentralDifferences = np.ones(system.numbering.nDof)
 
-    fromWeightsOfOne = criticalTimeSteps(6)
-    assert np.all(fromWeightsOfOne <= exact)
-    assert fromWeightsOfOne[-1] > 0.915 * exact
-    assert fromWeightsOfOne[-1] > 1.1 * fromWeightsOfOne[0]
+    def criticalTimeSteps(weights: np.ndarray | None = None, weightOfOneAtTheReferencePoint=False) -> np.ndarray:
+        """The critical time steps with the contact, of six estimates one after the other."""
+
+        criticalTimeSteps = []
+        for _ in range(6):
+            (estimate,), (rowSums,), weights = estimatesWithCarriedWeights(system, 1, contact, massOfTheBody, weights)
+            criticalTimeSteps.append(
+                CriticalTimeStepWithThePenaltyConstraints.criticalTimeStepOfThePartsWith(
+                    rowSums, system, elements, estimate, integratedByCentralDifferences
+                )
+            )
+            if weightOfOneAtTheReferencePoint:
+                weights[ofTheReferencePoint] = 1.0
+        return np.array(criticalTimeSteps)
+
+    withAWeightOfOne = criticalTimeSteps(weightOfOneAtTheReferencePoint=True)
+    fromWeightsOfOne = criticalTimeSteps()
+    assert np.all(withAWeightOfOne <= exact) and np.all(fromWeightsOfOne <= exact)
+    assert fromWeightsOfOne[0] == withAWeightOfOne[0]
+    assert fromWeightsOfOne[-1] > 1.01 * withAWeightOfOne[-1]
 
     weightsWithoutTheContact = estimatesWithCarriedWeights(system, 6)[2]
     weightsWithoutTheContact[ofTheReferencePoint] = 0.0
-    whereTheContactCloses = criticalTimeSteps(6, weightsWithoutTheContact)
+    whereTheContactCloses = criticalTimeSteps(weightsWithoutTheContact)
     assert np.all(whereTheContactCloses <= exact)
-    assert whereTheContactCloses[0] > 0.2 * exact
-    assert whereTheContactCloses[-1] > 0.915 * exact
+    assert whereTheContactCloses[0] > 0.1 * exact, "with a weight at round-off, it would be smaller by many orders"
+    assert whereTheContactCloses[-1] > 1.01 * withAWeightOfOne[-1]
 
 
 def isStable(model: MPMModel) -> bool:

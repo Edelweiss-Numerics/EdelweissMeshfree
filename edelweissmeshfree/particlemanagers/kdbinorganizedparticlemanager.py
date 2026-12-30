@@ -51,8 +51,8 @@ from edelweissmeshfree.particles.base.baseparticle import characteristicLength
 
 class _KernelFunctionsOfAChunk(NamedTuple):
     """What the search found for a chunk of consecutive particles: the kernel functions of its i-th particle are
-    ``kernelsOfParticles[firstKernelOfParticle[i] : firstKernelOfParticle[i + 1]]``, positions in the order of the labels.
-    The offsets start at 0 in every chunk."""
+    ``kernelsOfParticles[firstKernelOfParticle[i] : firstKernelOfParticle[i + 1]]``, positions in the order of the
+    labels. The offsets start at 0 in every chunk."""
 
     firstKernelOfParticle: NDArray[np.intp]
     kernelsOfParticles: NDArray[np.intp]
@@ -146,9 +146,9 @@ class KDBinOrganizedParticleManager(BaseParticleManager):
 
         # What the last search found, chunk by chunk (_KernelFunctionsOfAChunk), under the first and one past the last
         # particle of the chunk. A search compares what it finds against this record to decide whether the kernel
-        # functions of a particle changed. The record is what the particles hold because the manager is the only one that
-        # assigns their kernel functions (BaseParticle.assignKernelFunctions). Before the first search, no particle has
-        # kernel functions, so the first search finds every particle changed.
+        # functions of a particle changed. The record is what the particles hold because the manager is the only one
+        # that assigns their kernel functions (BaseParticle.assignKernelFunctions). Before the first search, no particle
+        # has kernel functions, so the first search finds every particle changed.
         self._kernelsOfChunksAtLastSearch = {}
 
         # If every kernel's support is exactly its bounding box, the box test of the bins is the whole search.
@@ -422,8 +422,8 @@ class KDBinOrganizedParticleManager(BaseParticleManager):
         mapChunksInParallel(self._particles, updateChunk)
 
     def _kernelsOfChunkAtLastSearch(self, first: int, last: int) -> _KernelFunctionsOfAChunk:
-        """What the last search found for the particles ``first`` to ``last`` (exclusive). A chunk the last search did not
-        have -- before the first search, or if the number of threads changed, and with it the chunks -- has an empty
+        """What the last search found for the particles ``first`` to ``last`` (exclusive). A chunk the last search did
+        not have -- before the first search, or if the number of threads changed, and with it the chunks -- has an empty
         record: its particles are assigned their kernel functions anew.
 
         Parameters
