@@ -12,6 +12,13 @@ set of EdelweissFE's legacy criterion:
 .. automodule:: edelweissmeshfree.solvers.meshfreeconvergencecriterion
    :members:
 
+The solution in passes
+----------------------
+
+.. automodule:: edelweissmeshfree.solvers.solutioninpasses
+   :members:
+   :show-inheritance:
+
 EdelweissFE's explicit solver
 -----------------------------
 

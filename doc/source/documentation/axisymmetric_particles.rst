@@ -19,6 +19,10 @@ The particles are Marmot's axisymmetric particles, the twins of the plane-strain
    * - ``GradientEnhancedFiniteStrainSQCNIxVNSNI/Axisymmetric/Quad``
      - SQCNI smoothed gradients with V-NSNI; implicit (with the properties of V-NSNI, see
        :doc:`choosing_a_solver`) and explicit (``NED``)
+   * - ``GradientEnhancedFiniteStrainSQCNIxDHNSNI/Axisymmetric/Quad``, also ``xNSNI`` and ``xGENSNI``
+     - SQCNI smoothed gradients with DH-NSNI, NSNI or GE-NSNI; implicit (in a softening
+       material in passes, see :doc:`choosing_a_solver`) and
+       explicit (``NED``)
    * - ``DisplacementSQCNI/Axisymmetric/Quad``
      - SQCNI smoothed gradients only; implicit and explicit (``NED``)
 
@@ -86,7 +90,7 @@ it stable, which they do with the nodes at the centers of the particles. With th
 particles, it has a mode of nearly zero energy, a radial oscillation from node to node, which a thick-walled cylinder
 under pressure shows as a displacement many times the true one. EdelweissMeshfree cannot tell where a user put the
 nodes, so it does not refuse that combination: use the displacement particle with nodes at the particle centers only,
-or the gradient-enhanced particle, whose V-NSNI stabilization controls the oscillating modes.
+or the gradient-enhanced particle, whose stabilization controls the oscillating modes.
 
 Loads, supports, contact and ties
 ---------------------------------

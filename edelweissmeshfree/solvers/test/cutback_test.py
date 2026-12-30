@@ -266,8 +266,9 @@ def _particleWhoseMaterialFails():
         MarmotParticleWrapper,
     )
 
+    # without NSNI, which evaluates the material already when the particle is initialized
     particle = MarmotParticleWrapper(
-        "DisplacementSQCNIxNSNI/PlaneStrain/Quad",
+        "DisplacementSQCNI/PlaneStrain/Quad",
         1,
         np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]),
         0.0,
