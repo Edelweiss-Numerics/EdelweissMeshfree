@@ -161,6 +161,13 @@ the solver option <code class="docutils literal notranslate"><span class="pre">a
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">NIDParallel</span></code></p></td>
 <td><p>the same, computed on all threads</p></td>
 </tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">NISTParallelInPasses</span></code></p></td>
+<td><p>as <code class="docutils literal notranslate"><span class="pre">NISTParallel</span></code>, for particles stabilized by NSNI, GE-NSNI or DH-NSNI in a material that yields or softens;
+see below</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">NIDParallelInPasses</span></code></p></td>
+<td><p>the same for an implicit dynamic step</p></td>
+</tr>
 </tbody>
 </table>
 <p>The state a quasi-static step accepts is at rest: the velocity <code class="docutils literal notranslate"><span class="pre">V</span></code> and the acceleration <code class="docutils literal notranslate"><span class="pre">A</span></code> of every node are zero
@@ -168,6 +175,13 @@ the solver option <code class="docutils literal notranslate"><span class="pre">a
 start of every step, so they carry no inertia, whatever they were given before. So does the explicit dynamic solver
 <code class="docutils literal notranslate"><span class="pre">NED</span></code>, which integrates the inertia at the nodes: the tangent it may ask a particle for holds no inertia of the
 Newmark scheme of an implicit dynamic step before it.</p>
+<p>Particles stabilized by NSNI, GE-NSNI or DH-NSNI (<code class="docutils literal notranslate"><span class="pre">...xNSNI/...</span></code>, <code class="docutils literal notranslate"><span class="pre">...xGENSNI/...</span></code>, <code class="docutils literal notranslate"><span class="pre">...xDHNSNI/...</span></code>) store the
+stress gradient of their stabilization, which contains tangents of the material. Where the material yields or softens,
+these tangents jump between loading and unloading, and Newton’s method may not converge. Use <code class="docutils literal notranslate"><span class="pre">NISTParallelInPasses</span></code> or
+<code class="docutils literal notranslate"><span class="pre">NIDParallelInPasses</span></code> then: they are <code class="docutils literal notranslate"><span class="pre">NISTParallel</span></code> and <code class="docutils literal notranslate"><span class="pre">NIDParallel</span></code>, but the particles hold the tangents while
+Newton’s method iterates, and the solver renews them until the state is in equilibrium with its own tangents (see
+<a class="reference internal" href="solvers.html"><span class="doc">Solvers</span></a>). An increment then takes more iterations, but larger increments converge. For a material that softens by damage, use DH-NSNI: NSNI and GE-NSNI still transmit a load when the
+material is broken. <code class="docutils literal notranslate"><span class="pre">examples/198_nsni_methods_in_softening_test</span></code> compares the methods.</p>
 <p>Particles stabilized by V-NSNI (<code class="docutils literal notranslate"><span class="pre">...xVNSNI/...</span></code>) need two properties in an implicit solver and are refused without
 them. Their stabilization is a damping, and the defaults are made for <code class="docutils literal notranslate"><span class="pre">NED</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">NSNI</span> <span class="pre">current</span> <span class="pre">tangent</span></code> sets the state of the material tangent they are damped with: 1 for the current state, the

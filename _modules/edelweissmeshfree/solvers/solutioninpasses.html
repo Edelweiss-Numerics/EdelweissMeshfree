@@ -1,0 +1,467 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>edelweissmeshfree.solvers.solutioninpasses &mdash; EdelweissMeshfree v26.11 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../../_static/css/custom.css?v=1d735308" />
+
+  
+      <script src="../../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../../_static/documentation_options.js?v=57c4c7c7"></script>
+      <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../../index.html" class="icon icon-home">
+            EdelweissMeshfree
+              <img src="../../../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../introduction.html">Introduction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../gallery.html">Gallery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../publications.html">Publications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../documentation/index.html">Documentation</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../../index.html">EdelweissMeshfree</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../../index.html">Module code</a></li>
+      <li class="breadcrumb-item active">edelweissmeshfree.solvers.solutioninpasses</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <h1>Source code for edelweissmeshfree.solvers.solutioninpasses</h1><div class="highlight"><pre>
+<span></span><span class="c1"># -*- coding: utf-8 -*-</span>
+<span class="c1">#  ---------------------------------------------------------------------</span>
+<span class="c1">#</span>
+<span class="c1">#  _____    _      _              _</span>
+<span class="c1"># | ____|__| | ___| |_      _____(_)___ ___</span>
+<span class="c1"># |  _| / _` |/ _ \ \ \ /\ / / _ \ / __/ __|</span>
+<span class="c1"># | |__| (_| |  __/ |\ V  V /  __/ \__ \__ \</span>
+<span class="c1"># |_____\__,_|\___|_| \_/\_/_\___|_|___/___/</span>
+<span class="c1"># |  \/  | ___  ___| |__  / _|_ __ ___  ___</span>
+<span class="c1"># | |\/| |/ _ \/ __| '_ \| |_| '__/ _ \/ _ \</span>
+<span class="c1"># | |  | |  __/\__ \ | | |  _| | |  __/  __/</span>
+<span class="c1"># |_|  |_|\___||___/_| |_|_| |_|  \___|\___|</span>
+<span class="c1">#</span>
+<span class="c1">#</span>
+<span class="c1">#  Unit of Strength of Materials and Structural Analysis</span>
+<span class="c1">#  University of Innsbruck,</span>
+<span class="c1">#</span>
+<span class="c1">#  Research Group for Computational Mechanics of Materials</span>
+<span class="c1">#  Institute of Structural Engineering, BOKU University, Vienna</span>
+<span class="c1">#</span>
+<span class="c1">#  2023 - today</span>
+<span class="c1">#</span>
+<span class="c1">#  Matthias Neuner |  matthias.neuner@boku.ac.at</span>
+<span class="c1">#  Thomas Mader    |  thomas.mader@bokut.ac.at</span>
+<span class="c1">#</span>
+<span class="c1">#  This file is part of EdelweissMeshfree.</span>
+<span class="c1">#</span>
+<span class="sd">"""Implicit solvers for particles that store the stress gradient of their stabilization, i.e. NSNI, GE-NSNI and DH-NSNI</span>
+<span class="sd">(Marmot's page "Naturally Stabilized Nodal Integration"), in a material that yields or softens.</span>
+
+<span class="sd">The stabilizing force of these particles contains tangents of the material, which jump between loading and unloading.</span>
+<span class="sd">Newton's method can then alternate between two states without finding an equilibrium. The solvers of this module solve</span>
+<span class="sd">an increment in *passes*:</span>
+
+<span class="sd">1. The particles hold the tangents of the last accepted state, so that the force is a continuous function of the</span>
+<span class="sd">   unknowns, and Newton's method iterates until it converges.</span>
+<span class="sd">2. The particles take the tangents of the state found and hold them, and Newton's method goes on. If the next iterate</span>
+<span class="sd">   is converged at once, the state is in equilibrium with its own tangents, and the increment is done. (This iterate</span>
+<span class="sd">   differs from the state found by one more correction, but that one is as small as the residual it follows from.)</span>
+<span class="sd">3. Otherwise, this is the first iterate of the next pass.</span>
+
+<span class="sd">A state in equilibrium with its own tangents need not exist where a tangent jumps. After ``maxPasses`` passes, the state</span>
+<span class="sd">is therefore accepted, and reported, if only the forces are not in equilibrium, by at most</span>
+<span class="sd">``residualToleranceAfterLastPass`` times the largest load so far; otherwise the increment is cut back. Look for "State</span>
+<span class="sd">accepted, but" in the log: these increments are less accurate than the others. If there are many of them, or if an</span>
+<span class="sd">increment is cut back again and again, raise ``maxPasses``: the jump of a tangent need not shrink with the increment.</span>
+
+<span class="sd">Newton's method itself is EdelweissFE's, and it does not know about the passes: :class:`SolutionInPasses` only answers</span>
+<span class="sd">whether an iterate is converged. It is inherited before the solver:</span>
+
+<span class="sd">.. code-block:: python</span>
+
+<span class="sd">    solver = NISTParallelInPasses(jobInfo, journal, linsolver="pardiso", **meshfreeCriterionOptions)</span>
+
+<span class="sd">Particles without a stored stress gradient are solved as the solver solves them without passes.</span>
+<span class="sd">"""</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.config.phenomena</span><span class="w"> </span><span class="kn">import</span> <span class="n">getFieldSize</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.solvers.nonlinearimplicitdynamicparallel</span><span class="w"> </span><span class="kn">import</span> <span class="n">NIDParallel</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.solvers.nonlinearimplicitstaticparallel</span><span class="w"> </span><span class="kn">import</span> <span class="n">NISTParallel</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.utils.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ReachedMaxIterations</span>
+
+<span class="c1">#: The property of the particles that hold tangents. Its values are the three below.</span>
+<span class="n">HELD_TANGENT</span> <span class="o">=</span> <span class="s2">"NSNI held tangent"</span>
+<span class="c1">#: Hold no tangents.</span>
+<span class="n">OF_NO_STATE</span> <span class="o">=</span> <span class="mf">0.0</span>
+<span class="c1">#: Hold the tangents of the last accepted state.</span>
+<span class="n">OF_ACCEPTED_STATE</span> <span class="o">=</span> <span class="mf">1.0</span>
+<span class="c1">#: Hold the tangents of the state evaluated last.</span>
+<span class="n">OF_EVALUATED_STATE</span> <span class="o">=</span> <span class="mf">2.0</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_Passes</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The passes of one attempt of an increment.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    particles</span>
+<span class="sd">        The particles that hold tangents.</span>
+<span class="sd">    maxIter</span>
+<span class="sd">        The largest number of iterations of a pass.</span>
+<span class="sd">    P</span>
+<span class="sd">        The internal forces, which the solver overwrites in every iteration.</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">particles</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">maxIter</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">P</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">particles</span> <span class="o">=</span> <span class="n">particles</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">maxIter</span> <span class="o">=</span> <span class="n">maxIter</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">P</span> <span class="o">=</span> <span class="n">P</span>
+        <span class="c1">#: The number of the current pass, from 1.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">number</span> <span class="o">=</span> <span class="mi">1</span>
+        <span class="c1">#: The iteration of the increment before the first one of the current pass.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">firstIteration</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="c1">#: The number of iterations of the longest pass so far.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">iterationsOfLongest</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="c1">#: Whether the next iterate is the first one with the tangents of the state that the last pass has found.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">tangentsAreRenewed</span> <span class="o">=</span> <span class="kc">False</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">holdTangents</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ofState</span><span class="p">:</span> <span class="nb">float</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Let the particles hold the tangents of a state.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        ofState</span>
+<span class="sd">            ``OF_ACCEPTED_STATE``, ``OF_EVALUATED_STATE``, or ``OF_NO_STATE`` to hold none any more.</span>
+<span class="sd">        """</span>
+
+        <span class="k">for</span> <span class="n">particle</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">particles</span><span class="p">:</span>
+            <span class="n">particle</span><span class="o">.</span><span class="n">setProperty</span><span class="p">(</span><span class="n">HELD_TANGENT</span><span class="p">,</span> <span class="n">ofState</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="SolutionInPasses">
+<a class="viewcode-back" href="../../../documentation/solvers.html#edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">SolutionInPasses</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The solution in passes (see the module), inherited before an implicit solver of EdelweissFE.</span>
+
+<span class="sd">    The largest number of iterations, the number of growths of the residual and the tolerances of Newton's method hold</span>
+<span class="sd">    for each pass. The number of iterations that a step adapts its increments to is that of the longest pass.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    jobInfo</span>
+<span class="sd">        A dictionary containing the job information.</span>
+<span class="sd">    journal</span>
+<span class="sd">        The journal instance for logging.</span>
+<span class="sd">    maxPasses</span>
+<span class="sd">        The largest number of passes of an increment.</span>
+<span class="sd">    residualToleranceAfterLastPass</span>
+<span class="sd">        The largest nodal residual of the displacement field, relative to the largest load that this solver has seen so</span>
+<span class="sd">        far (:func:`totalLoad`), with which the state of the last pass is accepted. This is much more than Newton's</span>
+<span class="sd">        method tolerates, which compares the residual with the average nodal force instead of the total load.</span>
+<span class="sd">    **kwargs</span>
+<span class="sd">        The options of the solver.</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">jobInfo</span><span class="p">,</span> <span class="n">journal</span><span class="p">,</span> <span class="n">maxPasses</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">10</span><span class="p">,</span> <span class="n">residualToleranceAfterLastPass</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.01</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">maxPasses</span> <span class="o">&lt;</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"maxPasses must be at least 1"</span><span class="p">)</span>
+
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">jobInfo</span><span class="p">,</span> <span class="n">journal</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">maxPasses</span> <span class="o">=</span> <span class="n">maxPasses</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">residualToleranceAfterLastPass</span> <span class="o">=</span> <span class="n">residualToleranceAfterLastPass</span>
+        <span class="c1">#: The largest load in the increments solved so far (see :func:`totalLoad`); None before the first one.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">largestLoad</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="c1">#: The passes of the increment being solved, otherwise None.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_passes</span> <span class="o">=</span> <span class="kc">None</span>
+
+<div class="viewcode-block" id="SolutionInPasses.solveIncrement">
+<a class="viewcode-back" href="../../../documentation/solvers.html#edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses.solveIncrement">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">solveIncrement</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">U_n</span><span class="p">,</span> <span class="n">dU</span><span class="p">,</span> <span class="n">P</span><span class="p">,</span> <span class="n">K</span><span class="p">,</span> <span class="n">stepActions</span><span class="p">,</span> <span class="n">model</span><span class="p">,</span> <span class="n">timeStep</span><span class="p">,</span> <span class="n">prevTimeStep</span><span class="p">,</span> <span class="n">extrapolation</span><span class="p">,</span> <span class="n">maxIter</span><span class="p">,</span> <span class="n">maxGrowingIter</span>
+    <span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Solve an increment in passes; the parameters and the results are those of the solver</span>
+<span class="sd">        (:meth:`~edelweissfe.solvers.nonlinearimplicitstatic.NIST.solveIncrement`)."""</span>
+
+        <span class="n">particles</span> <span class="o">=</span> <span class="p">[</span><span class="n">particle</span> <span class="k">for</span> <span class="n">particle</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">system</span><span class="o">.</span><span class="n">particles</span> <span class="k">if</span> <span class="n">HELD_TANGENT</span> <span class="ow">in</span> <span class="n">particle</span><span class="o">.</span><span class="n">propertyNames</span><span class="p">]</span>
+        <span class="n">passes</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_passes</span> <span class="o">=</span> <span class="n">_Passes</span><span class="p">(</span><span class="n">particles</span><span class="p">,</span> <span class="n">maxIter</span><span class="p">,</span> <span class="n">P</span><span class="p">)</span>
+        <span class="n">passes</span><span class="o">.</span><span class="n">holdTangents</span><span class="p">(</span><span class="n">OF_ACCEPTED_STATE</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="c1"># checkConvergence limits the iterations of every pass, so the solver gets a limit that is never reached</span>
+            <span class="n">U_np</span><span class="p">,</span> <span class="n">dU</span><span class="p">,</span> <span class="n">P</span><span class="p">,</span> <span class="n">iterations</span><span class="p">,</span> <span class="n">residualHistory</span> <span class="o">=</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">solveIncrement</span><span class="p">(</span>
+                <span class="n">U_n</span><span class="p">,</span>
+                <span class="n">dU</span><span class="p">,</span>
+                <span class="n">P</span><span class="p">,</span>
+                <span class="n">K</span><span class="p">,</span>
+                <span class="n">stepActions</span><span class="p">,</span>
+                <span class="n">model</span><span class="p">,</span>
+                <span class="n">timeStep</span><span class="p">,</span>
+                <span class="n">prevTimeStep</span><span class="p">,</span>
+                <span class="n">extrapolation</span><span class="p">,</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">maxPasses</span> <span class="o">*</span> <span class="n">maxIter</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span>
+                <span class="n">maxGrowingIter</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="k">finally</span><span class="p">:</span>
+            <span class="n">passes</span><span class="o">.</span><span class="n">holdTangents</span><span class="p">(</span><span class="n">OF_NO_STATE</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_passes</span> <span class="o">=</span> <span class="kc">None</span>
+
+        <span class="k">if</span> <span class="n">particles</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">largestLoad</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_largestLoadIncluding</span><span class="p">(</span><span class="n">P</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">journal</span><span class="o">.</span><span class="n">message</span><span class="p">(</span>
+                <span class="s2">"</span><span class="si">{:}</span><span class="s2"> pass(es), </span><span class="si">{:}</span><span class="s2"> iteration(s) in total"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">passes</span><span class="o">.</span><span class="n">number</span><span class="p">,</span> <span class="n">iterations</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">identification</span><span class="p">,</span> <span class="mi">2</span>
+            <span class="p">)</span>
+            <span class="n">iterations</span> <span class="o">=</span> <span class="n">passes</span><span class="o">.</span><span class="n">iterationsOfLongest</span>
+
+        <span class="k">return</span> <span class="n">U_np</span><span class="p">,</span> <span class="n">dU</span><span class="p">,</span> <span class="n">P</span><span class="p">,</span> <span class="n">iterations</span><span class="p">,</span> <span class="n">residualHistory</span></div>
+
+
+<div class="viewcode-block" id="SolutionInPasses.checkConvergence">
+<a class="viewcode-back" href="../../../documentation/solvers.html#edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses.checkConvergence">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">checkConvergence</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">R</span><span class="p">,</span> <span class="n">ddU</span><span class="p">,</span> <span class="n">dU</span><span class="p">,</span> <span class="n">F</span><span class="p">,</span> <span class="n">FConstraints</span><span class="p">,</span> <span class="n">iterationCounter</span><span class="p">,</span> <span class="n">residualHistory</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Whether the increment is solved. A converged iterate is not yet the solution, but the end of a pass: the</span>
+<span class="sd">        tangents are renewed, and the solver goes on. The parameters and the results are those of the solver</span>
+<span class="sd">        (:meth:`~edelweissfe.solvers.base.nonlinearsolverbase.NonlinearSolverBase.checkConvergence`).</span>
+
+<span class="sd">        Raises</span>
+<span class="sd">        ------</span>
+<span class="sd">        ReachedMaxIterations</span>
+<span class="sd">            If the pass has reached its largest number of iterations, or if the state after the last pass is not</span>
+<span class="sd">            accepted.</span>
+<span class="sd">        """</span>
+
+        <span class="n">passes</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_passes</span>
+        <span class="n">iterationOfPass</span> <span class="o">=</span> <span class="n">iterationCounter</span> <span class="o">-</span> <span class="n">passes</span><span class="o">.</span><span class="n">firstIteration</span>
+
+        <span class="n">converged</span><span class="p">,</span> <span class="n">nodesWithLargestResidual</span> <span class="o">=</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">checkConvergence</span><span class="p">(</span>
+            <span class="n">R</span><span class="p">,</span> <span class="n">ddU</span><span class="p">,</span> <span class="n">dU</span><span class="p">,</span> <span class="n">F</span><span class="p">,</span> <span class="n">FConstraints</span><span class="p">,</span> <span class="n">iterationOfPass</span><span class="p">,</span> <span class="n">residualHistory</span>
+        <span class="p">)</span>
+
+        <span class="k">if</span> <span class="n">passes</span><span class="o">.</span><span class="n">tangentsAreRenewed</span><span class="p">:</span>
+            <span class="c1"># this iterate still counts as one of the last pass: it is judged with the tolerances that have ended it,</span>
+            <span class="c1"># which may depend on the number of the iteration</span>
+            <span class="n">passes</span><span class="o">.</span><span class="n">tangentsAreRenewed</span> <span class="o">=</span> <span class="kc">False</span>
+            <span class="k">if</span> <span class="n">converged</span><span class="p">:</span>
+                <span class="k">return</span> <span class="kc">True</span><span class="p">,</span> <span class="n">nodesWithLargestResidual</span>
+            <span class="k">if</span> <span class="n">passes</span><span class="o">.</span><span class="n">number</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">maxPasses</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_checkStateAfterLastPass</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">ddU</span><span class="p">,</span> <span class="n">dU</span><span class="p">,</span> <span class="n">iterationOfPass</span><span class="p">,</span> <span class="n">residualHistory</span><span class="p">)</span>
+                <span class="k">return</span> <span class="kc">True</span><span class="p">,</span> <span class="n">nodesWithLargestResidual</span>
+            <span class="n">passes</span><span class="o">.</span><span class="n">number</span> <span class="o">+=</span> <span class="mi">1</span>
+            <span class="n">passes</span><span class="o">.</span><span class="n">firstIteration</span> <span class="o">=</span> <span class="n">iterationCounter</span> <span class="o">-</span> <span class="mi">1</span>
+            <span class="n">iterationOfPass</span> <span class="o">=</span> <span class="mi">1</span>
+
+        <span class="k">elif</span> <span class="n">converged</span><span class="p">:</span>
+            <span class="n">passes</span><span class="o">.</span><span class="n">iterationsOfLongest</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">passes</span><span class="o">.</span><span class="n">iterationsOfLongest</span><span class="p">,</span> <span class="n">iterationOfPass</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">passes</span><span class="o">.</span><span class="n">particles</span><span class="p">:</span>
+                <span class="k">return</span> <span class="kc">True</span><span class="p">,</span> <span class="n">nodesWithLargestResidual</span>
+            <span class="n">passes</span><span class="o">.</span><span class="n">holdTangents</span><span class="p">(</span><span class="n">OF_EVALUATED_STATE</span><span class="p">)</span>
+            <span class="n">passes</span><span class="o">.</span><span class="n">tangentsAreRenewed</span> <span class="o">=</span> <span class="kc">True</span>
+            <span class="c1"># the solver counts how often the residual grows in the history: from now on, in the next pass</span>
+            <span class="k">for</span> <span class="n">historyOfField</span> <span class="ow">in</span> <span class="n">residualHistory</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
+                <span class="n">historyOfField</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
+            <span class="k">return</span> <span class="kc">False</span><span class="p">,</span> <span class="n">nodesWithLargestResidual</span>
+
+        <span class="k">if</span> <span class="n">iterationOfPass</span> <span class="o">&gt;=</span> <span class="n">passes</span><span class="o">.</span><span class="n">maxIter</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">printResidualOutlierNodes</span><span class="p">(</span><span class="n">nodesWithLargestResidual</span><span class="p">)</span>
+            <span class="k">raise</span> <span class="n">ReachedMaxIterations</span><span class="p">(</span><span class="s2">"Reached max. iterations in pass </span><span class="si">{:}</span><span class="s2">, cutting back"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">passes</span><span class="o">.</span><span class="n">number</span><span class="p">))</span>
+
+        <span class="k">return</span> <span class="kc">False</span><span class="p">,</span> <span class="n">nodesWithLargestResidual</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_checkStateAfterLastPass</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">R</span><span class="p">,</span> <span class="n">ddU</span><span class="p">,</span> <span class="n">dU</span><span class="p">,</span> <span class="n">iterationOfPass</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">residualHistory</span><span class="p">:</span> <span class="nb">dict</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Decide about the state after the last pass, which is not in equilibrium with its own tangents. It is accepted</span>
+<span class="sd">        and reported if</span>
+
+<span class="sd">        - the residual of the displacement field is at most ``residualToleranceAfterLastPass`` times the largest load</span>
+<span class="sd">          so far, and</span>
+<span class="sd">        - everything else is converged: the held tangents enter only the forces, so they are no reason for another</span>
+<span class="sd">          residual.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        R</span>
+<span class="sd">            The residual.</span>
+<span class="sd">        ddU</span>
+<span class="sd">            The last correction.</span>
+<span class="sd">        dU</span>
+<span class="sd">            The increment of the solution.</span>
+<span class="sd">        iterationOfPass</span>
+<span class="sd">            The number of the iterate in its pass.</span>
+<span class="sd">        residualHistory</span>
+<span class="sd">            The convergence state of every field, the last one that of this state.</span>
+
+<span class="sd">        Raises</span>
+<span class="sd">        ------</span>
+<span class="sd">        ReachedMaxIterations</span>
+<span class="sd">            If the state is not accepted.</span>
+<span class="sd">        """</span>
+
+        <span class="n">states</span> <span class="o">=</span> <span class="p">{</span><span class="n">field</span><span class="p">:</span> <span class="n">historyOfField</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="k">for</span> <span class="n">field</span><span class="p">,</span> <span class="n">historyOfField</span> <span class="ow">in</span> <span class="n">residualHistory</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+        <span class="n">displacement</span> <span class="o">=</span> <span class="n">states</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"displacement"</span><span class="p">)</span>
+        <span class="n">scalarVariables</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">system</span><span class="o">.</span><span class="n">numbering</span><span class="o">.</span><span class="n">idcsOfScalarVariablesInDofVector</span><span class="o">.</span><span class="n">values</span><span class="p">())</span>
+        <span class="k">if</span> <span class="n">scalarVariables</span><span class="p">:</span>
+            <span class="n">states</span><span class="p">[</span><span class="s2">"scalar variables"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">convergenceCriterion</span><span class="o">.</span><span class="n">checkScalarVariables</span><span class="p">(</span>
+                <span class="n">R</span><span class="p">[</span><span class="n">scalarVariables</span><span class="p">],</span> <span class="n">ddU</span><span class="p">[</span><span class="n">scalarVariables</span><span class="p">],</span> <span class="n">dU</span><span class="p">[</span><span class="n">scalarVariables</span><span class="p">],</span> <span class="n">iterationOfPass</span>
+            <span class="p">)</span>
+
+        <span class="n">everythingElseIsConverged</span> <span class="o">=</span> <span class="n">displacement</span><span class="o">.</span><span class="n">correctionConverged</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span>
+            <span class="n">state</span><span class="o">.</span><span class="n">correctionConverged</span> <span class="ow">and</span> <span class="n">state</span><span class="o">.</span><span class="n">fluxResidualConverged</span> <span class="k">for</span> <span class="n">state</span> <span class="ow">in</span> <span class="n">states</span><span class="o">.</span><span class="n">values</span><span class="p">()</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">everythingElseIsConverged</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">ReachedMaxIterations</span><span class="p">(</span><span class="s2">"Not converged after </span><span class="si">{:}</span><span class="s2"> pass(es), cutting back"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">maxPasses</span><span class="p">))</span>
+
+        <span class="n">tolerated</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">residualToleranceAfterLastPass</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_largestLoadIncluding</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_passes</span><span class="o">.</span><span class="n">P</span><span class="p">)</span>
+        <span class="n">finding</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="s2">"not in equilibrium with its own tangents after </span><span class="si">{:}</span><span class="s2"> pass(es) (residual </span><span class="si">{:.3e}</span><span class="s2">, tolerated </span><span class="si">{:.3e}</span><span class="s2">)"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">maxPasses</span><span class="p">,</span> <span class="n">displacement</span><span class="o">.</span><span class="n">fluxResidual</span><span class="p">,</span> <span class="n">tolerated</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="n">displacement</span><span class="o">.</span><span class="n">fluxResidual</span> <span class="o">&gt;</span> <span class="n">tolerated</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">ReachedMaxIterations</span><span class="p">(</span><span class="s2">"State </span><span class="si">{:}</span><span class="s2">, cutting back"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">finding</span><span class="p">))</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">journal</span><span class="o">.</span><span class="n">message</span><span class="p">(</span><span class="s2">"State accepted, but </span><span class="si">{:}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">finding</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">identification</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">incrementStatus</span><span class="p">[</span><span class="s2">"notes"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"accepted after the last pass"</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_largestLoadIncluding</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">P</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The largest load in the increments solved so far and in the current state.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        P</span>
+<span class="sd">            The internal forces of the current state.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        float</span>
+<span class="sd">            The largest load.</span>
+<span class="sd">        """</span>
+
+        <span class="n">indices</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">system</span><span class="o">.</span><span class="n">numbering</span><span class="o">.</span><span class="n">idcsOfFieldsInDofVector</span><span class="p">[</span><span class="s2">"displacement"</span><span class="p">]</span>
+        <span class="n">load</span> <span class="o">=</span> <span class="n">totalLoad</span><span class="p">(</span><span class="n">P</span><span class="p">[</span><span class="n">indices</span><span class="p">],</span> <span class="n">getFieldSize</span><span class="p">(</span><span class="s2">"displacement"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">system</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">domainSize</span><span class="p">))</span>
+        <span class="k">return</span> <span class="nb">max</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">largestLoad</span> <span class="ow">or</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">load</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="totalLoad">
+<a class="viewcode-back" href="../../../documentation/solvers.html#edelweissmeshfree.solvers.solutioninpasses.totalLoad">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">totalLoad</span><span class="p">(</span><span class="n">P</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">nComponents</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The load that a body carries: half the sum of the magnitudes of the nodal internal forces, in the direction in</span>
+<span class="sd">    which it is largest. In equilibrium, the internal force is zero at a node without a load or a support, so the sum</span>
+<span class="sd">    counts what enters the body and what leaves it, whether the load is applied by a force, a displacement or a</span>
+<span class="sd">    constraint.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    P</span>
+<span class="sd">        The internal forces of the displacement field, node by node.</span>
+<span class="sd">    nComponents</span>
+<span class="sd">        The number of components of the displacement at a node.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    float</span>
+<span class="sd">        The load.</span>
+<span class="sd">    """</span>
+
+    <span class="k">return</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">P</span><span class="p">))</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">nComponents</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">())</span></div>
+
+
+
+<div class="viewcode-block" id="NISTParallelInPasses">
+<a class="viewcode-back" href="../../../documentation/solvers.html#edelweissmeshfree.solvers.solutioninpasses.NISTParallelInPasses">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">NISTParallelInPasses</span><span class="p">(</span><span class="n">SolutionInPasses</span><span class="p">,</span> <span class="n">NISTParallel</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The quasi-static solver ``NISTParallel`` with the solution in passes (:class:`SolutionInPasses`)."""</span>
+
+    <span class="n">identification</span> <span class="o">=</span> <span class="s2">"NISTPInPasses"</span>
+
+    <span class="c1">#: That of the solver, and the largest load.</span>
+    <span class="n">checkpointedState</span> <span class="o">=</span> <span class="n">NISTParallel</span><span class="o">.</span><span class="n">checkpointedState</span> <span class="o">|</span> <span class="p">{</span><span class="s2">"largestLoad"</span><span class="p">:</span> <span class="nb">float</span><span class="p">}</span></div>
+
+
+
+<div class="viewcode-block" id="NIDParallelInPasses">
+<a class="viewcode-back" href="../../../documentation/solvers.html#edelweissmeshfree.solvers.solutioninpasses.NIDParallelInPasses">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">NIDParallelInPasses</span><span class="p">(</span><span class="n">SolutionInPasses</span><span class="p">,</span> <span class="n">NIDParallel</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The implicit dynamic solver ``NIDParallel`` with the solution in passes (:class:`SolutionInPasses`)."""</span>
+
+    <span class="n">identification</span> <span class="o">=</span> <span class="s2">"NIDPInPasses"</span>
+
+    <span class="c1">#: That of the solver, and the largest load.</span>
+    <span class="n">checkpointedState</span> <span class="o">=</span> <span class="n">NIDParallel</span><span class="o">.</span><span class="n">checkpointedState</span> <span class="o">|</span> <span class="p">{</span><span class="s2">"largestLoad"</span><span class="p">:</span> <span class="nb">float</span><span class="p">}</span></div>
+
+</pre></div>
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2024, Matthias Neuner.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

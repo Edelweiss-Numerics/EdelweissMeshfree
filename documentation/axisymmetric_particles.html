@@ -134,7 +134,12 @@ of its ring, its mass the mass of the ring, its forces the forces on the whole r
 <td><p>SQCNI smoothed gradients with V-NSNI; implicit (with the properties of V-NSNI, see
 <a class="reference internal" href="choosing_a_solver.html"><span class="doc">Choosing a solver</span></a>) and explicit (<code class="docutils literal notranslate"><span class="pre">NED</span></code>)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">DisplacementSQCNI/Axisymmetric/Quad</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">GradientEnhancedFiniteStrainSQCNIxDHNSNI/Axisymmetric/Quad</span></code>, also <code class="docutils literal notranslate"><span class="pre">xNSNI</span></code> and <code class="docutils literal notranslate"><span class="pre">xGENSNI</span></code></p></td>
+<td><p>SQCNI smoothed gradients with DH-NSNI, NSNI or GE-NSNI; implicit (in a softening
+material in passes, see <a class="reference internal" href="choosing_a_solver.html"><span class="doc">Choosing a solver</span></a>) and
+explicit (<code class="docutils literal notranslate"><span class="pre">NED</span></code>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">DisplacementSQCNI/Axisymmetric/Quad</span></code></p></td>
 <td><p>SQCNI smoothed gradients only; implicit and explicit (<code class="docutils literal notranslate"><span class="pre">NED</span></code>)</p></td>
 </tr>
 </tbody>
@@ -193,7 +198,7 @@ it stable, which they do with the nodes at the centers of the particles. With th
 particles, it has a mode of nearly zero energy, a radial oscillation from node to node, which a thick-walled cylinder
 under pressure shows as a displacement many times the true one. EdelweissMeshfree cannot tell where a user put the
 nodes, so it does not refuse that combination: use the displacement particle with nodes at the particle centers only,
-or the gradient-enhanced particle, whose V-NSNI stabilization controls the oscillating modes.</p>
+or the gradient-enhanced particle, whose stabilization controls the oscillating modes.</p>
 </section>
 <section id="loads-supports-contact-and-ties">
 <h2>Loads, supports, contact and ties<a class="headerlink" href="#loads-supports-contact-and-ties" title="Link to this heading"></a></h2>

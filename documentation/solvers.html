@@ -17,6 +17,7 @@
       <script src="../_static/documentation_options.js?v=57c4c7c7"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <script src="../_static/js/theme.js"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
@@ -59,6 +60,17 @@
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.solvers.meshfreeconvergencecriterion.jobInfoWithMeshfreeTolerances"><code class="docutils literal notranslate"><span class="pre">jobInfoWithMeshfreeTolerances()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.solvers.meshfreeconvergencecriterion.meshfreeCriterionOptions"><code class="docutils literal notranslate"><span class="pre">meshfreeCriterionOptions</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.solvers.meshfreeconvergencecriterion.meshfreeFieldTolerances"><code class="docutils literal notranslate"><span class="pre">meshfreeFieldTolerances</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#module-edelweissmeshfree.solvers.solutioninpasses">The solution in passes</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.solvers.solutioninpasses.NIDParallelInPasses"><code class="docutils literal notranslate"><span class="pre">NIDParallelInPasses</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.solvers.solutioninpasses.NISTParallelInPasses"><code class="docutils literal notranslate"><span class="pre">NISTParallelInPasses</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses"><code class="docutils literal notranslate"><span class="pre">SolutionInPasses</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.solvers.solutioninpasses.totalLoad"><code class="docutils literal notranslate"><span class="pre">totalLoad()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.solvers.solutioninpasses.HELD_TANGENT"><code class="docutils literal notranslate"><span class="pre">HELD_TANGENT</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.solvers.solutioninpasses.OF_ACCEPTED_STATE"><code class="docutils literal notranslate"><span class="pre">OF_ACCEPTED_STATE</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.solvers.solutioninpasses.OF_EVALUATED_STATE"><code class="docutils literal notranslate"><span class="pre">OF_EVALUATED_STATE</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.solvers.solutioninpasses.OF_NO_STATE"><code class="docutils literal notranslate"><span class="pre">OF_NO_STATE</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe-s-explicit-solver">EdelweissFE’s explicit solver</a></li>
@@ -172,6 +184,625 @@ prediction, as the deprecated solvers make none unless they are given a predicto
 <span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.solvers.meshfreeconvergencecriterion.</span></span><span class="sig-name descname"><span class="pre">meshfreeFieldTolerances</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'absoluteFluxResidualTolerance':</span> <span class="pre">1e-14,</span> <span class="pre">'fieldCorrectionTolerance':</span> <span class="pre">1e-14,</span> <span class="pre">'fluxResidualTolerance':</span> <span class="pre">0.0001,</span> <span class="pre">'fluxResidualToleranceAlternative':</span> <span class="pre">0.001,</span> <span class="pre">'relativeFieldCorrectionTolerance':</span> <span class="pre">0.001}</span></span><a class="headerlink" href="#edelweissmeshfree.solvers.meshfreeconvergencecriterion.meshfreeFieldTolerances" title="Link to this definition"></a></dt>
 <dd><p>The tolerances of the legacy criterion that EdelweissMeshfree’s solvers apply to every field, by their names in the
 <code class="docutils literal notranslate"><span class="pre">jobInfo</span></code> of an EdelweissFE solver.</p>
+</dd></dl>
+
+</section>
+<section id="module-edelweissmeshfree.solvers.solutioninpasses">
+<span id="the-solution-in-passes"></span><h2>The solution in passes<a class="headerlink" href="#module-edelweissmeshfree.solvers.solutioninpasses" title="Link to this heading"></a></h2>
+<p>Implicit solvers for particles that store the stress gradient of their stabilization, i.e. NSNI, GE-NSNI and DH-NSNI
+(Marmot’s page “Naturally Stabilized Nodal Integration”), in a material that yields or softens.</p>
+<p>The stabilizing force of these particles contains tangents of the material, which jump between loading and unloading.
+Newton’s method can then alternate between two states without finding an equilibrium. The solvers of this module solve
+an increment in <em>passes</em>:</p>
+<ol class="arabic simple">
+<li><p>The particles hold the tangents of the last accepted state, so that the force is a continuous function of the
+unknowns, and Newton’s method iterates until it converges.</p></li>
+<li><p>The particles take the tangents of the state found and hold them, and Newton’s method goes on. If the next iterate
+is converged at once, the state is in equilibrium with its own tangents, and the increment is done. (This iterate
+differs from the state found by one more correction, but that one is as small as the residual it follows from.)</p></li>
+<li><p>Otherwise, this is the first iterate of the next pass.</p></li>
+</ol>
+<p>A state in equilibrium with its own tangents need not exist where a tangent jumps. After <code class="docutils literal notranslate"><span class="pre">maxPasses</span></code> passes, the state
+is therefore accepted, and reported, if only the forces are not in equilibrium, by at most
+<code class="docutils literal notranslate"><span class="pre">residualToleranceAfterLastPass</span></code> times the largest load so far; otherwise the increment is cut back. Look for “State
+accepted, but” in the log: these increments are less accurate than the others. If there are many of them, or if an
+increment is cut back again and again, raise <code class="docutils literal notranslate"><span class="pre">maxPasses</span></code>: the jump of a tangent need not shrink with the increment.</p>
+<p>Newton’s method itself is EdelweissFE’s, and it does not know about the passes: <a class="reference internal" href="#edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses" title="edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses"><code class="xref py py-class docutils literal notranslate"><span class="pre">SolutionInPasses</span></code></a> only answers
+whether an iterate is converged. It is inherited before the solver:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">solver</span> <span class="o">=</span> <span class="n">NISTParallelInPasses</span><span class="p">(</span><span class="n">jobInfo</span><span class="p">,</span> <span class="n">journal</span><span class="p">,</span> <span class="n">linsolver</span><span class="o">=</span><span class="s2">"pardiso"</span><span class="p">,</span> <span class="o">**</span><span class="n">meshfreeCriterionOptions</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Particles without a stored stress gradient are solved as the solver solves them without passes.</p>
+<dl class="py class">
+<dt class="sig sig-object py" id="edelweissmeshfree.solvers.solutioninpasses.NIDParallelInPasses">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.solvers.solutioninpasses.</span></span><span class="sig-name descname"><span class="pre">NIDParallelInPasses</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">jobInfo</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">journal</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">maxPasses</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">residualToleranceAfterLastPass</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.01</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/solvers/solutioninpasses.html#NIDParallelInPasses"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.solvers.solutioninpasses.NIDParallelInPasses" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses" title="edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses"><code class="xref py py-class docutils literal notranslate"><span class="pre">SolutionInPasses</span></code></a>, <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/analysis/solvers.html#edelweissfe.solvers.nonlinearimplicitdynamicparallel.NIDParallel" title="(in EdelweissFE)"><code class="xref py py-class docutils literal notranslate"><span class="pre">NIDParallel</span></code></a></p>
+<p>The implicit dynamic solver <code class="docutils literal notranslate"><span class="pre">NIDParallel</span></code> with the solution in passes (<a class="reference internal" href="#edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses" title="edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses"><code class="xref py py-class docutils literal notranslate"><span class="pre">SolutionInPasses</span></code></a>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Attributes<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>convergenceTable</strong></dt><dd></dd>
+<dt><strong>incrementStatus</strong></dt><dd></dd>
+<dt><strong>mpcTransformation</strong></dt><dd></dd>
+<dt><strong>system</strong></dt><dd></dd>
+</dl>
+</dd>
+<dt class="field-even">Parameters<span class="colon">:</span></dt>
+<dd class="field-even"><ul class="simple">
+<li><p><strong>maxPasses</strong> (<em>int</em>)</p></li>
+<li><p><strong>residualToleranceAfterLastPass</strong> (<em>float</em>)</p></li>
+</ul>
+</dd>
+</dl>
+<p class="rubric">Methods</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">acceptIncrement</span></code>(step, model, timeStep)</p></td>
+<td><p>Commit the converged increment to the model, and keep the predictor's state; see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/solverbase.html#edelweissfe.solvers.base.nonlinearsolverbase.NonlinearSolverBase.acceptIncrement" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">acceptIncrement()</span></code></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">applyCorrection</span></code>(dU, ddU, stepLength)</p></td>
+<td><p>Move the iterate by the correction, scaled by the step length <span class="math notranslate nohighlight">\(\alpha\)</span> a line search chose (1 without a line search): <span class="math notranslate nohighlight">\(\Delta \boldsymbol{U} \leftarrow \Delta \boldsymbol{U} + \alpha \, \Delta\Delta \boldsymbol{U}\)</span>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">applyDirichletToResidual</span></code>(timeStep, R, dirichlets)</p></td>
+<td><p>Impose the Dirichlet BCs on the residual.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">applyDirichletToStiffness</span></code>(K, dirichlets[, rhs])</p></td>
+<td><p>Impose the Dirichlet BCs on the system matrix -- and, given the right-hand side(s) <code class="docutils literal notranslate"><span class="pre">rhs</span></code> (modified in place), eliminate the constrained DOFs from the columns as well; see <code class="xref py py-func docutils literal notranslate"><span class="pre">edelweissfe.solvers.base.dirichlet.applyDirichletToStiffness()</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">applyOptionsOverride</span></code>(fieldValues)</p></td>
+<td><p>Apply an override of this solver's options, see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/solverbase.html#edelweissfe.solvers.base.nonlinearsolverbase.NonlinearSolverBase.applyOptionsOverride" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">applyOptionsOverride()</span></code></a>; an override that sets an option where it means nothing is refused before anything of it applies (see <code class="xref py py-meth docutils literal notranslate"><span class="pre">refuseOptionsThatMeanNothing()</span></code>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">applyStepActionsAtIncrementStart</span></code>(model, ...)</p></td>
+<td><p>Called when all step actions should be applied at the start of a step.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">applyStepActionsAtStepEnd</span></code>(model, stepActions)</p></td>
+<td><p>Called when all step actions should finish a step.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">applyStepActionsAtStepStart</span></code>(model, step)</p></td>
+<td><p>Apply every step action's step-start part (initial conditions, material initialization, prescribed fields, ...).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleAdditionalTerms</span></code>(dU, R, F, K, timeStep)</p></td>
+<td><p>Add the inertia and damping forces to the residual and their derivatives to the tangent; see the parent's hook.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleConstraintForces</span></code>(constraints, U_np, ...)</p></td>
+<td><p>Evaluate the constraints of the discrete system and add their residual contributions to the given vector.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleConstraints</span></code>(constraints, U_np, dU, ...)</p></td>
+<td><p>Evaluate the constraints of the discrete system: each adds its residual contribution and the tangent of it, see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/model/constraints.html#edelweissfe.constraints.base.constraintbase.ConstraintBase.computeKernels" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">computeKernels()</span></code></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleInternalForces</span></code>(U_np, dU, P, K, F, ...)</p></td>
+<td><p>Assemble the internal forces of the model at a trial state, and their tangent: those of the elements of its discrete system, see <code class="xref py py-meth docutils literal notranslate"><span class="pre">computeElements()</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleLoads</span></code>(loads, U_np, dU, P, K, timeStep)</p></td>
+<td><p>Assemble the residual contributions of all loads: each adds the negative of the external load it applies, and the tangent of that contribution, which is nonzero only for a load that follows the deformation; see <a class="reference internal" href="constraints.html#residual-and-tangent-convention"><span class="std std-ref">The residual and the tangent</span></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleLoadsAtIncrementEnd</span></code>(stepActions, ...)</p></td>
+<td><p>Assemble the residual contributions of the loads acting at the end of the increment, and their tangents; called by <code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleResidualAndTangent()</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleResidualAndTangent</span></code>(U_n, dU, U_np, R, ...)</p></td>
+<td><p>Evaluate the model at the trial solution <span class="math notranslate nohighlight">\(U_{n+1} = U_n + \Delta U\)</span>: the right-hand side <span class="math notranslate nohighlight">\(R = f_\mathrm{ext} - f_\mathrm{int}\)</span> (see <a class="reference internal" href="constraints.html#residual-and-tangent-convention"><span class="std std-ref">The residual and the tangent</span></a>) with the terms of <code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleAdditionalTerms()</span></code>, condensed by the multi-point constraints, and the tangent.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleStiffnessCSR</span></code>(K)</p></td>
+<td><p>The assembled system matrix in CSR format, see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/assembly.html#edelweissfe.numerics.systemmatrixassembly.SystemMatrixAssembly.assembledMatrix" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembledMatrix()</span></code></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleSystemMatrix</span></code>(K, quasiNewton)</p></td>
+<td><p>The system matrix of this Newton iteration, before the Dirichlet boundary conditions are imposed: the tangent in CSR layout, condensed by the multi-point constraints -- or, once the increment has fallen back to the quasi-Newton method, the tangent of its first iteration.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">attemptIncrement</span></code>(step, model, timeStep)</p></td>
+<td><p>Solve the increment by Newton's method, rebuilding the discrete system first if the topology update changed anything (<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.change.Change" title="(in EdelweissFE)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Change</span></code></a>), and re-equilibrating a changed mesh first if so configured; see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/solverbase.html#edelweissfe.solvers.base.nonlinearsolverbase.NonlinearSolverBase.attemptIncrement" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">attemptIncrement()</span></code></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">beginStep</span></code>(step, model, ...)</p></td>
+<td><p>Start a step; see the parent.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">buildAndCheckMPCTransformation</span></code>()</p></td>
+<td><p>Build the multi-point-constraint condensation of the new discrete system, <code class="xref py py-attr docutils literal notranslate"><span class="pre">system</span></code>, as <code class="xref py py-attr docutils literal notranslate"><span class="pre">mpcTransformation</span></code>, and refuse a Dirichlet boundary condition of the step that prescribes a slave degree of freedom.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">buildMPCTransformation</span></code>(model[, stepActions])</p></td>
+<td><p>Collect the linear dependency records from all multi-point constraints of the model and assemble the master-slave condensation operator for the current discrete system.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">checkConvergence</span></code>(R, ddU, dU, F, ...)</p></td>
+<td><p>Whether the increment is solved.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">checkDivergingSolution</span></code>(...)</p></td>
+<td><p>Check if the iterative solution scheme is diverging: if the flux residual of a field grew, from one checked iteration to the next, more than <code class="docutils literal notranslate"><span class="pre">maxGrowingIter</span></code> times in this increment.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">checkDivergingSolutionOrFallBack</span></code>(...)</p></td>
+<td><p>Cut an increment back whose residual grew more often than <code class="docutils literal notranslate"><span class="pre">maxGrowingIter</span></code> allows (see <code class="xref py py-meth docutils literal notranslate"><span class="pre">checkDivergingSolution()</span></code>) -- or, with the option <code class="docutils literal notranslate"><span class="pre">fallBackToQuasiNewton</span></code>, let it continue with the tangent of its first iteration (a quasi-Newton method), see <code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleSystemMatrix()</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">checkMPCDirichletConflicts</span></code>(transformation, ...)</p></td>
+<td><p>Raise if any Dirichlet boundary condition of the step prescribes a DOF that is a slave DOF of a multi-point constraint.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">checkNumberingOfRestartedVectors</span></code>(...)</p></td>
+<td><p>Refuse the vectors of a restart checkpoint if they belong to another numbering than the discrete system just built from the resumed model: a vector is only a vector of the degrees of freedom it was written for, and one of equal length numbers other nodes if the active nodes changed (e.g. a meshfree model that searches its particles' kernel functions anew on resuming).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">collectLoads</span></code>(stepActions)</p></td>
+<td><p>The loads among a step's actions: every action that is a <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/analysis/stepactions.html#edelweissfe.stepactions.base.loadbase.LoadBase" title="(in EdelweissFE)"><code class="xref py py-class docutils literal notranslate"><span class="pre">LoadBase</span></code></a>, whatever step action module it is defined in, so that a new kind of load needs no change to any solver.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">computeElements</span></code>(elements, Un1, dU, P, K, F, ...)</p></td>
+<td><p>Compute the elements on the available threads, see <code class="xref py py-func docutils literal notranslate"><span class="pre">computeElementsInParallel()</span></code>; otherwise as <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/analysis/solvers.html#edelweissfe.solvers.nonlinearimplicitstatic.NIST.computeElements" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">computeElements()</span></code></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">createConvergenceCriterion</span></code>()</p></td>
+<td><p>Create the convergence criterion selected by the option <code class="docutils literal notranslate"><span class="pre">convergenceCriterion</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">createSystemMatrixAssembly</span></code>([patternFillIn])</p></td>
+<td><p>The assembly of the system matrix of the discrete system just built (<code class="xref py py-meth docutils literal notranslate"><span class="pre">systemMatrixAssemblyType()</span></code>), with its CSR pattern and <code class="xref py py-meth docutils literal notranslate"><span class="pre">numberOfAssemblyWorkers()</span></code> workers.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">endStep</span></code>(step, model)</p></td>
+<td><p>Report the step's performance timing.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">extrapolateLastIncrement</span></code>(extrapolation, ...)</p></td>
+<td><p>Predict the solution increment, the point Newton's method starts from, by extrapolating the last accepted increments of the step.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">extrapolates</span></code>(extrapolation, prevTimeStep)</p></td>
+<td><p>Whether an increment that follows the accepted increment <code class="docutils literal notranslate"><span class="pre">prevTimeStep</span></code> starts from an extrapolated prediction.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">extrapolationWeights</span></code>(extrapolation, ...)</p></td>
+<td><p>The weights of the last accepted increment and of the one before it in the prediction of <code class="xref py py-meth docutils literal notranslate"><span class="pre">extrapolateLastIncrement()</span></code>: <span class="math notranslate nohighlight">\(\Delta U = w_n \, \Delta U_n + w_{n-1} \, \Delta U_{n-1}\)</span>, with</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">finalizeIncrement</span></code>(model)</p></td>
+<td><p>The converged trial kinematics become the state of the solver, which the model receives at the acceptance of the increment (see <code class="xref py py-meth docutils literal notranslate"><span class="pre">writeResultsToModel()</span></code>); see the parent's hook.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">firstIterateNeedsCorrection</span></code>(dirichlets)</p></td>
+<td><p>Whether the first iterate of an increment without a prediction -- the converged state of the last increment -- needs a correction before it can be checked for convergence (see <code class="xref py py-meth docutils literal notranslate"><span class="pre">solveIncrement()</span></code>): if Dirichlet boundary conditions act, whose prescribed increment the first correction makes.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">forEachChunk</span></code>(entities, work)</p></td>
+<td><p>Call <code class="docutils literal notranslate"><span class="pre">work(chunk)</span></code> for chunks of <code class="docutils literal notranslate"><span class="pre">entities</span></code> on the available threads, as the elements are computed (see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/dofnumbering.html#edelweissfe.numerics.parallelizationutilities.mapChunksInParallel" title="(in EdelweissFE)"><code class="xref py py-func docutils literal notranslate"><span class="pre">mapChunksInParallel()</span></code></a>); otherwise as <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/solverbase.html#edelweissfe.solvers.base.nonlinearsolverbase.NonlinearSolverBase.forEachChunk" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">forEachChunk()</span></code></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">forgetDiscreteSystem</span></code>()</p></td>
+<td><p>Drop the discrete system of the last build, as the parent does, with the Newmark system built for it: the mass and the damping are gone before the next discrete system is built, never both at once.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">forgetPredictionAfterFailure</span></code>()</p></td>
+<td><p>A failed increment drops the prediction, which may have caused the failure, unless <code class="docutils literal notranslate"><span class="pre">retryWithoutExtrapolation</span></code> has answered that already: then the accepted history is kept, and the smaller increment that follows the cutback extrapolates it.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">getRestartData</span></code>()</p></td>
+<td><p>The state this solver carries from one increment to the next, as it is; see <a class="reference internal" href="#edelweissmeshfree.solvers.solutioninpasses.NIDParallelInPasses.checkpointedState" title="edelweissmeshfree.solvers.solutioninpasses.NIDParallelInPasses.checkpointedState"><code class="xref py py-attr docutils literal notranslate"><span class="pre">checkpointedState</span></code></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">initializeIncrement</span></code>(U_n, stepActions, model, ...)</p></td>
+<td><p>Bring the Newmark operators up to date with the discrete system, form the two terms the dynamics add to the tangent, and -- at a cold step start or after a topology change -- compute the acceleration from equilibrium; see the parent's hook.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">isOutputIncrement</span></code>(timeStep)</p></td>
+<td><p>Whether field outputs, output managers and restart checkpoints are written after this increment.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">lineSearchIsDue</span></code>(iterationCounter)</p></td>
+<td><p>Whether the correction of this iteration is scaled by a line search (<code class="docutils literal notranslate"><span class="pre">lineSearch</span></code>): after <code class="docutils literal notranslate"><span class="pre">lineSearchAfterIterations</span></code> iterations, in every iteration whose number is a multiple of <code class="docutils literal notranslate"><span class="pre">lineSearchEveryIterations</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">lineSearchStepLengths</span></code>()</p></td>
+<td><p>The trial step lengths of the line search, from the option <code class="docutils literal notranslate"><span class="pre">lineSearchStepLengths</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">linearSolve</span></code>(A, b)</p></td>
+<td><p>Solve the linear system of equations.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">locateConstrainedDofs</span></code>(dirichlets)</p></td>
+<td><p>Determine, up front, which global DOFs each Dirichlet BC constrains.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">newmarkParametersOfEntities</span></code>()</p></td>
+<td><p>The Newmark parameters the entities that integrate their own inertia take at the start of every step; see the parent.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">numberOfAssemblyWorkers</span></code>()</p></td>
+<td><p>How many threads write blocks of the system matrix at the same time: those that compute the elements.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">onNewLocations</span></code>()</p></td>
+<td><p>Build what is derived from the locations of the new discrete system, as the parent does, and move the Newmark system onto them, if it has one: new locations on the same numbering move no node and touch no element, so the degrees of freedom integrated in time, the damping and the values of the mass are the same, and so are the velocity and the acceleration, which are wrapped with the new locations, the values kept.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">onNewNumbering</span></code>()</p></td>
+<td><p>Build what is sized by the numbering of the new discrete system: the linear solver's view of the degrees of freedom, which it is re-pushed on every new numbering so that it tracks the mesh across refinement; the layout of the convergence table; the solution, its increment and the force, the solution read from the model; and the multi-point-constraint condensation, which is reconciled with the Dirichlet boundary conditions of the actions of the step (<code class="docutils literal notranslate"><span class="pre">self._stepActions</span></code>, set when the step begins).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">predictionSurvives</span></code>(change)</p></td>
+<td><p>Whether this increment may extrapolate the last accepted increments, after the discrete system followed the change.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">prepareIncrement</span></code>(step, model, isRetry)</p></td>
+<td><p>The topology update, at the start of every increment; see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/solverbase.html#edelweissfe.solvers.base.nonlinearsolverbase.NonlinearSolverBase.prepareIncrement" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">prepareIncrement()</span></code></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">printResidualOutlierNodes</span></code>(residualOutliers)</p></td>
+<td><p>Print which nodes have the largest residuals.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">quadraticLineSearch</span></code>(largestResidualAt)</p></td>
+<td><p>The step length <span class="math notranslate nohighlight">\(\alpha\)</span> by which a Newton correction is scaled, for a Newton iteration that overshoots or oscillates (e.g., materials switching between loading and unloading).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">readStateFromModel</span></code>(U)</p></td>
+<td><p>Read the state the next increment starts from out of the model, into the vectors of the discrete system just (re)built: the solution, as in the parent, and the velocity and the acceleration of the fields carrying a mass, where the last accepted increment (or the checkpoint, or nothing -- a start from rest) left them, and where a refinement has meanwhile interpolated them onto the nodes it created.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuseOptionsThatMeanNothing</span></code>(options, ...)</p></td>
+<td><p>Refuse an option that a declaration of options sets where it means nothing, with the options in force after the declaration.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">reportTopologyChangeConservation</span></code>(before, after)</p></td>
+<td><p>Report what a topology change did to the quantities that ought to survive it: every dynamic field's total mass is checked (and raises when violated), momentum and kinetic energy are reported -- see <code class="xref py py-mod docutils literal notranslate"><span class="pre">conservationchecks</span></code> for which of them is exact when.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">schema</span></code></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">selectLinearSolverForStep</span></code>()</p></td>
+<td><p>Make <code class="xref py py-attr docutils literal notranslate"><span class="pre">linSolver</span></code> the linear solver the step about to begin names (<code class="docutils literal notranslate"><span class="pre">linsolver</span></code>): the one of the previous step if it names the same, else a new one.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">setRestartData</span></code>(data)</p></td>
+<td><p>Restore the state <code class="xref py py-meth docutils literal notranslate"><span class="pre">getRestartData()</span></code> returned, so that the resumed step continues exactly where the uninterrupted run would have.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">setTrialState</span></code>(dU, ddU, stepLength)</p></td>
+<td><p>Set the trial state of a line search at a step length <span class="math notranslate nohighlight">\(\alpha\)</span> along the correction, and return its solution increment, <span class="math notranslate nohighlight">\(\Delta \boldsymbol{U} + \alpha \, \Delta\Delta \boldsymbol{U}\)</span>, at which the model is evaluated next; the iterate stays where it is.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">solveForCorrection</span></code>(K_, R, dirichlets)</p></td>
+<td><p>Solve the linearized system of a Newton iteration, <span class="math notranslate nohighlight">\(\boldsymbol{K} \, \Delta\Delta \boldsymbol{U} = \boldsymbol{R}\)</span>, for the correction <span class="math notranslate nohighlight">\(\Delta\Delta \boldsymbol{U}\)</span>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">solveIncrement</span></code>(U_n, dU, P, K, stepActions, ...)</p></td>
+<td><p>Solve an increment in passes; the parameters and the results are those of the solver (<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/analysis/solvers.html#edelweissfe.solvers.nonlinearimplicitstatic.NIST.solveIncrement" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">solveIncrement()</span></code></a>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">systemMatrixAssemblyType</span></code>()</p></td>
+<td><p>The type of the assembly of the system matrix: the one named by the option <code class="docutils literal notranslate"><span class="pre">systemMatrixAssembly</span></code>, one of <code class="xref py py-attr docutils literal notranslate"><span class="pre">systemMatrixAssemblies</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">updateDiscreteSystem</span></code>(model, change)</p></td>
+<td><p>Bring the discrete system up to date with what changed: the one way a solver builds its discrete system, from the first to the last increment.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">updateRigidBodies</span></code>(model, timeStep)</p></td>
+<td><p>Refresh the kinematics of all rigid bodies in the model after a converged increment.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">updateTopologyAndConnectivity</span></code>(model, step[, ...])</p></td>
+<td><p>Run the topology update, then let every mesh-dependent consumer catch up on it, and say what changed.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">validateModelCapabilities</span></code>(model)</p></td>
+<td><p>Validate whether the solver supports the active features/constraints of the model.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">writeResultsToModel</span></code>(U, dU, P)</p></td>
+<td><p>Write the results of a converged increment to the model, as the parent does, with the velocity and the acceleration (see <code class="xref py py-meth docutils literal notranslate"><span class="pre">writeVelocityAndAccelerationToModel()</span></code>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">writeVelocityAndAccelerationToModel</span></code>()</p></td>
+<td><p>Write the velocity and the acceleration of the converged increment to every field, as part of <code class="xref py py-meth docutils literal notranslate"><span class="pre">writeResultsToModel()</span></code>, instead of the parent's state at rest: what field outputs read, what a checkpoint stores, and what the next discrete system reads back.</p></td>
+</tr>
+</tbody>
+</table>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="edelweissmeshfree.solvers.solutioninpasses.NIDParallelInPasses.checkpointedState">
+<span class="sig-name descname"><span class="pre">checkpointedState</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'_conservationCheck':</span> <span class="pre">&lt;class</span> <span class="pre">'edelweissfe.solvers.base.conservationchecks.ConservationCheck'&gt;,</span> <span class="pre">'_conservedAtLastAccept':</span> <span class="pre">&lt;class</span> <span class="pre">'edelweissfe.solvers.nonlinearimplicitdynamic._ConservedQuantities'&gt;,</span> <span class="pre">'_initialAccelerationPending':</span> <span class="pre">&lt;class</span> <span class="pre">'bool'&gt;,</span> <span class="pre">'convergenceCriterion':</span> <span class="pre">&lt;class</span> <span class="pre">'edelweissfe.solvers.base.convergencecriteria.ConvergenceCriterionBase'&gt;,</span> <span class="pre">'dUOfIncrementBeforeLast':</span> <span class="pre">&lt;class</span> <span class="pre">'numpy.ndarray'&gt;,</span> <span class="pre">'dUOfLastIncrement':</span> <span class="pre">&lt;class</span> <span class="pre">'numpy.ndarray'&gt;,</span> <span class="pre">'dofNumberingOfLastIncrement':</span> <span class="pre">&lt;class</span> <span class="pre">'str'&gt;,</span> <span class="pre">'largestLoad':</span> <span class="pre">&lt;class</span> <span class="pre">'float'&gt;,</span> <span class="pre">'prevTimeStep':</span> <span class="pre">&lt;class</span> <span class="pre">'edelweissfe.timesteppers.timestep.TimeStep'&gt;,</span> <span class="pre">'timeStepOfIncrementBeforeLast':</span> <span class="pre">&lt;class</span> <span class="pre">'edelweissfe.timesteppers.timestep.TimeStep'&gt;}</span></span><a class="headerlink" href="#edelweissmeshfree.solvers.solutioninpasses.NIDParallelInPasses.checkpointedState" title="Link to this definition"></a></dt>
+<dd><p>That of the solver, and the largest load.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="edelweissmeshfree.solvers.solutioninpasses.NISTParallelInPasses">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.solvers.solutioninpasses.</span></span><span class="sig-name descname"><span class="pre">NISTParallelInPasses</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">jobInfo</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">journal</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">maxPasses</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">residualToleranceAfterLastPass</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.01</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/solvers/solutioninpasses.html#NISTParallelInPasses"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.solvers.solutioninpasses.NISTParallelInPasses" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses" title="edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses"><code class="xref py py-class docutils literal notranslate"><span class="pre">SolutionInPasses</span></code></a>, <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/analysis/solvers.html#edelweissfe.solvers.nonlinearimplicitstaticparallel.NISTParallel" title="(in EdelweissFE)"><code class="xref py py-class docutils literal notranslate"><span class="pre">NISTParallel</span></code></a></p>
+<p>The quasi-static solver <code class="docutils literal notranslate"><span class="pre">NISTParallel</span></code> with the solution in passes (<a class="reference internal" href="#edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses" title="edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses"><code class="xref py py-class docutils literal notranslate"><span class="pre">SolutionInPasses</span></code></a>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Attributes<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>convergenceTable</strong></dt><dd></dd>
+<dt><strong>incrementStatus</strong></dt><dd></dd>
+<dt><strong>mpcTransformation</strong></dt><dd></dd>
+<dt><strong>system</strong></dt><dd></dd>
+</dl>
+</dd>
+<dt class="field-even">Parameters<span class="colon">:</span></dt>
+<dd class="field-even"><ul class="simple">
+<li><p><strong>maxPasses</strong> (<em>int</em>)</p></li>
+<li><p><strong>residualToleranceAfterLastPass</strong> (<em>float</em>)</p></li>
+</ul>
+</dd>
+</dl>
+<p class="rubric">Methods</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">acceptIncrement</span></code>(step, model, timeStep)</p></td>
+<td><p>Commit the converged increment to the model, and keep the predictor's state; see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/solverbase.html#edelweissfe.solvers.base.nonlinearsolverbase.NonlinearSolverBase.acceptIncrement" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">acceptIncrement()</span></code></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">applyCorrection</span></code>(dU, ddU, stepLength)</p></td>
+<td><p>Move the iterate by the correction, scaled by the step length <span class="math notranslate nohighlight">\(\alpha\)</span> a line search chose (1 without a line search): <span class="math notranslate nohighlight">\(\Delta \boldsymbol{U} \leftarrow \Delta \boldsymbol{U} + \alpha \, \Delta\Delta \boldsymbol{U}\)</span>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">applyDirichletToResidual</span></code>(timeStep, R, dirichlets)</p></td>
+<td><p>Impose the Dirichlet BCs on the residual.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">applyDirichletToStiffness</span></code>(K, dirichlets[, rhs])</p></td>
+<td><p>Impose the Dirichlet BCs on the system matrix -- and, given the right-hand side(s) <code class="docutils literal notranslate"><span class="pre">rhs</span></code> (modified in place), eliminate the constrained DOFs from the columns as well; see <code class="xref py py-func docutils literal notranslate"><span class="pre">edelweissfe.solvers.base.dirichlet.applyDirichletToStiffness()</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">applyOptionsOverride</span></code>(fieldValues)</p></td>
+<td><p>Apply an override of this solver's options, see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/solverbase.html#edelweissfe.solvers.base.nonlinearsolverbase.NonlinearSolverBase.applyOptionsOverride" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">applyOptionsOverride()</span></code></a>; an override that sets an option where it means nothing is refused before anything of it applies (see <code class="xref py py-meth docutils literal notranslate"><span class="pre">refuseOptionsThatMeanNothing()</span></code>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">applyStepActionsAtIncrementStart</span></code>(model, ...)</p></td>
+<td><p>Called when all step actions should be applied at the start of a step.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">applyStepActionsAtStepEnd</span></code>(model, stepActions)</p></td>
+<td><p>Called when all step actions should finish a step.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">applyStepActionsAtStepStart</span></code>(model, step)</p></td>
+<td><p>Apply every step action's step-start part (initial conditions, material initialization, prescribed fields, ...).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleAdditionalTerms</span></code>(dU, R, F, K, timeStep)</p></td>
+<td><p>Assemble terms of the discrete system beyond the internal and external forces.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleConstraintForces</span></code>(constraints, U_np, ...)</p></td>
+<td><p>Evaluate the constraints of the discrete system and add their residual contributions to the given vector.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleConstraints</span></code>(constraints, U_np, dU, ...)</p></td>
+<td><p>Evaluate the constraints of the discrete system: each adds its residual contribution and the tangent of it, see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/model/constraints.html#edelweissfe.constraints.base.constraintbase.ConstraintBase.computeKernels" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">computeKernels()</span></code></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleInternalForces</span></code>(U_np, dU, P, K, F, ...)</p></td>
+<td><p>Assemble the internal forces of the model at a trial state, and their tangent: those of the elements of its discrete system, see <code class="xref py py-meth docutils literal notranslate"><span class="pre">computeElements()</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleLoads</span></code>(loads, U_np, dU, P, K, timeStep)</p></td>
+<td><p>Assemble the residual contributions of all loads: each adds the negative of the external load it applies, and the tangent of that contribution, which is nonzero only for a load that follows the deformation; see <a class="reference internal" href="constraints.html#residual-and-tangent-convention"><span class="std std-ref">The residual and the tangent</span></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleLoadsAtIncrementEnd</span></code>(stepActions, ...)</p></td>
+<td><p>Assemble the residual contributions of the loads acting at the end of the increment, and their tangents; called by <code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleResidualAndTangent()</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleResidualAndTangent</span></code>(U_n, dU, U_np, R, ...)</p></td>
+<td><p>Evaluate the model at the trial solution <span class="math notranslate nohighlight">\(U_{n+1} = U_n + \Delta U\)</span>: the right-hand side <span class="math notranslate nohighlight">\(R = f_\mathrm{ext} - f_\mathrm{int}\)</span> (see <a class="reference internal" href="constraints.html#residual-and-tangent-convention"><span class="std std-ref">The residual and the tangent</span></a>) with the terms of <code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleAdditionalTerms()</span></code>, condensed by the multi-point constraints, and the tangent.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleStiffnessCSR</span></code>(K)</p></td>
+<td><p>The assembled system matrix in CSR format, see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/assembly.html#edelweissfe.numerics.systemmatrixassembly.SystemMatrixAssembly.assembledMatrix" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembledMatrix()</span></code></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleSystemMatrix</span></code>(K, quasiNewton)</p></td>
+<td><p>The system matrix of this Newton iteration, before the Dirichlet boundary conditions are imposed: the tangent in CSR layout, condensed by the multi-point constraints -- or, once the increment has fallen back to the quasi-Newton method, the tangent of its first iteration.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">attemptIncrement</span></code>(step, model, timeStep)</p></td>
+<td><p>Solve the increment by Newton's method, rebuilding the discrete system first if the topology update changed anything (<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.change.Change" title="(in EdelweissFE)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Change</span></code></a>), and re-equilibrating a changed mesh first if so configured; see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/solverbase.html#edelweissfe.solvers.base.nonlinearsolverbase.NonlinearSolverBase.attemptIncrement" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">attemptIncrement()</span></code></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">beginStep</span></code>(step, model, ...)</p></td>
+<td><p>Report the threads available, then begin the step as the serial solver does.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">buildAndCheckMPCTransformation</span></code>()</p></td>
+<td><p>Build the multi-point-constraint condensation of the new discrete system, <code class="xref py py-attr docutils literal notranslate"><span class="pre">system</span></code>, as <code class="xref py py-attr docutils literal notranslate"><span class="pre">mpcTransformation</span></code>, and refuse a Dirichlet boundary condition of the step that prescribes a slave degree of freedom.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">buildMPCTransformation</span></code>(model[, stepActions])</p></td>
+<td><p>Collect the linear dependency records from all multi-point constraints of the model and assemble the master-slave condensation operator for the current discrete system.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">checkConvergence</span></code>(R, ddU, dU, F, ...)</p></td>
+<td><p>Whether the increment is solved.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">checkDivergingSolution</span></code>(...)</p></td>
+<td><p>Check if the iterative solution scheme is diverging: if the flux residual of a field grew, from one checked iteration to the next, more than <code class="docutils literal notranslate"><span class="pre">maxGrowingIter</span></code> times in this increment.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">checkDivergingSolutionOrFallBack</span></code>(...)</p></td>
+<td><p>Cut an increment back whose residual grew more often than <code class="docutils literal notranslate"><span class="pre">maxGrowingIter</span></code> allows (see <code class="xref py py-meth docutils literal notranslate"><span class="pre">checkDivergingSolution()</span></code>) -- or, with the option <code class="docutils literal notranslate"><span class="pre">fallBackToQuasiNewton</span></code>, let it continue with the tangent of its first iteration (a quasi-Newton method), see <code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleSystemMatrix()</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">checkMPCDirichletConflicts</span></code>(transformation, ...)</p></td>
+<td><p>Raise if any Dirichlet boundary condition of the step prescribes a DOF that is a slave DOF of a multi-point constraint.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">checkNumberingOfRestartedVectors</span></code>(...)</p></td>
+<td><p>Refuse the vectors of a restart checkpoint if they belong to another numbering than the discrete system just built from the resumed model: a vector is only a vector of the degrees of freedom it was written for, and one of equal length numbers other nodes if the active nodes changed (e.g. a meshfree model that searches its particles' kernel functions anew on resuming).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">collectLoads</span></code>(stepActions)</p></td>
+<td><p>The loads among a step's actions: every action that is a <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/analysis/stepactions.html#edelweissfe.stepactions.base.loadbase.LoadBase" title="(in EdelweissFE)"><code class="xref py py-class docutils literal notranslate"><span class="pre">LoadBase</span></code></a>, whatever step action module it is defined in, so that a new kind of load needs no change to any solver.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">computeElements</span></code>(elements, Un1, dU, P, K, F, ...)</p></td>
+<td><p>Compute the elements on the available threads, see <code class="xref py py-func docutils literal notranslate"><span class="pre">computeElementsInParallel()</span></code>; otherwise as <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/analysis/solvers.html#edelweissfe.solvers.nonlinearimplicitstatic.NIST.computeElements" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">computeElements()</span></code></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">createConvergenceCriterion</span></code>()</p></td>
+<td><p>Create the convergence criterion selected by the option <code class="docutils literal notranslate"><span class="pre">convergenceCriterion</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">createSystemMatrixAssembly</span></code>([patternFillIn])</p></td>
+<td><p>The assembly of the system matrix of the discrete system just built (<code class="xref py py-meth docutils literal notranslate"><span class="pre">systemMatrixAssemblyType()</span></code>), with its CSR pattern and <code class="xref py py-meth docutils literal notranslate"><span class="pre">numberOfAssemblyWorkers()</span></code> workers.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">endStep</span></code>(step, model)</p></td>
+<td><p>Report the step's performance timing.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">extrapolateLastIncrement</span></code>(extrapolation, ...)</p></td>
+<td><p>Predict the solution increment, the point Newton's method starts from, by extrapolating the last accepted increments of the step.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">extrapolates</span></code>(extrapolation, prevTimeStep)</p></td>
+<td><p>Whether an increment that follows the accepted increment <code class="docutils literal notranslate"><span class="pre">prevTimeStep</span></code> starts from an extrapolated prediction.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">extrapolationWeights</span></code>(extrapolation, ...)</p></td>
+<td><p>The weights of the last accepted increment and of the one before it in the prediction of <code class="xref py py-meth docutils literal notranslate"><span class="pre">extrapolateLastIncrement()</span></code>: <span class="math notranslate nohighlight">\(\Delta U = w_n \, \Delta U_n + w_{n-1} \, \Delta U_{n-1}\)</span>, with</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">finalizeIncrement</span></code>(model)</p></td>
+<td><p>Store what the converged increment leaves behind.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">firstIterateNeedsCorrection</span></code>(dirichlets)</p></td>
+<td><p>Whether the first iterate of an increment without a prediction -- the converged state of the last increment -- needs a correction before it can be checked for convergence (see <code class="xref py py-meth docutils literal notranslate"><span class="pre">solveIncrement()</span></code>): if Dirichlet boundary conditions act, whose prescribed increment the first correction makes.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">forEachChunk</span></code>(entities, work)</p></td>
+<td><p>Call <code class="docutils literal notranslate"><span class="pre">work(chunk)</span></code> for chunks of <code class="docutils literal notranslate"><span class="pre">entities</span></code> on the available threads, as the elements are computed (see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/dofnumbering.html#edelweissfe.numerics.parallelizationutilities.mapChunksInParallel" title="(in EdelweissFE)"><code class="xref py py-func docutils literal notranslate"><span class="pre">mapChunksInParallel()</span></code></a>); otherwise as <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/solverbase.html#edelweissfe.solvers.base.nonlinearsolverbase.NonlinearSolverBase.forEachChunk" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">forEachChunk()</span></code></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">forgetDiscreteSystem</span></code>()</p></td>
+<td><p>Drop the discrete system of the last build -- with its numbering and locations, the system matrix assembly and its CSR pattern, the multi-point-constraint condensation, the DOF vectors -- so that it is gone before the next one is built, never both at once.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">forgetPredictionAfterFailure</span></code>()</p></td>
+<td><p>A failed increment drops the prediction, which may have caused the failure, unless <code class="docutils literal notranslate"><span class="pre">retryWithoutExtrapolation</span></code> has answered that already: then the accepted history is kept, and the smaller increment that follows the cutback extrapolates it.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">getRestartData</span></code>()</p></td>
+<td><p>The state this solver carries from one increment to the next, as it is; see <a class="reference internal" href="#edelweissmeshfree.solvers.solutioninpasses.NISTParallelInPasses.checkpointedState" title="edelweissmeshfree.solvers.solutioninpasses.NISTParallelInPasses.checkpointedState"><code class="xref py py-attr docutils literal notranslate"><span class="pre">checkpointedState</span></code></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">initializeIncrement</span></code>(U_n, stepActions, model, ...)</p></td>
+<td><p>Prepare what <code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleAdditionalTerms()</span></code> needs during this increment's Newton iterations.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">isOutputIncrement</span></code>(timeStep)</p></td>
+<td><p>Whether field outputs, output managers and restart checkpoints are written after this increment.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">lineSearchIsDue</span></code>(iterationCounter)</p></td>
+<td><p>Whether the correction of this iteration is scaled by a line search (<code class="docutils literal notranslate"><span class="pre">lineSearch</span></code>): after <code class="docutils literal notranslate"><span class="pre">lineSearchAfterIterations</span></code> iterations, in every iteration whose number is a multiple of <code class="docutils literal notranslate"><span class="pre">lineSearchEveryIterations</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">lineSearchStepLengths</span></code>()</p></td>
+<td><p>The trial step lengths of the line search, from the option <code class="docutils literal notranslate"><span class="pre">lineSearchStepLengths</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">linearSolve</span></code>(A, b)</p></td>
+<td><p>Solve the linear system of equations.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">locateConstrainedDofs</span></code>(dirichlets)</p></td>
+<td><p>Determine, up front, which global DOFs each Dirichlet BC constrains.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">newmarkParametersOfEntities</span></code>()</p></td>
+<td><p>The Newmark parameters <span class="math notranslate nohighlight">\((\beta, \gamma)\)</span> that the entities of the model which integrate their own inertia take at the start of every step (see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.femodel.FEModel.setNewmarkParametersOfEntities" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">setNewmarkParametersOfEntities()</span></code></a>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">numberOfAssemblyWorkers</span></code>()</p></td>
+<td><p>How many threads write blocks of the system matrix at the same time: those that compute the elements.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">onNewLocations</span></code>()</p></td>
+<td><p>Build what is derived from the locations of the new discrete system: the vectors are wrapped with them, the values kept, the linear solver is told that the sparsity pattern changes (<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/linsolveapi.html#edelweissfe.linsolve.base.LinearSolver.onNewMatrixPattern" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">onNewMatrixPattern()</span></code></a>), and the system matrix assembly is built with the CSR pattern the locations determine, with room for the entries the multi-point-constraint condensation adds, so that it can be done in place: the assembly writes the matrix of the pattern it is built on.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">onNewNumbering</span></code>()</p></td>
+<td><p>Build what is sized by the numbering of the new discrete system: the linear solver's view of the degrees of freedom, which it is re-pushed on every new numbering so that it tracks the mesh across refinement; the layout of the convergence table; the solution, its increment and the force, the solution read from the model; and the multi-point-constraint condensation, which is reconciled with the Dirichlet boundary conditions of the actions of the step (<code class="docutils literal notranslate"><span class="pre">self._stepActions</span></code>, set when the step begins).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">predictionSurvives</span></code>(change)</p></td>
+<td><p>Whether this increment may extrapolate the last accepted increments, after the discrete system followed the change.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">prepareIncrement</span></code>(step, model, isRetry)</p></td>
+<td><p>The topology update, at the start of every increment; see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/solverbase.html#edelweissfe.solvers.base.nonlinearsolverbase.NonlinearSolverBase.prepareIncrement" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">prepareIncrement()</span></code></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">printResidualOutlierNodes</span></code>(residualOutliers)</p></td>
+<td><p>Print which nodes have the largest residuals.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">quadraticLineSearch</span></code>(largestResidualAt)</p></td>
+<td><p>The step length <span class="math notranslate nohighlight">\(\alpha\)</span> by which a Newton correction is scaled, for a Newton iteration that overshoots or oscillates (e.g., materials switching between loading and unloading).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">readStateFromModel</span></code>(U)</p></td>
+<td><p>Read the state the next increment starts from out of the model, into the vectors of the discrete system just (re)built: here, the solution, through the discrete system (see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.readStateFromModel" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">readStateFromModel()</span></code></a>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuseOptionsThatMeanNothing</span></code>(options, ...)</p></td>
+<td><p>Refuse an option that a declaration of options sets where it means nothing, with the options in force after the declaration.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">schema</span></code></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">selectLinearSolverForStep</span></code>()</p></td>
+<td><p>Make <code class="xref py py-attr docutils literal notranslate"><span class="pre">linSolver</span></code> the linear solver the step about to begin names (<code class="docutils literal notranslate"><span class="pre">linsolver</span></code>): the one of the previous step if it names the same, else a new one.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">setRestartData</span></code>(data)</p></td>
+<td><p>Restore the state <code class="xref py py-meth docutils literal notranslate"><span class="pre">getRestartData()</span></code> returned, so that the resumed step continues exactly where the uninterrupted run would have.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">setTrialState</span></code>(dU, ddU, stepLength)</p></td>
+<td><p>Set the trial state of a line search at a step length <span class="math notranslate nohighlight">\(\alpha\)</span> along the correction, and return its solution increment, <span class="math notranslate nohighlight">\(\Delta \boldsymbol{U} + \alpha \, \Delta\Delta \boldsymbol{U}\)</span>, at which the model is evaluated next; the iterate stays where it is.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">solveForCorrection</span></code>(K_, R, dirichlets)</p></td>
+<td><p>Solve the linearized system of a Newton iteration, <span class="math notranslate nohighlight">\(\boldsymbol{K} \, \Delta\Delta \boldsymbol{U} = \boldsymbol{R}\)</span>, for the correction <span class="math notranslate nohighlight">\(\Delta\Delta \boldsymbol{U}\)</span>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">solveIncrement</span></code>(U_n, dU, P, K, stepActions, ...)</p></td>
+<td><p>Solve an increment in passes; the parameters and the results are those of the solver (<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/analysis/solvers.html#edelweissfe.solvers.nonlinearimplicitstatic.NIST.solveIncrement" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">solveIncrement()</span></code></a>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">systemMatrixAssemblyType</span></code>()</p></td>
+<td><p>The type of the assembly of the system matrix: the one named by the option <code class="docutils literal notranslate"><span class="pre">systemMatrixAssembly</span></code>, one of <code class="xref py py-attr docutils literal notranslate"><span class="pre">systemMatrixAssemblies</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">updateDiscreteSystem</span></code>(model, change)</p></td>
+<td><p>Bring the discrete system up to date with what changed: the one way a solver builds its discrete system, from the first to the last increment.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">updateRigidBodies</span></code>(model, timeStep)</p></td>
+<td><p>Refresh the kinematics of all rigid bodies in the model after a converged increment.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">updateTopologyAndConnectivity</span></code>(model, step[, ...])</p></td>
+<td><p>Run the topology update, then let every mesh-dependent consumer catch up on it, and say what changed.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">validateModelCapabilities</span></code>(model)</p></td>
+<td><p>Validate whether the solver supports the active features/constraints of the model.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">writeResultsToModel</span></code>(U, dU, P)</p></td>
+<td><p>Write the results of a converged increment to the model, through the discrete system: the incremental degrees of freedom are set to zero first, from where the next increment starts them (see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.zeroIncrementalCoefficients" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">zeroIncrementalCoefficients()</span></code></a>), then the solution, its increment and the force are written (see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.writeResultsToModel" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">writeResultsToModel()</span></code></a>), and the velocity and the acceleration (see <code class="xref py py-meth docutils literal notranslate"><span class="pre">writeVelocityAndAccelerationToModel()</span></code>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">writeVelocityAndAccelerationToModel</span></code>()</p></td>
+<td><p>Write the velocity and the acceleration of a converged increment to the model, as part of <code class="xref py py-meth docutils literal notranslate"><span class="pre">writeResultsToModel()</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="edelweissmeshfree.solvers.solutioninpasses.NISTParallelInPasses.checkpointedState">
+<span class="sig-name descname"><span class="pre">checkpointedState</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'convergenceCriterion':</span> <span class="pre">&lt;class</span> <span class="pre">'edelweissfe.solvers.base.convergencecriteria.ConvergenceCriterionBase'&gt;,</span> <span class="pre">'dUOfIncrementBeforeLast':</span> <span class="pre">&lt;class</span> <span class="pre">'numpy.ndarray'&gt;,</span> <span class="pre">'dUOfLastIncrement':</span> <span class="pre">&lt;class</span> <span class="pre">'numpy.ndarray'&gt;,</span> <span class="pre">'dofNumberingOfLastIncrement':</span> <span class="pre">&lt;class</span> <span class="pre">'str'&gt;,</span> <span class="pre">'largestLoad':</span> <span class="pre">&lt;class</span> <span class="pre">'float'&gt;,</span> <span class="pre">'prevTimeStep':</span> <span class="pre">&lt;class</span> <span class="pre">'edelweissfe.timesteppers.timestep.TimeStep'&gt;,</span> <span class="pre">'timeStepOfIncrementBeforeLast':</span> <span class="pre">&lt;class</span> <span class="pre">'edelweissfe.timesteppers.timestep.TimeStep'&gt;}</span></span><a class="headerlink" href="#edelweissmeshfree.solvers.solutioninpasses.NISTParallelInPasses.checkpointedState" title="Link to this definition"></a></dt>
+<dd><p>That of the solver, and the largest load.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.solvers.solutioninpasses.</span></span><span class="sig-name descname"><span class="pre">SolutionInPasses</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">jobInfo</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">journal</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">maxPasses</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">residualToleranceAfterLastPass</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.01</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/solvers/solutioninpasses.html#SolutionInPasses"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>The solution in passes (see the module), inherited before an implicit solver of EdelweissFE.</p>
+<p>The largest number of iterations, the number of growths of the residual and the tolerances of Newton’s method hold
+for each pass. The number of iterations that a step adapts its increments to is that of the longest pass.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>jobInfo</strong> – A dictionary containing the job information.</p></li>
+<li><p><strong>journal</strong> – The journal instance for logging.</p></li>
+<li><p><strong>maxPasses</strong> (<em>int</em>) – The largest number of passes of an increment.</p></li>
+<li><p><strong>residualToleranceAfterLastPass</strong> (<em>float</em>) – The largest nodal residual of the displacement field, relative to the largest load that this solver has seen so
+far (<a class="reference internal" href="#edelweissmeshfree.solvers.solutioninpasses.totalLoad" title="edelweissmeshfree.solvers.solutioninpasses.totalLoad"><code class="xref py py-func docutils literal notranslate"><span class="pre">totalLoad()</span></code></a>), with which the state of the last pass is accepted. This is much more than Newton’s
+method tolerates, which compares the residual with the average nodal force instead of the total load.</p></li>
+<li><p><strong>**kwargs</strong> – The options of the solver.</p></li>
+</ul>
+</dd>
+</dl>
+<p class="rubric">Methods</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses.checkConvergence" title="edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses.checkConvergence"><code class="xref py py-obj docutils literal notranslate"><span class="pre">checkConvergence</span></code></a>(R, ddU, dU, F, ...)</p></td>
+<td><p>Whether the increment is solved.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses.solveIncrement" title="edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses.solveIncrement"><code class="xref py py-obj docutils literal notranslate"><span class="pre">solveIncrement</span></code></a>(U_n, dU, P, K, stepActions, ...)</p></td>
+<td><p>Solve an increment in passes; the parameters and the results are those of the solver (<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/analysis/solvers.html#edelweissfe.solvers.nonlinearimplicitstatic.NIST.solveIncrement" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">solveIncrement()</span></code></a>).</p></td>
+</tr>
+</tbody>
+</table>
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses.checkConvergence">
+<span class="sig-name descname"><span class="pre">checkConvergence</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">R</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ddU</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dU</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">F</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">FConstraints</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">iterationCounter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">residualHistory</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/solvers/solutioninpasses.html#SolutionInPasses.checkConvergence"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses.checkConvergence" title="Link to this definition"></a></dt>
+<dd><p>Whether the increment is solved. A converged iterate is not yet the solution, but the end of a pass: the
+tangents are renewed, and the solver goes on. The parameters and the results are those of the solver
+(<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/solverbase.html#edelweissfe.solvers.base.nonlinearsolverbase.NonlinearSolverBase.checkConvergence" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">checkConvergence()</span></code></a>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>ReachedMaxIterations</strong> – If the pass has reached its largest number of iterations, or if the state after the last pass is not
+accepted.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses.solveIncrement">
+<span class="sig-name descname"><span class="pre">solveIncrement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">U_n</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dU</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">P</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">K</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stepActions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">timeStep</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">prevTimeStep</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">extrapolation</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">maxIter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">maxGrowingIter</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/solvers/solutioninpasses.html#SolutionInPasses.solveIncrement"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses.solveIncrement" title="Link to this definition"></a></dt>
+<dd><p>Solve an increment in passes; the parameters and the results are those of the solver
+(<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/analysis/solvers.html#edelweissfe.solvers.nonlinearimplicitstatic.NIST.solveIncrement" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">solveIncrement()</span></code></a>).</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses.largestLoad">
+<span class="sig-name descname"><span class="pre">largestLoad</span></span><a class="headerlink" href="#edelweissmeshfree.solvers.solutioninpasses.SolutionInPasses.largestLoad" title="Link to this definition"></a></dt>
+<dd><p>The largest load in the increments solved so far (see <a class="reference internal" href="#edelweissmeshfree.solvers.solutioninpasses.totalLoad" title="edelweissmeshfree.solvers.solutioninpasses.totalLoad"><code class="xref py py-func docutils literal notranslate"><span class="pre">totalLoad()</span></code></a>); None before the first one.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="edelweissmeshfree.solvers.solutioninpasses.totalLoad">
+<span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.solvers.solutioninpasses.</span></span><span class="sig-name descname"><span class="pre">totalLoad</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">P</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nComponents</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/solvers/solutioninpasses.html#totalLoad"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.solvers.solutioninpasses.totalLoad" title="Link to this definition"></a></dt>
+<dd><p>The load that a body carries: half the sum of the magnitudes of the nodal internal forces, in the direction in
+which it is largest. In equilibrium, the internal force is zero at a node without a load or a support, so the sum
+counts what enters the body and what leaves it, whether the load is applied by a force, a displacement or a
+constraint.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>P</strong> (<em>ndarray</em>) – The internal forces of the displacement field, node by node.</p></li>
+<li><p><strong>nComponents</strong> (<em>int</em>) – The number of components of the displacement at a node.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The load.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="edelweissmeshfree.solvers.solutioninpasses.HELD_TANGENT">
+<span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.solvers.solutioninpasses.</span></span><span class="sig-name descname"><span class="pre">HELD_TANGENT</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'NSNI</span> <span class="pre">held</span> <span class="pre">tangent'</span></span><a class="headerlink" href="#edelweissmeshfree.solvers.solutioninpasses.HELD_TANGENT" title="Link to this definition"></a></dt>
+<dd><p>The property of the particles that hold tangents. Its values are the three below.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="edelweissmeshfree.solvers.solutioninpasses.OF_ACCEPTED_STATE">
+<span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.solvers.solutioninpasses.</span></span><span class="sig-name descname"><span class="pre">OF_ACCEPTED_STATE</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1.0</span></span><a class="headerlink" href="#edelweissmeshfree.solvers.solutioninpasses.OF_ACCEPTED_STATE" title="Link to this definition"></a></dt>
+<dd><p>Hold the tangents of the last accepted state.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="edelweissmeshfree.solvers.solutioninpasses.OF_EVALUATED_STATE">
+<span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.solvers.solutioninpasses.</span></span><span class="sig-name descname"><span class="pre">OF_EVALUATED_STATE</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">2.0</span></span><a class="headerlink" href="#edelweissmeshfree.solvers.solutioninpasses.OF_EVALUATED_STATE" title="Link to this definition"></a></dt>
+<dd><p>Hold the tangents of the state evaluated last.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="edelweissmeshfree.solvers.solutioninpasses.OF_NO_STATE">
+<span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.solvers.solutioninpasses.</span></span><span class="sig-name descname"><span class="pre">OF_NO_STATE</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.0</span></span><a class="headerlink" href="#edelweissmeshfree.solvers.solutioninpasses.OF_NO_STATE" title="Link to this definition"></a></dt>
+<dd><p>Hold no tangents.</p>
 </dd></dl>
 
 </section>
