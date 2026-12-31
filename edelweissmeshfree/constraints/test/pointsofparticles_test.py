@@ -30,12 +30,15 @@ of the particles sit in the block of a constraint, and how the forces on points 
 
 import numpy as np
 import pytest
+import scipy.sparse
 from edelweissfe.journal.journal import Journal
 from edelweissfe.points.node import Node
 
+from edelweissmeshfree.constraints.base import pointsofparticles
 from edelweissmeshfree.constraints.base.pointsofparticles import (
     PointsOfParticles,
     SpringsOnPoints,
+    interpolateToPoints,
     locateTheNodesOfParticles,
     pointsAtLocation,
 )
@@ -162,3 +165,54 @@ def test_a_particle_without_kernel_functions_takes_no_force_and_names_no_node():
         P = np.zeros(2)
         SpringsOnPoints(interpolations, np.full((2, 2), (0.6, 0.8)), np.array(forces), np.ones(2)).addForcesTo(P)
         np.testing.assert_allclose(P, expected)
+
+
+def test_the_nodes_follow_the_particles_as_points_made_anew_would():
+    """An update looks only at the particles whose kernel functions changed. Whatever they reach -- nodes no particle
+    reached before, nodes the block had left, none at all --, the block and the interpolation vectors are those of
+    points made anew, and the update says whether the nodes changed."""
+
+    rng = np.random.default_rng(1)
+    kernelFunctions = [KernelFunctionStandIn(Node(label, np.zeros(2))) for label in rng.permutation(12)]
+    particles = [ParticleStandIn([], RECTANGLE.mean(axis=0), RECTANGLE) for _ in range(4)]
+    points = PointsOfParticles(particles, 2, "vertex", vertexIDs=[0, 2])
+    pointIndices = np.array([0, 1, 3, 6, 7])
+    nodesChanged = []
+
+    def interpolationsOf(points):
+        # a vector that tells the nodes and the points apart
+        return points.interpolationMatrix(
+            pointIndices,
+            points.coordinates(),
+            lambda particle, x: np.array([1.0 + kf.node.label + 100.0 * x[0] for kf in particle.kernelFunctions]),
+        ).toarray()
+
+    for update in range(60):
+        for particle in particles:
+            if rng.random() < 0.3:
+                reached = rng.choice(len(kernelFunctions), size=rng.integers(0, 5), replace=False)
+                particle.kernelFunctions = [kernelFunctions[i] for i in reached]
+        nodesBefore = points.nodes
+        nodesChanged.append(points.updateNodes())
+
+        madeAnew = PointsOfParticles(particles, 2, "vertex", vertexIDs=[0, 2])
+        madeAnew.updateNodes()
+        assert points.nodes == madeAnew.nodes
+        assert [node.label for node in points.nodes] == sorted(
+            {kf.node.label for particle in particles for kf in particle.kernelFunctions}
+        )
+        assert nodesChanged[-1] == (points.nodes != nodesBefore)
+        np.testing.assert_array_equal(interpolationsOf(points), interpolationsOf(madeAnew))
+
+    assert any(nodesChanged) and not all(nodesChanged)
+
+
+@pytest.mark.parametrize("nPoints", [0, 1, 7, 50])
+def test_values_interpolated_slice_by_slice_are_those_of_the_whole_product(nPoints, monkeypatch):
+    monkeypatch.setenv("OMP_NUM_THREADS", "4")
+    monkeypatch.setattr(pointsofparticles, "POINTS_PER_SLICE", 7)
+    rng = np.random.default_rng(nPoints)
+    matrix = scipy.sparse.random(nPoints, 20, density=0.3, format="csr", random_state=rng)
+    values = rng.normal(size=(20, 3))
+
+    np.testing.assert_array_equal(interpolateToPoints(matrix, values), matrix @ values)

@@ -45,7 +45,10 @@ from edelweissfe.config.phenomena import getInertiaKind
 from edelweissfe.models.discretesystem import DiscreteSystem
 from edelweissfe.numerics.chunkwiseassembly import assembleChunkByChunk
 from edelweissfe.numerics.dofvector import DofVector
-from edelweissfe.numerics.parallelizationutilities import forEachSliceInParallel
+from edelweissfe.numerics.parallelizationutilities import (
+    floatsOfThisThread,
+    forEachSliceInParallel,
+)
 from edelweissfe.sets.nodeset import NodeSet
 from edelweissfe.solvers.base.criticaltimestep import CriticalTimeStepEstimateOfTheDofs
 from edelweissfe.timesteppers.timestep import TimeStep
@@ -98,14 +101,16 @@ class CriticalTimeStepEstimateFromTheFieldMatrix(CriticalTimeStepEstimateOfTheDo
     constraint that couples particles and finite elements at once is taken with the larger of the elements' bound and
     this one; that this bounds the two together is not proven (same page, "What the estimate does not see").
 
-    With carried weights, a constraint's row :math:`r_i` is the row of
-    :math:`\\boldsymbol{W}^{-1}|\\boldsymbol{S}^\\mathrm{c}|\\boldsymbol{W}` where the weights are constant on its
-    field, and the particles keep them constant in every field a constraint acts on at the estimate. Elsewhere -- a constraint
-    that acts on another field since the estimate, e.g. a contact paired anew -- the row is at most :math:`r_i
-    \\max_{j \\in g} w_j / w_i`, which is added instead: a bound that holds, if loosely; where it lowers the
-    critical time step below the one in use, the particles are estimated anew
-    (:meth:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia.isDue`), now with
-    weights constant on that field.
+    With carried weights, the rows of the constraints are to be taken with the weights of this estimate
+    (:attr:`weightsOfTheRows`), which the solver does; the two are then rows of one weighted matrix (theory page on the
+    critical time step of EdelweissFE, "With carried weights"). A degree of freedom outside the particles that a
+    constraint couples with them, e.g. of the reference point of a rigid body in contact, has a weight of its own, which
+    the estimate carries along with the block of fields it is coupled with (:meth:`weightsForTheNextEstimate`): with a
+    weight of one there, the row of a particle whose weight the power iteration has made small would hold the coupling
+    to it divided by that small weight.
+
+    In the code, a *group* is the number of a block of fields in the estimate, and *block* its position among the blocks
+    of its scheme.
 
     Parameters
     ----------
@@ -119,7 +124,11 @@ class CriticalTimeStepEstimateFromTheFieldMatrix(CriticalTimeStepEstimateOfTheDo
     groupOfDof
         The block of fields of each degree of freedom of the numbering; -1 for one of no block.
     weights
-        The weights :math:`w_i`.
+        The weights :math:`w_i`, one per degree of freedom of the numbering.
+    groupOfWeight
+        With carried weights, the block of fields every weight belongs to: of a degree of freedom of the blocks its own,
+        of one outside them that a constraint couples with the particles the block it is coupled with, -1 elsewhere.
+        None without carried weights: they are one everywhere.
     """
 
     def __init__(
@@ -129,28 +138,27 @@ class CriticalTimeStepEstimateFromTheFieldMatrix(CriticalTimeStepEstimateOfTheDo
         orderOfGroup: list[str],
         groupOfDof: np.ndarray,
         weights: np.ndarray,
+        groupOfWeight: np.ndarray | None,
     ):
         self._stiffnessRows = stiffnessRows
         self._dampingRows = dampingRows
         self._groupOfDof = groupOfDof
         self._weights = weights
+        self._groupOfWeight = groupOfWeight
         self._isDamped = any(np.any(rowSums > 0.0) for rowSums in dampingRows)
-        #: The factor max w_j / w_i of the row of a penalty constraint at each degree of freedom, over its block: one
-        #: where the weights are constant on the block, as they are without carried weights.
-        self._factorOfThePenaltyRows = np.ones(len(groupOfDof))
-        for group in range(len(orderOfGroup)):
-            ofTheGroup = groupOfDof == group
-            weightsOfTheGroup = weights[ofTheGroup]
-            self._factorOfThePenaltyRows[ofTheGroup] = np.max(weightsOfTheGroup, initial=0.0) / weightsOfTheGroup
         #: The schemes: the order, the blocks integrated with it, and their degrees of freedom.
         self._schemes = []
         for order in ("second", "first"):
             groups = [group for group, ofGroup in enumerate(orderOfGroup) if ofGroup == order]
             if groups:
                 self._schemes.append((order, groups, np.flatnonzero(np.isin(groupOfDof, groups))))
-        self._ofTheSchemes = [self._criticalTimeStepOfTheScheme(*scheme) for scheme in self._schemes]
+        self._criticalTimeStepsOfTheSchemes = [self._criticalTimeStepOfTheScheme(*scheme) for scheme in self._schemes]
         super().__init__(
-            value=float(np.min([criticalTimeStep for criticalTimeStep, _ in self._ofTheSchemes], initial=np.inf)),
+            value=float(
+                np.min(
+                    [criticalTimeStep for criticalTimeStep, _ in self._criticalTimeStepsOfTheSchemes], initial=np.inf
+                )
+            ),
             dofs=np.flatnonzero(groupOfDof >= 0),
         )
 
@@ -162,28 +170,97 @@ class CriticalTimeStepEstimateFromTheFieldMatrix(CriticalTimeStepEstimateOfTheDo
         if not np.any(rowSumsOfThePenaltyConstraints[self.dofs] > 0.0):
             return self.value
 
-        penaltyRows = rowSumsOfThePenaltyConstraints * self._factorOfThePenaltyRows
-        return float(np.min([self._criticalTimeStepOfTheScheme(*scheme, penaltyRows)[0] for scheme in self._schemes]))
+        ofTheSchemes = self._criticalTimeStepsOfTheSchemesWith(rowSumsOfThePenaltyConstraints)
+        return float(np.min([criticalTimeStep for criticalTimeStep, _ in ofTheSchemes]))
 
-    def imagesOfTheWeights(self) -> list[tuple[np.ndarray, np.ndarray]]:
-        """One step of the power iteration of every scheme from the weights :math:`v_i` of the estimate: their image
-        under :math:`\\Delta t^2 |\\boldsymbol{S}| + 2 \\Delta t\\, |\\boldsymbol{D}|` at the critical time step
-        (under :math:`|\\boldsymbol{S}|` for forward Euler), up to a factor.
+    def _criticalTimeStepsOfTheSchemesWith(
+        self, rowSumsOfThePenaltyConstraints: np.ndarray | None
+    ) -> list[tuple[float, np.ndarray]]:
+        """The critical time step and the factors of the blocks of every scheme with the row sums of the penalty
+        constraints (:meth:`_criticalTimeStepOfTheScheme`); those of the particles alone without row sums.
+
+        Parameters
+        ----------
+        rowSumsOfThePenaltyConstraints
+            The row sums of the penalty constraints, one per degree of freedom of the numbering; None without.
 
         Returns
         -------
-        list[tuple[numpy.ndarray, numpy.ndarray]]
-            For every scheme, its degrees of freedom and the image on them.
+        list[tuple[float, numpy.ndarray]]
+            For every scheme, the critical time step and the factor of each of its blocks.
         """
 
-        images = []
-        for (order, groups, dofs), (criticalTimeStep, factorOfTheBlocks) in zip(self._schemes, self._ofTheSchemes):
+        if rowSumsOfThePenaltyConstraints is None:
+            return self._criticalTimeStepsOfTheSchemes
+        return [self._criticalTimeStepOfTheScheme(*scheme, rowSumsOfThePenaltyConstraints) for scheme in self._schemes]
+
+    @property
+    def weightsOfTheRows(self) -> np.ndarray | None:
+        return None if self._groupOfWeight is None else self._weights
+
+    def weightsForTheNextEstimate(self, rowSumsOfThePenaltyConstraints: np.ndarray | None) -> np.ndarray | None:
+        """One step of the power iteration of the particles and their penalty constraints together, from the weights
+        :math:`v_i = c_{g(i)} w_i` of the estimate: their image under :math:`\\Delta t^2 (|\\boldsymbol{S}| +
+        |\\boldsymbol{S}^\\mathrm{c}|) + 2 \\Delta t\\, |\\boldsymbol{D}|` at the critical time step of each scheme
+        (under :math:`|\\boldsymbol{S}| + |\\boldsymbol{S}^\\mathrm{c}|` for forward Euler), up to a factor.
+
+        The critical time step is the one with the constraints, and so are the factors of the blocks: it is the matrix
+        at this time increment whose largest eigenvalue is at the limit, and whose Perron vector the weights are to
+        approach. At the critical time step of the particles alone, the damping would have another share in the image
+        than in the bound wherever a constraint sets the critical time step, and the weights would swing from estimate
+        to estimate between those of the stiffness and those of the damping.
+
+        The image is scaled block by block of fields, to a largest weight of one in each block. The scale between the
+        blocks is not carried: every estimate balances its blocks anew, by the Perron vector of its field matrix. Scaled
+        by scheme instead, the weights of a block that is orders of magnitude below another in the Perron vector -- the
+        displacement next to a nonlocal field of little inertia -- would all end at the limit of the arithmetic, and
+        lose their shape. A block without an image (no stiffness) keeps weights of one.
+
+        No weight is kept below the machine epsilon of the largest of its block. The power iteration shrinks the weights
+        far from the stiffest degrees of freedom by a factor per estimate, without limit. A weight below what a double
+        resolves next to the largest adds nothing to the sums anyway, but once the stiffness changes there, e.g. as a
+        particle reaches another kernel function, the row would be divided by round-off, and the bound would be useless
+        until the weight has grown back.
+
+        A degree of freedom outside the blocks that a constraint couples with the particles is one more row of the block
+        it is coupled with, which holds the row of the constraints alone; without one, it keeps its weight.
+
+        Parameters
+        ----------
+        rowSumsOfThePenaltyConstraints
+            The row sums of the penalty constraints, taken with the weights of this estimate; None without constraints.
+
+        Returns
+        -------
+        numpy.ndarray | None
+            The weights, one per degree of freedom of the numbering; zero where a degree of freedom has none. None
+            without carried weights.
+        """
+
+        if self._groupOfWeight is None:
+            return None
+
+        ofTheSchemes = self._criticalTimeStepsOfTheSchemesWith(rowSumsOfThePenaltyConstraints)
+        penaltyRows = 0.0 * self._weights if rowSumsOfThePenaltyConstraints is None else rowSumsOfThePenaltyConstraints
+
+        weights = np.where(self._groupOfWeight >= 0, self._weights, 0.0)
+        hasARow = (self._groupOfDof >= 0) | (penaltyRows > 0.0)
+        for (order, groups, _), (criticalTimeStep, factorOfTheBlocks) in zip(self._schemes, ofTheSchemes):
+            # The particles have no rows at the degrees of freedom outside the blocks: there, these are zero.
+            dofs = np.flatnonzero(np.isin(self._groupOfWeight, groups) & hasARow)
             rows = np.column_stack([self._stiffnessRows[group][dofs] for group in groups])
             if order == "second" and np.isfinite(criticalTimeStep):
                 damping = np.column_stack([self._dampingRows[group][dofs] for group in groups])
                 rows = rows + 2.0 / criticalTimeStep * damping
-            images.append((dofs, self._weights[dofs] * (rows @ factorOfTheBlocks)))
-        return images
+            blockOfRow = np.searchsorted(groups, self._groupOfWeight[dofs])
+            image = self._weights[dofs] * (rows @ factorOfTheBlocks + factorOfTheBlocks[blockOfRow] * penaltyRows[dofs])
+            for block in range(len(groups)):
+                ofTheBlock = blockOfRow == block
+                largest = np.max(image[ofTheBlock], initial=0.0)
+                weights[dofs[ofTheBlock]] = (
+                    1.0 if largest <= 0.0 else np.maximum(image[ofTheBlock] / largest, np.finfo(float).eps)
+                )
+        return weights
 
     def _criticalTimeStepOfTheScheme(
         self, order: str, groups: list[int], dofs: np.ndarray, penaltyRows: np.ndarray | None = None
@@ -371,7 +448,8 @@ class MPMDiscreteSystem(DiscreteSystem):
         def advance(particles):
             # what all threads share is taken once per chunk, not once per particle: see the page "Parallelization" of
             # the documentation of EdelweissFE, "What all threads share"
-            increment, time, dT = dU.view(np.ndarray), timeStep.totalTime, timeStep.timeIncrement
+            increment = dU.view(np.ndarray)
+            time, dT = floatsOfThisThread(timeStep.totalTime, timeStep.timeIncrement)
             for particle, dofs in zip(particles, self.locations.ofEntities(particles)):
                 particle.updatePhysicsExplicit(increment[dofs], time, dT)
 
@@ -587,20 +665,22 @@ class MPMDiscreteSystem(DiscreteSystem):
         """
 
         def computeMass(particlesOfChunk):
-            for particle, _, (coefficient,) in particlesOfChunk:
-                particle.computeLumpedInertia(coefficient)
+            for particle, _, (mass,) in particlesOfChunk:
+                particle.computeLumpedInertia(mass)
 
-        return self._assembleLumpedCoefficientOfParticles(computeMass, forEachChunk)
+        coefficients = self._assembleLumpedCoefficientsOfParticles(1, computeMass, forEachChunk)
+        return None if coefficients is None else coefficients[0]
 
-    def assembleLumpedDampingOfEntitiesWithOwnInertia(
+    def assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(
         self, forEachChunk: Callable[[list, Callable], list]
-    ) -> DofVector | None:
-        """The lumped damping of the particles at the nodes of their current kernel functions, as each particle reports
-        it (``computeLumpedDamping``, e.g. :math:`\\eta\\, V_{0,p}\\, T_A(\\boldsymbol{x}_p)` on a nonlocal field with
-        the nonlocal viscosity :math:`\\eta`), summed over the particles; see
-        :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia`. Zero
-        up to round-off is zero, and so is the damping of a nonlocal field at a node that only deactivated particles
-        reach, both as for the mass.
+    ) -> tuple[DofVector, DofVector] | None:
+        """The lumped mass (:meth:`assembleLumpedMassOfEntitiesWithOwnInertia`) and the lumped damping of the particles
+        at the nodes of their current kernel functions, in one loop over the particles; see
+        :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia`.
+        Each particle reports its damping (``computeLumpedDamping``), e.g. :math:`\\eta\\, V_{0,p}\\,
+        T_A(\\boldsymbol{x}_p)` on a nonlocal field with the nonlocal viscosity :math:`\\eta`. Zero up to round-off is
+        zero, and so is the damping of a nonlocal field at a node that only deactivated particles reach, both as for the
+        mass.
 
         Parameters
         ----------
@@ -609,20 +689,22 @@ class MPMDiscreteSystem(DiscreteSystem):
 
         Returns
         -------
-        DofVector | None
-            The lumped damping, one value per degree of freedom; None if the model has no particles.
+        tuple[DofVector, DofVector] | None
+            The lumped mass and the lumped damping, one value per degree of freedom; None if the model has no particles.
         """
 
-        def computeDamping(particlesOfChunk):
-            for particle, _, (coefficient,) in particlesOfChunk:
-                particle.computeLumpedDamping(coefficient)
+        def computeMassAndDamping(particlesOfChunk):
+            for particle, _, (mass, damping) in particlesOfChunk:
+                particle.computeLumpedInertia(mass)
+                particle.computeLumpedDamping(damping)
 
-        return self._assembleLumpedCoefficientOfParticles(computeDamping, forEachChunk)
+        coefficients = self._assembleLumpedCoefficientsOfParticles(2, computeMassAndDamping, forEachChunk)
+        return None if coefficients is None else tuple(coefficients)
 
-    def _assembleLumpedCoefficientOfParticles(
-        self, computeCoefficient: Callable, forEachChunk: Callable[[list, Callable], list]
-    ) -> DofVector | None:
-        """Assemble a lumped coefficient of the particles (their mass or their damping), chunk by chunk
+    def _assembleLumpedCoefficientsOfParticles(
+        self, nCoefficients: int, computeCoefficients: Callable, forEachChunk: Callable[[list, Callable], list]
+    ) -> list[DofVector] | None:
+        """Assemble lumped coefficients of the particles (their mass, their damping), chunk by chunk
         (:func:`~edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk`). A coefficient of a node at or below
         :data:`~edelweissmeshfree.models.mpmdiscretesystem.COEFFICIENT_AT_ROUND_OFF` of the largest one of its field is
         zero: field by field, since the coefficients of two fields (a mass and a micro-inertia) are of other units. So
@@ -630,32 +712,38 @@ class MPMDiscreteSystem(DiscreteSystem):
 
         Parameters
         ----------
-        computeCoefficient
-            The loop over the particles of one chunk, in which each adds its coefficient; see
+        nCoefficients
+            The number of coefficients.
+        computeCoefficients
+            The loop over the particles of one chunk, in which each adds its coefficients; see
             :func:`~edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk`.
         forEachChunk
             The solver's loop over chunks of independent entities.
 
         Returns
         -------
-        DofVector | None
-            The lumped coefficient, one value per degree of freedom; None if the model has no particles.
+        list[DofVector] | None
+            The lumped coefficients, each one value per degree of freedom; None if the model has no particles.
         """
 
         if not self.particles:
             return None
 
-        (coefficient,) = assembleChunkByChunk(self.particles, self.locations, 1, computeCoefficient, forEachChunk)
+        coefficients = assembleChunkByChunk(
+            self.particles, self.locations, nCoefficients, computeCoefficients, forEachChunk
+        )
+        heldDofs = self._dofsHeldByDeactivation(forEachChunk)
 
-        values = coefficient.asPlainArray()
-        for indices in self.numbering.idcsOfFieldsInDofVector.values():
-            ofTheField = values[indices]
-            if ofTheField.size:
-                ofTheField[ofTheField <= COEFFICIENT_AT_ROUND_OFF * np.max(ofTheField)] = 0.0
-                values[indices] = ofTheField
-        values[self._dofsHeldByDeactivation(forEachChunk)] = 0.0
+        for coefficient in coefficients:
+            values = coefficient.asPlainArray()
+            for indices in self.numbering.idcsOfFieldsInDofVector.values():
+                ofTheField = values[indices]
+                if ofTheField.size:
+                    ofTheField[ofTheField <= COEFFICIENT_AT_ROUND_OFF * np.max(ofTheField)] = 0.0
+                    values[indices] = ofTheField
+            values[heldDofs] = 0.0
 
-        return coefficient
+        return coefficients
 
     def _dofsHeldByDeactivation(self, forEachChunk: Callable[[list, Callable], list]) -> np.ndarray:
         """The degrees of freedom of the nonlocal fields at the nodes that only deactivated particles reach, where
@@ -696,10 +784,12 @@ class MPMDiscreteSystem(DiscreteSystem):
         reachedByActiveParticles = np.zeros(self.numbering.nDof, dtype=bool)
 
         def markTheNodesOfActiveParticles(particlesOfChunk):
-            # the particles of two chunks can share a node: both write the same value, in any order
+            # The particles of two chunks can share a node: both write the same value, in any order. One assignment per
+            # chunk, not one per particle: each counts a reference to the array all threads share (see "What all threads
+            # share" on the page "Parallelization" of EdelweissFE).
             active = [particle for particle in particlesOfChunk if not particle.deactivated]
-            for dofs in self.locations.ofEntities(active):
-                reachedByActiveParticles[dofs] = True
+            if active:
+                reachedByActiveParticles[np.concatenate(self.locations.ofEntities(active))] = True
 
         forEachChunk(self.particles, markTheNodesOfActiveParticles)
 
@@ -714,7 +804,7 @@ class MPMDiscreteSystem(DiscreteSystem):
         lumpedMass: DofVector,
         lumpedDamping: DofVector,
         forEachChunk: Callable[[list, Callable], list],
-        weightsOfTheEstimate: np.ndarray | None = None,
+        carriedWeights: np.ndarray | None = None,
     ) -> CriticalTimeStepEstimateFromTheFieldMatrix | None:
         """An estimate of the critical time step of ``NED``'s explicit scheme for the particles, a lower bound of it, from
         their stiffness at the current state and the assembled lumped mass and damping; ``NED`` decides when it is taken
@@ -769,51 +859,13 @@ class MPMDiscreteSystem(DiscreteSystem):
         coupled by the largest eigenvalue of the small field matrix, which takes the geometric mean of the coupling
         blocks. With a single field it is the Gershgorin bound.
 
-        **Weights carried from estimate to estimate** (``weightsOfTheEstimate``, ``NED``'s
-        ``carry-critical-time-step-weights``). The weights constant per field are the start of the power iteration
-        towards the Perron vector of :math:`|\\boldsymbol{S}|`, where the Collatz-Wielandt bound is exact. Weights
-        :math:`\\boldsymbol{w}` carried from the last estimate take the place of the ones in the same pass: the columns
-        of field :math:`f` are the weights on its degrees of freedom, which gives :math:`\\hat{Z}_{if} \\ge
-        \\sum_{j \\in f} |S_{ij}| w_j`, and :math:`Q_{gf} = \\max_{i \\in g} \\hat{Z}_{if} / w_i` is the field matrix
-        of :math:`\\boldsymbol{W}^{-1}|\\boldsymbol{S}|\\boldsymbol{W}`, which has the eigenvalues of
-        :math:`|\\boldsymbol{S}|`, so again :math:`\\rho(|\\boldsymbol{S}|) \\le \\rho(\\boldsymbol{Q})`. The pass
-        costs as much as without carried weights: the same columns, other values. With :math:`\\boldsymbol{c}` the
-        Perron vector of :math:`\\boldsymbol{Q}`, the weights :math:`v_i = c_g w_i` of the rows of field :math:`g`
-        give :math:`\\hat{\\boldsymbol{a}} = \\sum_f c_f \\hat{\\boldsymbol{Z}}_f \\ge
-        |\\boldsymbol{S}|\\boldsymbol{v}` and the Collatz-Wielandt bound :math:`\\max_i \\hat{a}_i / v_i`, which is
-        never above :math:`\\rho(\\boldsymbol{Q})`, since every row gives :math:`\\hat{a}_i / v_i \\le
-        (\\boldsymbol{Q}\\boldsymbol{c})_g / c_g`. Both hold for every positive :math:`\\boldsymbol{w}`, whatever
-        state it was refined at: the weights carried need not fit the stiffness of now to bound it, only to bound it
-        tightly. At the start, with the weights constant per field, the estimate is never below the one without
-        carried weights. The weights for the next estimate are :math:`\\hat{\\boldsymbol{a}}`, scaled to a largest
-        weight of one per scheme: one step of the power iteration per estimate, which tightens the estimate towards
-        :math:`\\rho(|\\boldsymbol{S}|)` over a few estimates as long as the stiffness changes slowly from estimate to
-        estimate.
-
-        Where the stiffness changes faster than the weights follow, an estimate with carried weights can be below the
-        one with weights constant per field. ``NED`` starts the weights anew (all zero) whenever an estimate with them
-        is below the estimate they started from
-        (:class:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia`), so that an
-        increment that is lowered only never falls below the smallest estimate with weights constant per field of the
-        step (followed, it can fall below the one of the same configuration, down to the one the weights started
-        from). Taking the smaller of the two estimates in every estimate instead would take the columns with weights
-        constant per field as well, which cost about as much again as those of the carried weights. A degree of
-        freedom without a weight -- one that has no inertia or damping at the last estimate -- starts at the largest
-        weight of its block of fields, the weight every degree of freedom of the block has at the start
-        (:meth:`_weightsOfThisEstimate`). So does every degree of freedom of a field a constraint of the discrete system
-        acts on: there the weights stay constant per field, so that the rows of the penalty constraints add as they are
-        (:class:`CriticalTimeStepEstimateFromTheFieldMatrix`).
-
-        The power iteration shrinks the weights of the degrees of freedom far from the stiffest ones by a factor per
-        estimate, without limit: within a few dozen estimates they fall below what a double resolves next to the
-        largest weight, and a degree of freedom whose stiffness then changes, e.g. as a particle reaches another kernel
-        function, is weighted by round-off, which raises the bound far above the one without weights until the
-        iteration has grown the weight back. So no weight is kept below the machine epsilon of the largest one
-        (:meth:`_weightsForTheNextEstimate`): a weight below it adds nothing to a sum with the largest, so the limit
-        removes only what the arithmetic cannot carry anyway, and every degree of freedom stays weighted, so that a
-        change of its stiffness is followed within one estimate. Any larger limit (a hundredth of the largest weight,
-        say) bounds the particles of a running analysis as tightly, the machine epsilon is the smallest that can be
-        kept.
+        **Carried weights** (``carriedWeights``, ``NED``'s ``carry-critical-time-step-weights``; "Explicit dynamics" on
+        the page "Choosing a solver"). The weights the last estimate left take the place of the ones in the same pass,
+        at the same cost: :math:`Q_{gf} = \\max_{i \\in g} \\hat{Z}_{if} / w_i`, with :math:`\\hat{Z}_{if} \\ge \\sum_{j
+        \\in f} |S_{ij}| w_j`, is then the field matrix of :math:`\\boldsymbol{W}^{-1}|\\boldsymbol{S}|\\boldsymbol{W}`,
+        which has the eigenvalues of :math:`|\\boldsymbol{S}|`. The estimate leaves the weights for the next one
+        (:meth:`CriticalTimeStepEstimateFromTheFieldMatrix.weightsForTheNextEstimate`), and ``NED`` decides when they
+        start anew.
 
         **The row sums without the stiffness.** A particle's stiffness has as many blocks as the square of its nodes, but
         it sees the nodal increments only through the increment it interpolates at its evaluation point (value,
@@ -831,15 +883,16 @@ class MPMDiscreteSystem(DiscreteSystem):
         ----------
         lumpedMass
             The lumped mass of the particles at their current configuration
-            (:meth:`assembleLumpedMassOfEntitiesWithOwnInertia`), which the solver has just assembled.
+            (:meth:`assembleLumpedMassAndDampingOfEntitiesWithOwnInertia`), which the solver has just assembled.
         lumpedDamping
-            Their lumped damping (:meth:`assembleLumpedDampingOfEntitiesWithOwnInertia`), likewise.
+            Their lumped damping, likewise.
         forEachChunk
             The solver's loop over chunks of independent entities.
-        weightsOfTheEstimate
-            The weights the last estimate left, a vector of the numbering, zero where a degree of freedom has none yet
-            (all zero: the start, with the weights constant per field); replaced in place by the weights for the next
-            estimate. None for the estimate with the weights constant per field alone.
+        carriedWeights
+            The weights the last estimate left (``weightsForTheNextEstimate`` of
+            :class:`CriticalTimeStepEstimateFromTheFieldMatrix`), a vector of the numbering, zero where a degree of
+            freedom has none yet (all zero: the start, with the weights constant per field). None for the estimate with
+            the weights constant per field alone.
 
         Returns
         -------
@@ -872,7 +925,11 @@ class MPMDiscreteSystem(DiscreteSystem):
                     groupOfDofOfTheField[inGroup] = len(orderOfGroup)
                     orderOfGroup.append(order)
         nGroups = len(orderOfGroup)
-        weights = self._weightsOfThisEstimate(weightsOfTheEstimate, groupOfDof, nGroups)
+        if carriedWeights is None:
+            groupOfWeight, weights = None, np.ones(nDof)
+        else:
+            groupOfWeight = self._groupOfEveryWeight(groupOfDof)
+            weights = self._weightsOfThisEstimate(carriedWeights, groupOfWeight, nGroups)
 
         # Z_if >= sum_{j in f} |S_ij| w_j, assembled column by column. Row f of this array holds the scaled weights of
         # the degrees of freedom of block f, and zeros elsewhere. Marmot expects column-major arrays: the transpose of a
@@ -897,31 +954,58 @@ class MPMDiscreteSystem(DiscreteSystem):
         scalingPerWeight = scaling / weights
         weightedRowSums = [vector.asPlainArray() * scalingPerWeight for vector in rowSums]
 
-        estimate = CriticalTimeStepEstimateFromTheFieldMatrix(
-            weightedRowSums[:nGroups], weightedRowSums[nGroups:], orderOfGroup, groupOfDof, weights
+        return CriticalTimeStepEstimateFromTheFieldMatrix(
+            weightedRowSums[:nGroups],
+            weightedRowSums[nGroups:],
+            orderOfGroup,
+            groupOfDof,
+            weights,
+            groupOfWeight,
         )
-        if weightsOfTheEstimate is not None:
-            for dofs, image in estimate.imagesOfTheWeights():
-                weightsOfTheEstimate[dofs] = self._weightsForTheNextEstimate(image)
-            weightsOfTheEstimate[groupOfDof < 0] = 0.0
-        return estimate
 
-    def _weightsOfThisEstimate(
-        self, weightsOfTheEstimate: np.ndarray | None, groupOfDof: np.ndarray, nGroups: int
-    ) -> np.ndarray:
-        """The weights an estimate of the critical time step takes, on every degree of freedom: those the last estimate
-        left, where it left one, and the largest weight of its block of fields where it left none (a degree of freedom
-        without inertia or damping at the last estimate) or where a constraint of the discrete system acts on its field
-        (:meth:`_dofsOfTheFieldsOfTheConstraints`). One everywhere -- constant per field -- without carried weights, at
-        their start (all zero), and if a block of fields has none (see
-        :meth:`criticalTimeStepOfEntitiesWithOwnInertia`, "Weights carried from estimate to estimate").
+    def _groupOfEveryWeight(self, groupOfDof: np.ndarray) -> np.ndarray:
+        """The block of fields every carried weight belongs to: of a degree of freedom of the blocks its own; of a
+        degree of freedom outside them that a constraint of the discrete system couples with the particles -- of the
+        reference point of a rigid body in contact with them -- the block it is coupled with (the first one, if a
+        constraint reaches several): its weight is scaled with that block
+        (:class:`CriticalTimeStepEstimateFromTheFieldMatrix`).
 
         Parameters
         ----------
-        weightsOfTheEstimate
-            The weights the last estimate left, a vector of the numbering; None without carried weights.
         groupOfDof
             The block of fields of every degree of freedom, -1 for one in none.
+
+        Returns
+        -------
+        numpy.ndarray
+            The block of every weight, a vector of the numbering; -1 where a degree of freedom has no weight.
+        """
+
+        groupOfWeight = groupOfDof.copy()
+        for constraint in self.constraints:
+            dofs = np.asarray(self.locations[constraint])
+            blocks = groupOfDof[dofs]
+            ofTheBlocks = blocks >= 0
+            if ofTheBlocks.any() and not ofTheBlocks.all():
+                groupOfWeight[dofs[~ofTheBlocks]] = np.min(blocks[ofTheBlocks])
+        return groupOfWeight
+
+    @staticmethod
+    def _weightsOfThisEstimate(carriedWeights: np.ndarray, groupOfWeight: np.ndarray, nGroups: int) -> np.ndarray:
+        """The weights an estimate of the critical time step with carried weights takes, on every degree of freedom:
+        those the last estimate left, where it left one, and the largest weight of its block of fields where it left
+        none (a degree of freedom without inertia or damping at the last estimate, or one outside the blocks that a
+        constraint couples with the particles only now). A block of fields without any starts from one, whatever the
+        others hold; so at the start (all zero), the weights are one everywhere, constant per field. The scale between
+        the blocks does not matter: every estimate balances them anew.
+
+        Parameters
+        ----------
+        carriedWeights
+            The weights the last estimate left, a vector of the numbering.
+        groupOfWeight
+            The block of fields every weight belongs to (:meth:`_groupOfEveryWeight`), -1 for a degree of freedom
+            without a weight.
         nGroups
             The number of blocks of fields.
 
@@ -931,59 +1015,13 @@ class MPMDiscreteSystem(DiscreteSystem):
             The weights, positive, a vector of the numbering.
         """
 
-        weights = np.ones(len(groupOfDof))
-        if weightsOfTheEstimate is None:
-            return weights
-        constantPerField = self._dofsOfTheFieldsOfTheConstraints()
+        weights = np.ones(len(groupOfWeight))
         for group in range(nGroups):
-            ofTheGroup = groupOfDof == group
-            carried = weightsOfTheEstimate[ofTheGroup]
-            if not np.any(carried > 0.0):
-                return np.ones(len(groupOfDof))
-            weights[ofTheGroup] = np.where((carried > 0.0) & ~constantPerField[ofTheGroup], carried, np.max(carried))
+            ofTheGroup = groupOfWeight == group
+            carried = carriedWeights[ofTheGroup]
+            if np.any(carried > 0.0):
+                weights[ofTheGroup] = np.where(carried > 0.0, carried, np.max(carried))
         return weights
-
-    def _dofsOfTheFieldsOfTheConstraints(self) -> np.ndarray:
-        """The degrees of freedom of the fields the constraints of the discrete system act on, whose weights stay
-        constant per field (see :class:`CriticalTimeStepEstimateFromTheFieldMatrix`).
-
-        Returns
-        -------
-        numpy.ndarray
-            True for every degree of freedom of such a field, a vector of the numbering.
-        """
-
-        fields = {
-            field for constraint in self.constraints for fieldsOfNode in constraint.fields for field in fieldsOfNode
-        }
-        ofTheFields = np.zeros(self.numbering.nDof, dtype=bool)
-        for field in fields & self.numbering.idcsOfFieldsInDofVector.keys():
-            ofTheFields[self.numbering.idcsOfFieldsInDofVector[field]] = True
-        return ofTheFields
-
-    @staticmethod
-    def _weightsForTheNextEstimate(image: np.ndarray) -> np.ndarray:
-        """The weights of a scheme for the next estimate of the critical time step: the image of the weights of this
-        estimate, :math:`\\hat{\\boldsymbol{a}} \\ge |\\boldsymbol{S}|\\boldsymbol{v}`, one step of the power
-        iteration, scaled to a largest weight of one, and no weight below the machine epsilon of the largest (see
-        :meth:`criticalTimeStepOfEntitiesWithOwnInertia`, "Weights carried from estimate to estimate"). An image of
-        zero (no stiffness) leaves the weights constant.
-
-        Parameters
-        ----------
-        image
-            The image of the weights, on the degrees of freedom of the scheme.
-
-        Returns
-        -------
-        numpy.ndarray
-            The weights, in :math:`[\\varepsilon, 1]`.
-        """
-
-        largest = np.max(image)
-        if largest <= 0.0:
-            return np.ones_like(image)
-        return np.maximum(image / largest, np.finfo(float).eps)
 
     def carriersOfTheMotion(self) -> set[str]:
         """Where the model holds the motion of its particles; see
@@ -1043,10 +1081,8 @@ class MPMDiscreteSystem(DiscreteSystem):
             :meth:`~edelweissfe.solvers.base.nonlinearsolverbase.NonlinearSolverBase.forEachChunk`.
         """
 
-        time = timeStep.totalTime
-        dT = timeStep.timeIncrement
-
         def prepare(materialPoints):
+            time, dT = floatsOfThisThread(timeStep.totalTime, timeStep.timeIncrement)
             for materialPoint in materialPoints:
                 materialPoint.prepareYourself(time, dT)
 
@@ -1055,6 +1091,7 @@ class MPMDiscreteSystem(DiscreteSystem):
                 cell.interpolateFieldsToMaterialPoints(dU[cell])
 
         def compute(materialPoints):
+            time, dT = floatsOfThisThread(timeStep.totalTime, timeStep.timeIncrement)
             for materialPoint in materialPoints:
                 materialPoint.computeYourself(time, dT)
 

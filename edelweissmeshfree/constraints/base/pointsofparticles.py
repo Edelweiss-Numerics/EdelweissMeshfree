@@ -66,10 +66,16 @@ from edelweissfe.constraints.base.penaltysprings import (
     SpringGradientOnSharedNodes,
     addBoundOfAbsoluteStiffnessOfSprings,
 )
-from edelweissfe.numerics.parallelizationutilities import mapChunksInParallel
+from edelweissfe.numerics.parallelizationutilities import (
+    forEachSliceInParallel,
+    mapChunksInParallel,
+)
 from edelweissfe.surfaces.entitybasedsurface import EntityBasedSurface
 
 from edelweissmeshfree.particles.base.baseparticle import BaseParticle
+
+#: The values of a field are interpolated to the points in slices of this many; fewer are interpolated by one thread.
+POINTS_PER_SLICE = 4096
 
 
 def pointsAtLocation(
@@ -133,29 +139,29 @@ def pointsAtLocation(
     raise ValueError("The location on a particle must be 'center', 'face' or 'vertex', not {!r}.".format(location))
 
 
-def locateTheNodesOfParticles(kernelFunctionsOfParticles: Iterable[list], localIndexOfNode: dict) -> list[np.ndarray]:
-    """Locate the nodes of the kernel functions of particles in the block of a constraint: a node not located yet is
-    added to ``localIndexOfNode`` at the next index, in the order in which the particles name their kernel functions;
-    a node shared by several particles is located once.
+def locateTheNodesOfParticles(kernelFunctionsOfParticles: Iterable[list], numberOfNode: dict) -> list[np.ndarray]:
+    """Number the nodes of the kernel functions of particles: a node without a number is added to ``numberOfNode`` with
+    the next one, in the order in which the particles name their kernel functions; a node shared by several particles
+    is numbered once.
 
     Parameters
     ----------
     kernelFunctionsOfParticles
         The kernel functions of each particle.
-    localIndexOfNode
-        Where each node located so far sits in the block of the constraint; extended here. The keys, in their order,
-        are the nodes of the constraint.
+    numberOfNode
+        The number of each node so far, e.g. its place in the block of a constraint; extended here. The keys are in the
+        order of the numbers.
 
     Returns
     -------
     list[numpy.ndarray]
-        Per particle, where the nodes of its kernel functions sit in the block, in the order of its kernel functions.
+        Per particle, the numbers of the nodes of its kernel functions, in the order of its kernel functions.
     """
 
     # indices also for a particle without kernel functions: an empty array without a type would be one of floats
     return [
         np.array(
-            [localIndexOfNode.setdefault(kernelFunction.node, len(localIndexOfNode)) for kernelFunction in kfs],
+            [numberOfNode.setdefault(kernelFunction.node, len(numberOfNode)) for kernelFunction in kfs],
             dtype=np.intp,
         )
         for kfs in kernelFunctionsOfParticles
@@ -206,7 +212,7 @@ def interpolationMatrixOfPoints(
 ) -> scipy.sparse.csr_matrix:
     """The interpolation vectors of points of particles, as the rows of one matrix :math:`I_{pB}`: times values at the
     nodes, it gives the values at the points; its transpose times forces on the points gives the forces on the nodes.
-    The vectors are evaluated in parallel.
+    The rows are evaluated in parallel, chunk by chunk of points.
 
     Parameters
     ----------
@@ -232,16 +238,55 @@ def interpolationMatrixOfPoints(
     if not particlesOfPoints:
         return scipy.sparse.csr_matrix((0, nNodes))
 
-    def vectorsOfChunk(particlesWithPoints) -> list[np.ndarray]:
-        return [interpolationVectorAtPointOf(particle, x).ravel() for particle, x in particlesWithPoints]
+    def rowsOfChunk(points) -> tuple[np.ndarray, np.ndarray, list[int]]:
+        vectors = [interpolationVectorAtPointOf(particle, x).ravel() for particle, x, _ in points]
+        return (
+            np.concatenate(vectors),
+            np.concatenate([localNodes for _, _, localNodes in points]),
+            [len(vector) for vector in vectors],
+        )
 
-    vectorsOfChunks = mapChunksInParallel(list(zip(particlesOfPoints, coordinates)), vectorsOfChunk)
-    vectors = [vector for ofChunk in vectorsOfChunks for vector in ofChunk]
+    rowsOfChunks = mapChunksInParallel(list(zip(particlesOfPoints, coordinates, localNodesOfPoints)), rowsOfChunk)
     # compressed sparse rows: the values row by row, the column (the node) of each value, and where each row starts
-    startsOfRows = np.cumsum([0, *(len(vector) for vector in vectors)])
-    return scipy.sparse.csr_matrix(
-        (np.concatenate(vectors), np.concatenate(localNodesOfPoints), startsOfRows), shape=(len(vectors), nNodes)
-    )
+    values, columns, lengthsOfRows = (np.concatenate(ofChunks) for ofChunks in zip(*rowsOfChunks))
+    startsOfRows = np.concatenate(([0], np.cumsum(lengthsOfRows)))
+    return scipy.sparse.csr_matrix((values, columns, startsOfRows), shape=(len(particlesOfPoints), nNodes))
+
+
+def interpolateToPoints(interpolationMatrix: scipy.sparse.csr_matrix, valuesAtNodes: np.ndarray) -> np.ndarray:
+    """The values of a field at points of particles, the product of their interpolation matrix
+    (:func:`interpolationMatrixOfPoints`) with the values at the nodes. SciPy multiplies on one thread; here, slices of
+    the points are multiplied in parallel. A point is a row of the matrix and does not depend on the others, so the
+    result is the one of the whole product.
+
+    Parameters
+    ----------
+    interpolationMatrix
+        The matrix, one row per point, one column per node.
+    valuesAtNodes
+        The values at the nodes, of shape (number of nodes, number of components).
+
+    Returns
+    -------
+    numpy.ndarray
+        The values at the points, of shape (number of points, number of components).
+    """
+
+    nPoints, nNodes = interpolationMatrix.shape
+    startsOfRows, columns, values = interpolationMatrix.indptr, interpolationMatrix.indices, interpolationMatrix.data
+    valuesAtPoints = np.empty((nPoints, valuesAtNodes.shape[1]))
+
+    def interpolateSlice(points: slice):
+        # the rows of these points as a matrix on the memory of the whole one: interpolationMatrix[points] would copy it
+        first, end = startsOfRows[points.start], startsOfRows[points.stop]
+        rows = scipy.sparse.csr_matrix(
+            (values[first:end], columns[first:end], startsOfRows[points.start : points.stop + 1] - first),
+            shape=(points.stop - points.start, nNodes),
+        )
+        valuesAtPoints[points] = rows @ valuesAtNodes
+
+    forEachSliceInParallel(interpolateSlice, nPoints, POINTS_PER_SLICE)
+    return valuesAtPoints
 
 
 class PointsOfParticles:
@@ -263,6 +308,14 @@ class PointsOfParticles:
         The faces, if ``location`` is ``"face"``.
     vertexIDs
         The vertices, if ``location`` is ``"vertex"``.
+
+    Notes
+    -----
+    A node has a *label*, and two positions here. Its *number* is its position in the order in which the particles first
+    reached it. It never changes, so a particle whose kernel functions stay names its nodes once. Its *place in the
+    block* is its position in :attr:`nodes`, which are ordered by label; it changes when the block does.
+    :meth:`updateNodes` asks only the particles with other kernel functions for their nodes, and derives the block and
+    the places from the numbers.
     """
 
     def __init__(
@@ -285,10 +338,20 @@ class PointsOfParticles:
         #: The nodes of the kernel functions of all particles, ordered by their labels, as of the last
         #: :meth:`updateNodes`: the block of the constraint.
         self.nodes = []
-        #: Per particle, its kernel functions as of the last :meth:`updateNodes`, and where their nodes sit in
-        #: :attr:`nodes`.
-        self._kernelFunctionsOfParticle = []
-        self._localNodesOfParticle = []
+        #: Per particle, its kernel functions as of the last :meth:`updateNodes`.
+        self._kernelFunctionsOfParticle = [[] for _ in self.particles]
+        #: The number of every node a particle has reached so far (see the class documentation).
+        self._numberOfNode = {}
+        #: The label of every number.
+        self._labelOfNumber = np.empty(0, dtype=np.int64)
+        #: Per particle, the numbers of the nodes of its kernel functions.
+        self._numbersOfParticle = [np.empty(0, dtype=np.intp) for _ in self.particles]
+        #: The numbers of the nodes of the block, in the order of :attr:`nodes`.
+        self._numbersOfTheBlock = np.empty(0, dtype=np.intp)
+        #: The places in the block of the nodes of the kernel functions, particle after particle, and where each
+        #: particle starts, with the end of the last one.
+        self._placesInTheBlock = np.empty(0, dtype=np.intp)
+        self._startOfParticle = [0] * (len(self.particles) + 1)
 
     def coordinates(self) -> np.ndarray:
         """The points of all particles, where they are now.
@@ -309,8 +372,9 @@ class PointsOfParticles:
         return np.concatenate(mapChunksInParallel(self.particles, coordinatesOfChunk)).reshape((-1, self._dimension))
 
     def updateNodes(self) -> bool:
-        """Collect the nodes of the kernel functions of the particles, after the particles have moved. If all particles
-        still have the kernel functions of the last update, there is nothing to collect.
+        """Collect the nodes of the kernel functions of the particles, after the particles have moved. Only the
+        particles that have other kernel functions than at the last update name their nodes again; if there are none,
+        there is nothing to collect.
 
         Returns
         -------
@@ -319,20 +383,45 @@ class PointsOfParticles:
         """
 
         kernelFunctionsOfParticle = [particle.kernelFunctions for particle in self.particles]
-        if kernelFunctionsOfParticle == self._kernelFunctionsOfParticle:
-            return False
+        changedParticles = [
+            i
+            for i, (now, before) in enumerate(zip(kernelFunctionsOfParticle, self._kernelFunctionsOfParticle))
+            if now is not before and now != before
+        ]
         self._kernelFunctionsOfParticle = kernelFunctionsOfParticle
+        if not changedParticles:
+            return False
 
-        # Ordered by label, the nodes, and with them the numbering of the model, do not depend on the order of the
-        # particles.
-        reachedNodes = {kernelFunction.node for kfs in kernelFunctionsOfParticle for kernelFunction in kfs}
-        nodes = sorted(reachedNodes, key=lambda node: node.label)
-        self._localNodesOfParticle = locateTheNodesOfParticles(
-            kernelFunctionsOfParticle, {node: index for index, node in enumerate(nodes)}
+        numbersOfChanged = locateTheNodesOfParticles(
+            [kernelFunctionsOfParticle[i] for i in changedParticles], self._numberOfNode
         )
-        haveChanged = nodes != self.nodes
-        self.nodes = nodes
-        return haveChanged
+        for i, numbers in zip(changedParticles, numbersOfChanged):
+            self._numbersOfParticle[i] = numbers
+        if len(self._numberOfNode) > len(self._labelOfNumber):
+            self._labelOfNumber = np.array([node.label for node in self._numberOfNode], dtype=np.int64)
+
+        # The block: the nodes that a particle reaches now. Ordered by label, the nodes, and with them the numbering of
+        # the model, do not depend on the order of the particles.
+        numbers = np.concatenate(self._numbersOfParticle)
+        isInTheBlock = np.zeros(len(self._numberOfNode), dtype=bool)
+        isInTheBlock[numbers] = True
+        numbersOfTheBlock = np.flatnonzero(isInTheBlock)
+        numbersOfTheBlock = numbersOfTheBlock[np.argsort(self._labelOfNumber[numbersOfTheBlock])]
+
+        placeOfNumber = np.empty(len(self._numberOfNode), dtype=np.intp)
+        placeOfNumber[numbersOfTheBlock] = np.arange(len(numbersOfTheBlock))
+        self._placesInTheBlock = placeOfNumber[numbers]
+        self._startOfParticle = [
+            0,
+            *np.cumsum([len(ofParticle) for ofParticle in self._numbersOfParticle]).tolist(),
+        ]
+
+        if np.array_equal(numbersOfTheBlock, self._numbersOfTheBlock):
+            return False
+        self._numbersOfTheBlock = numbersOfTheBlock
+        nodes = list(self._numberOfNode)
+        self.nodes = [nodes[number] for number in numbersOfTheBlock]
+        return True
 
     def interpolationMatrix(
         self,
@@ -357,11 +446,12 @@ class PointsOfParticles:
             The matrix, one row per index, one column per node of :attr:`nodes`.
         """
 
-        particleOfPoint = [index // self.nPointsPerParticle for index in pointIndices]
+        particleOfPoint = (np.asarray(pointIndices) // self.nPointsPerParticle).tolist()
+        start = self._startOfParticle
         return interpolationMatrixOfPoints(
             [self.particles[i] for i in particleOfPoint],
             coordinates[pointIndices],
-            [self._localNodesOfParticle[i] for i in particleOfPoint],
+            [self._placesInTheBlock[start[i] : start[i + 1]] for i in particleOfPoint],
             len(self.nodes),
             interpolationVectorAtPointOf,
         )

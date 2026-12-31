@@ -389,9 +389,8 @@ gradient``), at the offset of the point from the center
 The tests (``constraints/test/particlefacetiefield_test.py``): a linear field crosses the tie with no force, from the
 increment at the nodes and, once accepted, from the particles' state, which equals what the increment added up to; a
 uniform jump gives equal and opposite fluxes; the tangent; and the critical time step of the field with the tie's rows,
-first and second order, below the exact eigenvalue. The tie of the field acts on the nonlocal field of the particles,
-so under ``carry-critical-time-step-weights`` the particles keep their weights constant on that field, as on the
-displacement.
+first and second order, below the exact eigenvalue. Under ``carry-critical-time-step-weights`` the rows of the tie of
+the field are taken with the weights of the particles' estimate, as those of the displacement.
 
 Contact of particles with a rigid body
 --------------------------------------
@@ -407,10 +406,10 @@ particle with :math:`\mathbf{G}`, and the reference
 point with the force and its moment. Points farther than the search distance from the rigid surface take no part
 until they approach. Its tests are ``edelweissmeshfree/constraints/test/particlefacerigidcontact_test.py`` (the force
 and the moment of a pressed face, action = reaction, the tangent by central differences against a moved and rotated
-body, a particle that approaches), on stand-ins of particles with given vertices and interpolation vectors, not on
-Marmot particles. The particle constraints for analytical surfaces above
-(``ParticlePenaltyRigidBodyContact``, with an implicit function) remain the way to describe a boundary by a formula
-rather than by a mesh.
+body, a particle that approaches, the points near the body and where the located points are, compared with those of all
+points), on stand-ins of particles with given vertices and interpolation vectors, not on Marmot particles. The particle
+constraints for analytical surfaces above (``ParticlePenaltyRigidBodyContact``, with an implicit function) remain the
+way to describe a boundary by a formula rather than by a mesh.
 
 .. automodule:: edelweissmeshfree.constraints.base.contactpointsonparticlefaces
    :members:

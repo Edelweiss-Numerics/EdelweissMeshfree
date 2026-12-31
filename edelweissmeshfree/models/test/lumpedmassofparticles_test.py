@@ -42,7 +42,8 @@ from edelweissmeshfree.models.mpmdiscretesystem import (
 
 
 class _ParticleOfMass:
-    """A stand-in for a particle: it reports the given lumped mass at the one degree of freedom of its node."""
+    """A stand-in for a particle: it reports the given lumped mass, and twice as much damping, at the one degree of
+    freedom of its node."""
 
     def __init__(self, mass: float, deactivated: bool = False):
         self.mass = mass
@@ -50,6 +51,9 @@ class _ParticleOfMass:
 
     def computeLumpedInertia(self, M: np.ndarray):
         M += self.mass
+
+    def computeLumpedDamping(self, C: np.ndarray):
+        C += 2.0 * self.mass
 
 
 class _LocationsOfOneDofPerParticle:
@@ -72,18 +76,29 @@ class _LocationsOfOneDofPerParticle:
         return DofVector(len(self.ofEntity), self)
 
 
-def _lumpedMass(particles: list, fields: dict[str, slice] | None = None) -> DofVector:
-    """The lumped mass of the particles, assembled by the system."""
+def _serially(entities, work) -> list:
+    """The loop over the chunks of independent entities, in one chunk."""
+
+    return [work(entities)]
+
+
+def _systemOf(particles: list, fields: dict[str, slice] | None = None) -> MPMDiscreteSystem:
+    """The discrete system of the particles."""
 
     model = SimpleNamespace(materialPoints={}, particles=dict(enumerate(particles)), cellElements={})
-    system = MPMDiscreteSystem(
+    return MPMDiscreteSystem(
         model,
         _LocationsOfOneDofPerParticle(particles, fields),
         NodeSet("nodes with persistent field values", []),
         NodeSet("nodes with volatile field values", []),
         None,
     )
-    return system.assembleLumpedMassOfEntitiesWithOwnInertia(lambda entities, work: [work(entities)])
+
+
+def _lumpedMass(particles: list, fields: dict[str, slice] | None = None) -> DofVector:
+    """The lumped mass of the particles, assembled by the system."""
+
+    return _systemOf(particles, fields).assembleLumpedMassOfEntitiesWithOwnInertia(_serially)
 
 
 def test_a_node_without_inertia_gets_no_mass():
@@ -107,3 +122,19 @@ def test_a_nonlocal_field_has_no_inertia_where_only_deactivated_particles_reach_
     np.testing.assert_array_equal(lumpedMass([False, False, False, False]), [1.0, 1.0, 1.0, 1.0])
     np.testing.assert_array_equal(lumpedMass([False, True, False, True]), [1.0, 1.0, 1.0, 0.0])
     np.testing.assert_array_equal(lumpedMass([False, True, True, True]), [1.0, 1.0, 1.0, 1.0])
+
+
+def test_the_mass_assembled_with_the_damping_is_the_mass_assembled_alone():
+    """Mass and damping in one loop: the mass is the one assembled alone, the damping has its own round-off threshold,
+    and both are zero for a nonlocal field at a node that only a deactivated particle reaches."""
+
+    masses, deactivated = [1.0, 0.1 * COEFFICIENT_AT_ROUND_OFF, 0.5, 0.25], [False, True, False, True]
+    particles = [_ParticleOfMass(mass, isDeactivated) for mass, isDeactivated in zip(masses, deactivated)]
+    fields = {"displacement": slice(0, 2), "nonlocal damage": slice(2, 4)}
+
+    M, C = _systemOf(particles, fields).assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(_serially)
+
+    np.testing.assert_array_equal(M, _lumpedMass(particles, fields))
+    np.testing.assert_array_equal(M, [1.0, 0.0, 0.5, 0.0])
+    np.testing.assert_array_equal(C, [2.0, 0.0, 1.0, 0.0])
+    assert _systemOf([]).assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(_serially) is None

@@ -38,8 +38,8 @@ resume on another numbering is refused.
 
 With ``carry-critical-time-step-weights``, the weights of the estimate of the particles' critical time step are carried
 across new locations -- particles reaching other kernel functions -- and the estimate stays below the exact critical
-time step; they start anew where an estimate with them falls below the one they started from, with a new numbering, and
-after a resume."""
+time step; they start anew where an estimate with them falls below the last one from weights of one, with a
+new numbering, and after a resume."""
 
 import h5py
 import numpy as np
@@ -403,12 +403,14 @@ def test_a_node_without_inertia_has_no_velocity(monkeypatch):
     it had a mass, and lost it as the body moved on, keeps none. The test takes away the mass of the node with the
     largest one, from the tenth evaluation on, as a body leaving the node would."""
 
-    assembleLumpedMassOfEntitiesWithOwnInertia = MPMDiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia
+    assembleLumpedMassAndDampingOfEntitiesWithOwnInertia = (
+        MPMDiscreteSystem.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia
+    )
     evaluations = []
     nodeLosingItsMass = []
 
     def assembleWithoutTheMassOfOneNode(system, forEachChunk):
-        M = assembleLumpedMassOfEntitiesWithOwnInertia(system, forEachChunk)
+        M, C = assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(system, forEachChunk)
         evaluations.append(len(evaluations))
         if len(evaluations) >= 10:
             dofs = system.numbering.idcsOfFieldVariablesInDofVector
@@ -418,10 +420,10 @@ def test_a_node_without_inertia_has_no_velocity(monkeypatch):
                 )
             if nodeLosingItsMass[0] in system.activeNodes:
                 M[dofs[nodeLosingItsMass[0].fields["displacement"]]] = 0.0
-        return M
+        return M, C
 
     monkeypatch.setattr(
-        MPMDiscreteSystem, "assembleLumpedMassOfEntitiesWithOwnInertia", assembleWithoutTheMassOfOneNode
+        MPMDiscreteSystem, "assembleLumpedMassAndDampingOfEntitiesWithOwnInertia", assembleWithoutTheMassOfOneNode
     )
 
     journal = Journal()
@@ -526,15 +528,17 @@ def test_the_lumped_mass_is_assembled_anew_in_every_increment_not_only_for_new_l
     changes from one increment to the next, also when no hook is called: it cannot be derived in onNewLocations."""
 
     solver = _SolverRecordingTheBuildPath(Journal())
-    assembleLumpedMassOfEntitiesWithOwnInertia = MPMDiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia
+    assembleLumpedMassAndDampingOfEntitiesWithOwnInertia = (
+        MPMDiscreteSystem.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia
+    )
     massesWithTheNumberOfHooksSoFar = []
 
     def recordingTheMass(system, forEachChunk):
-        M = assembleLumpedMassOfEntitiesWithOwnInertia(system, forEachChunk)
+        M, C = assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(system, forEachChunk)
         massesWithTheNumberOfHooksSoFar.append((len(solver.hooks), np.array(M)))
-        return M
+        return M, C
 
-    monkeypatch.setattr(MPMDiscreteSystem, "assembleLumpedMassOfEntitiesWithOwnInertia", recordingTheMass)
+    monkeypatch.setattr(MPMDiscreteSystem, "assembleLumpedMassAndDampingOfEntitiesWithOwnInertia", recordingTheMass)
 
     journal = Journal()
     _solve(_translatingBody(journal), journal, [solver], [N_INCREMENTS])
@@ -819,9 +823,9 @@ def _stretchingBodyWithinItsCriticalTimeStep(journal: Journal) -> MPMModel:
 def _recordTheEstimates(monkeypatch, solver: _SolverRecordingTheCarriedWeights):
     """Let every estimate of the particles' critical time step be recorded in the solver's events."""
 
-    def recordingTheEstimate(system, inertia, damping, forEachChunk, weightsOfTheEstimate=None):
-        handed = np.array(weightsOfTheEstimate)
-        estimate = ESTIMATE_OF_THE_PARTICLES(system, inertia, damping, forEachChunk, weightsOfTheEstimate)
+    def recordingTheEstimate(system, inertia, damping, forEachChunk, carriedWeights=None):
+        handed = np.array(carriedWeights)
+        estimate = ESTIMATE_OF_THE_PARTICLES(system, inertia, damping, forEachChunk, carriedWeights)
         withoutWeights = ESTIMATE_OF_THE_PARTICLES(system, inertia, damping, forEachChunk).value
         solver.events.append((handed, estimate.value, withoutWeights, exactCriticalTimeStepOfTheSystem(system)))
         return estimate
@@ -870,7 +874,7 @@ def test_carried_weights_survive_particles_reaching_other_kernel_functions_and_b
 def test_carried_weights_start_anew_with_a_new_numbering(monkeypatch):
     """Building the discrete system anew whenever the connectivity changed gives a new numbering each time: the first
     estimate on every numbering is handed no weights, the estimates after it the weights the last one left, unless the
-    last one fell below the estimate its weights started from."""
+    last one fell below the last estimate from weights of one."""
 
     journal = Journal()
 

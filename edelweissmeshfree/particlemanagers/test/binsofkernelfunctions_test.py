@@ -80,6 +80,8 @@ def test_several_threads_sort_the_kernels_as_one_does(dimension, monkeypatch):
     monkeypatch.setenv("OMP_NUM_THREADS", "4")
     byFourThreads = BinsOfKernelFunctions(*boxes)
 
+    np.testing.assert_array_equal(byFourThreads.gridLowerCorner, boxes[0].min(axis=0))
+    np.testing.assert_array_equal(byFourThreads.gridUpperCorner, boxes[1].max(axis=0))
     for binIndex in range(int(np.prod(byOneThread.numberOfBins))):
         np.testing.assert_array_equal(byFourThreads.kernelsInBin(binIndex), byOneThread.kernelsInBin(binIndex))
 

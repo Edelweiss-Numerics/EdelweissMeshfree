@@ -237,6 +237,11 @@ cdef class MarmotParticleWrapper:
     cdef public double[::1] _stateVarsTemp
     cdef public double[::1] _stateVarsOld
 
+    # True while the particle is at its accepted state: the working copy of the state is the accepted state, and what
+    # Marmot derives from it, e.g. the position, follows it. Every method that changes the working copy, or lets Marmot
+    # change what it derives from it, sets it to False.
+    cdef bint _isAtTheAcceptedState
+
     cdef int _nStateVars
     cdef int _nDim
     cdef bool _axisymmetric

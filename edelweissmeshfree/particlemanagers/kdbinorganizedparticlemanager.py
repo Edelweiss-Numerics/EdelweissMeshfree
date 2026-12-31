@@ -50,8 +50,9 @@ from edelweissmeshfree.particles.base.baseparticle import characteristicLength
 
 
 class _KernelFunctionsOfAChunk(NamedTuple):
-    """What the search found for a chunk of consecutive particles. The offsets are those of the chunk: they start at
-    0."""
+    """What the search found for a chunk of consecutive particles: the kernel functions of its i-th particle are
+    ``kernelsOfParticles[firstKernelOfParticle[i] : firstKernelOfParticle[i + 1]]``, positions in the order of the
+    labels. The offsets start at 0 in every chunk."""
 
     firstKernelOfParticle: NDArray[np.intp]
     kernelsOfParticles: NDArray[np.intp]
@@ -143,14 +144,12 @@ class KDBinOrganizedParticleManager(BaseParticleManager):
 
         self._particlesWithChangedKernelFunctions = []
 
-        # The record of the last search, as numbers: the kernel functions of particle i (positions in the label order)
-        # are _kernelsOfParticlesAtLastSearch[_firstKernelOfParticleAtLastSearch[i] : ...[i + 1]]. A search compares
-        # what it finds against this record to decide whether the kernel functions of a particle changed. The record is
-        # what the particles hold because the manager is the only one that assigns their kernel functions
-        # (BaseParticle.assignKernelFunctions). Before the first search, no particle has kernel functions, so the first
-        # search finds every particle changed.
-        self._firstKernelOfParticleAtLastSearch = np.zeros(len(self._particles) + 1, dtype=np.intp)
-        self._kernelsOfParticlesAtLastSearch = np.empty(0, dtype=np.intp)
+        # What the last search found, chunk by chunk (_KernelFunctionsOfAChunk), under the first and one past the last
+        # particle of the chunk. A search compares what it finds against this record to decide whether the kernel
+        # functions of a particle changed. The record is what the particles hold because the manager is the only one
+        # that assigns their kernel functions (BaseParticle.assignKernelFunctions). Before the first search, no particle
+        # has kernel functions, so the first search finds every particle changed.
+        self._kernelsOfChunksAtLastSearch = {}
 
         # If every kernel's support is exactly its bounding box, the box test of the bins is the whole search.
         self._allKernelsHaveBoxSupport = all(k.hasBoxSupport for k in self._meshfreeKernelFunctions)
@@ -422,9 +421,10 @@ class KDBinOrganizedParticleManager(BaseParticleManager):
 
         mapChunksInParallel(self._particles, updateChunk)
 
-    def _kernelsOfChunkAtLastSearch(self, first: int, last: int) -> Tuple[NDArray[np.intp], NDArray[np.intp]]:
-        """The record of the last search for the particles ``first`` to ``last`` (exclusive), with the offsets of the
-        chunk: they start at 0.
+    def _kernelsOfChunkAtLastSearch(self, first: int, last: int) -> _KernelFunctionsOfAChunk:
+        """What the last search found for the particles ``first`` to ``last`` (exclusive). A chunk the last search did
+        not have -- before the first search, or if the number of threads changed, and with it the chunks -- has an empty
+        record: its particles are assigned their kernel functions anew.
 
         Parameters
         ----------
@@ -435,16 +435,13 @@ class KDBinOrganizedParticleManager(BaseParticleManager):
 
         Returns
         -------
-        tuple[NDArray[np.intp], NDArray[np.intp]]
-            ``firstKernelAtLastSearch`` and ``kernelsAtLastSearch``: the kernel functions of particle ``first + i`` at
-            the last search were ``kernelsAtLastSearch[firstKernelAtLastSearch[i] : firstKernelAtLastSearch[i + 1]]``.
+        _KernelFunctionsOfAChunk
+            The record of the chunk.
         """
 
-        firstKernelOfParticle = self._firstKernelOfParticleAtLastSearch
-        return (
-            firstKernelOfParticle[first : last + 1] - firstKernelOfParticle[first],
-            self._kernelsOfParticlesAtLastSearch[firstKernelOfParticle[first] : firstKernelOfParticle[last]],
-        )
+        if (first, last) not in self._kernelsOfChunksAtLastSearch:
+            return _KernelFunctionsOfAChunk(np.zeros(last - first + 1, dtype=np.intp), np.empty(0, dtype=np.intp), [])
+        return self._kernelsOfChunksAtLastSearch[first, last]
 
     def _searchForCoveringKernelFunctions(self) -> None:
         """Search, for every particle, the kernel functions that cover one of its evaluation points (within the skin).
@@ -481,7 +478,7 @@ class KDBinOrganizedParticleManager(BaseParticleManager):
                 firstKernelOfParticle, kernelsOfParticles = _keepKernelsWhoseSupportHoldsAPoint(
                     firstKernelOfParticle, kernelsOfParticles, evaluationPointsOfParticles, kernelFunctions
                 )
-            firstKernelAtLastSearch, kernelsAtLastSearch = self._kernelsOfChunkAtLastSearch(first, last)
+            firstKernelAtLastSearch, kernelsAtLastSearch, _ = self._kernelsOfChunkAtLastSearch(first, last)
 
             # before the first search the record is empty, and equals a chunk in which nothing was found: such a chunk
             # must reach the error below
@@ -531,10 +528,12 @@ class KDBinOrganizedParticleManager(BaseParticleManager):
         if not self._particlesWithChangedKernelFunctions:
             return  # what was found is the record of the last search
 
-        self._kernelsOfParticlesAtLastSearch = np.concatenate([chunk.kernelsOfParticles for chunk in resultsOfChunks])
-        # the offsets of a chunk start at 0; the offsets of all particles are the cumulative numbers of kernel functions
-        numbersOfKernels = np.concatenate([np.diff(chunk.firstKernelOfParticle) for chunk in resultsOfChunks])
-        self._firstKernelOfParticleAtLastSearch = np.concatenate(([0], np.cumsum(numbersOfKernels))).astype(np.intp)
+        self._kernelsOfChunksAtLastSearch = {}
+        first = 0
+        for chunk in resultsOfChunks:
+            last = first + len(chunk.firstKernelOfParticle) - 1
+            self._kernelsOfChunksAtLastSearch[first, last] = chunk
+            first = last
 
     def getCoveredDomain(self) -> Tuple[NDArray[np.float64], NDArray[np.float64]]:
         return self._theBins.gridLowerCorner, self._theBins.gridUpperCorner

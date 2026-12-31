@@ -71,7 +71,6 @@ from edelweissfe.outputmanagers.base.outputmanagerbase import OutputManagerBase
 from edelweissfe.sections.plane import PlaneSectionSchema
 from edelweissfe.sections.plane import Section as PlaneSection
 from edelweissfe.solvers.base.criticaltimestep import (
-    CriticalTimeStepEstimate,
     CriticalTimeStepWithThePenaltyConstraints,
 )
 from edelweissfe.solvers.nonlinearexplicitdynamic import NED
@@ -435,8 +434,8 @@ def test_a_stiff_contact_lowers_the_time_increment_and_the_impact_stays_stable(m
 
     monkeypatch.setattr(
         CriticalTimeStepWithThePenaltyConstraints,
-        "estimate",
-        lambda self, *args: self._take(CriticalTimeStepEstimate(np.inf)),
+        "criticalTimeStepOfThePartsWith",
+        staticmethod(lambda *args: np.inf),
     )
     withoutTheEstimate = run_sim("particles", "supported block", penaltyPerArea=stiff)
     assert len(withTheEstimate.times) > 5 * len(withoutTheEstimate.times)

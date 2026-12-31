@@ -229,7 +229,8 @@ class BaseParticle(BaseNodeCouplingEntity):
 
     @abstractmethod
     def prepareYourself(self, timeTotal: float, dTime: float):
-        """Prepare the particle to be ready for computing."""
+        """Prepare the particle for an increment from its accepted state: a trial state that a failed attempt may have
+        left behind is discarded. A particle that is at its accepted state may stay as it is."""
 
     @abstractmethod
     def setInitialCondition(self, stateType: str, values: np.ndarray):
@@ -486,7 +487,8 @@ class BaseParticle(BaseNodeCouplingEntity):
         Parameters
         ----------
         kernelFunctions
-            The kernel functions.
+            The kernel functions, in a new list whenever they change: who keeps the last list, e.g. a constraint on
+            points of the particle, sees the change by comparing the two.
         """
 
     @abstractmethod

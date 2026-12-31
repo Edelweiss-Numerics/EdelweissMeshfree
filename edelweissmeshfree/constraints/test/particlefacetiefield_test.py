@@ -172,7 +172,7 @@ def test_a_linear_field_crosses_the_tie_from_the_increment_at_the_nodes_and_from
 
     _addALinearIncrementOfTheFieldToTheParticles(model)
     tie.updateConnectivity(model)
-    points = tie.slave._coordinatesOfAllPoints()[tie._locatedPoints]
+    points = tie.slave.currentPointCoordinates(model)[tie._locatedPoints]
     np.testing.assert_allclose(tie._valuesAtTheOriginsOfLocated[0], _linear(points), rtol=1e-10)
     np.testing.assert_allclose(tie._valuesAtTheOriginsOfLocated[0], increment, rtol=1e-10)
 
