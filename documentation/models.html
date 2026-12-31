@@ -1129,7 +1129,7 @@ the cells are computed, and the particles as entities that carry their own inert
 system, see <a class="reference internal" href="#edelweissmeshfree.models.mpmmodel.MPMModel.buildDiscreteSystem" title="edelweissmeshfree.models.mpmmodel.MPMModel.buildDiscreteSystem"><code class="xref py py-meth docutils literal notranslate"><span class="pre">buildDiscreteSystem()</span></code></a>.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.models.mpmdiscretesystem.</span></span><span class="sig-name descname"><span class="pre">CriticalTimeStepEstimateFromTheFieldMatrix</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">stiffnessRows</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dampingRows</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">orderOfGroup</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">groupOfDof</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">weights</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/models/mpmdiscretesystem.html#CriticalTimeStepEstimateFromTheFieldMatrix"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.models.mpmdiscretesystem.</span></span><span class="sig-name descname"><span class="pre">CriticalTimeStepEstimateFromTheFieldMatrix</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">stiffnessRows</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dampingRows</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">orderOfGroup</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">groupOfDof</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">weights</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">groupOfWeight</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/models/mpmdiscretesystem.html#CriticalTimeStepEstimateFromTheFieldMatrix"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix" title="Link to this definition"></a></dt>
 <dd><p>The estimate of the critical time step of the particles, from the row sums of their mass-scaled stiffness and of
 the damping of their stabilization, per block of fields (see
 <a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia"><code class="xref py py-meth docutils literal notranslate"><span class="pre">MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia()</span></code></a>), in the form the penalty constraints add to.</p>
@@ -1158,14 +1158,15 @@ contact or a tie of the displacement); a penalty that coupled two fields, e.g. t
 field, would add to the row sums over another block, which this form does not hold. This is assumed, not checked. A
 constraint that couples particles and finite elements at once is taken with the larger of the elements’ bound and
 this one; that this bounds the two together is not proven (same page, “What the estimate does not see”).</p>
-<p>With carried weights, a constraint’s row <span class="math notranslate nohighlight">\(r_i\)</span> is the row of
-<span class="math notranslate nohighlight">\(\boldsymbol{W}^{-1}|\boldsymbol{S}^\mathrm{c}|\boldsymbol{W}\)</span> where the weights are constant on its
-field, and the particles keep them constant in every field a constraint acts on at the estimate. Elsewhere – a constraint
-that acts on another field since the estimate, e.g. a contact paired anew – the row is at most <span class="math notranslate nohighlight">\(r_i
-\max_{j \in g} w_j / w_i\)</span>, which is added instead: a bound that holds, if loosely; where it lowers the
-critical time step below the one in use, the particles are estimated anew
-(<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia.isDue" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">isDue()</span></code></a>), now with
-weights constant on that field.</p>
+<p>With carried weights, the rows of the constraints are to be taken with the weights of this estimate
+(<a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.weightsOfTheRows" title="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.weightsOfTheRows"><code class="xref py py-attr docutils literal notranslate"><span class="pre">weightsOfTheRows</span></code></a>), which the solver does; the two are then rows of one weighted matrix (theory page on the
+critical time step of EdelweissFE, “With carried weights”). A degree of freedom outside the particles that a
+constraint couples with them, e.g. of the reference point of a rigid body in contact, has a weight of its own, which
+the estimate carries along with the block of fields it is coupled with (<a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.weightsForTheNextEstimate" title="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.weightsForTheNextEstimate"><code class="xref py py-meth docutils literal notranslate"><span class="pre">weightsForTheNextEstimate()</span></code></a>): with a
+weight of one there, the row of a particle whose weight the power iteration has made small would hold the coupling
+to it divided by that small weight.</p>
+<p>In the code, a <em>group</em> is the number of a block of fields in the estimate, and <em>block</em> its position among the blocks
+of its scheme.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -1174,12 +1175,17 @@ columns of each block of fields: a list with one vector per block, each with one
 <li><p><strong>dampingRows</strong> (<em>list</em><em>[</em><em>ndarray</em><em>]</em>) – Those of the damping.</p></li>
 <li><p><strong>orderOfGroup</strong> (<em>list</em><em>[</em><em>str</em><em>]</em>) – Whether each block of fields is integrated by central differences (“second”) or by forward Euler (“first”).</p></li>
 <li><p><strong>groupOfDof</strong> (<em>ndarray</em>) – The block of fields of each degree of freedom of the numbering; -1 for one of no block.</p></li>
-<li><p><strong>weights</strong> (<em>ndarray</em>) – The weights <span class="math notranslate nohighlight">\(w_i\)</span>.</p></li>
+<li><p><strong>weights</strong> (<em>ndarray</em>) – The weights <span class="math notranslate nohighlight">\(w_i\)</span>, one per degree of freedom of the numbering.</p></li>
+<li><p><strong>groupOfWeight</strong> (<em>ndarray</em><em> | </em><em>None</em>) – With carried weights, the block of fields every weight belongs to: of a degree of freedom of the blocks its own,
+of one outside them that a constraint couples with the particles the block it is coupled with, -1 elsewhere.
+None without carried weights: they are one everywhere.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Attributes<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
 <dt><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.includesADampingOfTheInternalForce" title="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.includesADampingOfTheInternalForce"><code class="xref py py-obj docutils literal notranslate"><span class="pre">includesADampingOfTheInternalForce</span></code></a></dt><dd><p>Whether a damping inside the internal force of the part lowers the estimate, as the stabilization of V-NSNI particles does (theory page on the critical time step, “The damping in the internal force of the particles”).</p>
+</dd>
+<dt><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.weightsOfTheRows" title="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.weightsOfTheRows"><code class="xref py py-obj docutils literal notranslate"><span class="pre">weightsOfTheRows</span></code></a></dt><dd><p>The weights the estimate takes its own row sums with.</p>
 </dd>
 </dl>
 </dd>
@@ -1190,8 +1196,8 @@ columns of each block of fields: a list with one vector per block, each with one
 <tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.criticalTimeStep" title="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.criticalTimeStep"><code class="xref py py-obj docutils literal notranslate"><span class="pre">criticalTimeStep</span></code></a>(rowSumsOfThePenaltyConstraints)</p></td>
 <td><p>The critical time step of the part with the penalty constraints at its degrees of freedom: <code class="docutils literal notranslate"><span class="pre">value</span></code> where no constraint couples them.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.imagesOfTheWeights" title="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.imagesOfTheWeights"><code class="xref py py-obj docutils literal notranslate"><span class="pre">imagesOfTheWeights</span></code></a>()</p></td>
-<td><p>One step of the power iteration of every scheme from the weights <span class="math notranslate nohighlight">\(v_i\)</span> of the estimate: their image under <span class="math notranslate nohighlight">\(\Delta t^2 |\boldsymbol{S}| + 2 \Delta t\, |\boldsymbol{D}|\)</span> at the critical time step (under <span class="math notranslate nohighlight">\(|\boldsymbol{S}|\)</span> for forward Euler), up to a factor.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.weightsForTheNextEstimate" title="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.weightsForTheNextEstimate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">weightsForTheNextEstimate</span></code></a>(...)</p></td>
+<td><p>One step of the power iteration of the particles and their penalty constraints together, from the weights <span class="math notranslate nohighlight">\(v_i = c_{g(i)} w_i\)</span> of the estimate: their image under <span class="math notranslate nohighlight">\(\Delta t^2 (|\boldsymbol{S}| + |\boldsymbol{S}^\mathrm{c}|) + 2 \Delta t\, |\boldsymbol{D}|\)</span> at the critical time step of each scheme (under <span class="math notranslate nohighlight">\(|\boldsymbol{S}| + |\boldsymbol{S}^\mathrm{c}|\)</span> for forward Euler), up to a factor.</p></td>
 </tr>
 </tbody>
 </table>
@@ -1203,7 +1209,8 @@ no constraint couples them.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>rowSumsOfThePenaltyConstraints</strong> (<em>ndarray</em>) – The row sums <span class="math notranslate nohighlight">\(r_i\)</span> of the penalty constraints, one per degree of freedom of the numbering; zero where
-no constraint acts.</p>
+no constraint acts. Taken with the weights of the estimate
+(<code class="xref py py-attr docutils literal notranslate"><span class="pre">CriticalTimeStepEstimate.weightsOfTheRows</span></code>), if it has any.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>The critical time step, at most <code class="docutils literal notranslate"><span class="pre">value</span></code>.</p>
@@ -1215,17 +1222,39 @@ no constraint acts.</p>
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.imagesOfTheWeights">
-<span class="sig-name descname"><span class="pre">imagesOfTheWeights</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/models/mpmdiscretesystem.html#CriticalTimeStepEstimateFromTheFieldMatrix.imagesOfTheWeights"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.imagesOfTheWeights" title="Link to this definition"></a></dt>
-<dd><p>One step of the power iteration of every scheme from the weights <span class="math notranslate nohighlight">\(v_i\)</span> of the estimate: their image
-under <span class="math notranslate nohighlight">\(\Delta t^2 |\boldsymbol{S}| + 2 \Delta t\, |\boldsymbol{D}|\)</span> at the critical time step
-(under <span class="math notranslate nohighlight">\(|\boldsymbol{S}|\)</span> for forward Euler), up to a factor.</p>
+<dt class="sig sig-object py" id="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.weightsForTheNextEstimate">
+<span class="sig-name descname"><span class="pre">weightsForTheNextEstimate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">rowSumsOfThePenaltyConstraints</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/models/mpmdiscretesystem.html#CriticalTimeStepEstimateFromTheFieldMatrix.weightsForTheNextEstimate"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.weightsForTheNextEstimate" title="Link to this definition"></a></dt>
+<dd><p>One step of the power iteration of the particles and their penalty constraints together, from the weights
+<span class="math notranslate nohighlight">\(v_i = c_{g(i)} w_i\)</span> of the estimate: their image under <span class="math notranslate nohighlight">\(\Delta t^2 (|\boldsymbol{S}| +
+|\boldsymbol{S}^\mathrm{c}|) + 2 \Delta t\, |\boldsymbol{D}|\)</span> at the critical time step of each scheme
+(under <span class="math notranslate nohighlight">\(|\boldsymbol{S}| + |\boldsymbol{S}^\mathrm{c}|\)</span> for forward Euler), up to a factor.</p>
+<p>The critical time step is the one with the constraints, and so are the factors of the blocks: it is the matrix
+at this time increment whose largest eigenvalue is at the limit, and whose Perron vector the weights are to
+approach. At the critical time step of the particles alone, the damping would have another share in the image
+than in the bound wherever a constraint sets the critical time step, and the weights would swing from estimate
+to estimate between those of the stiffness and those of the damping.</p>
+<p>The image is scaled block by block of fields, to a largest weight of one in each block. The scale between the
+blocks is not carried: every estimate balances its blocks anew, by the Perron vector of its field matrix. Scaled
+by scheme instead, the weights of a block that is orders of magnitude below another in the Perron vector – the
+displacement next to a nonlocal field of little inertia – would all end at the limit of the arithmetic, and
+lose their shape. A block without an image (no stiffness) keeps weights of one.</p>
+<p>No weight is kept below the machine epsilon of the largest of its block. The power iteration shrinks the weights
+far from the stiffest degrees of freedom by a factor per estimate, without limit. A weight below what a double
+resolves next to the largest adds nothing to the sums anyway, but once the stiffness changes there, e.g. as a
+particle reaches another kernel function, the row would be divided by round-off, and the bound would be useless
+until the weight has grown back.</p>
+<p>A degree of freedom outside the blocks that a constraint couples with the particles is one more row of the block
+it is coupled with, which holds the row of the constraints alone; without one, it keeps its weight.</p>
 <dl class="field-list simple">
-<dt class="field-odd">Returns<span class="colon">:</span></dt>
-<dd class="field-odd"><p>For every scheme, its degrees of freedom and the image on them.</p>
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>rowSumsOfThePenaltyConstraints</strong> (<em>ndarray</em><em> | </em><em>None</em>) – The row sums of the penalty constraints, taken with the weights of this estimate; None without constraints.</p>
 </dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p>list[tuple[numpy.ndarray, numpy.ndarray]]</p>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The weights, one per degree of freedom of the numbering; zero where a degree of freedom has none. None
+without carried weights.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray | None</p>
 </dd>
 </dl>
 </dd></dl>
@@ -1236,6 +1265,21 @@ under <span class="math notranslate nohighlight">\(\Delta t^2 |\boldsymbol{S}| +
 <dd><p>Whether a damping inside the internal force of the part lowers the estimate, as the stabilization of V-NSNI
 particles does (theory page on the critical time step, “The damping in the internal force of the
 particles”).</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.weightsOfTheRows">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">weightsOfTheRows</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ndarray</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.weightsOfTheRows" title="Link to this definition"></a></dt>
+<dd><p>The weights the estimate takes its own row sums with. The row sums of the penalty constraints that are added
+to it are to be taken with the same weights (<span class="xref std std-doc">/theory/criticaltimestep</span>, “With carried weights”).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The weights, positive, one per degree of freedom of the numbering; None for weights of one.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>numpy.ndarray | None</p>
+</dd>
+</dl>
 </dd></dl>
 
 </dd></dl>
@@ -1298,8 +1342,8 @@ the cell elements.</p></li>
 <tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleInternalForceOfEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleInternalForceOfEntitiesWithOwnInertia"><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleInternalForceOfEntitiesWithOwnInertia</span></code></a>(...)</p></td>
 <td><p>The internal force of the particles at the state they accepted (<code class="docutils literal notranslate"><span class="pre">computePhysicsKernelsExplicit</span></code>), at the nodes of their current kernel functions; see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleInternalForceOfEntitiesWithOwnInertia" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleInternalForceOfEntitiesWithOwnInertia()</span></code></a>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia"><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleLumpedDampingOfEntitiesWithOwnInertia</span></code></a>(...)</p></td>
-<td><p>The lumped damping of the particles at the nodes of their current kernel functions, as each particle reports it (<code class="docutils literal notranslate"><span class="pre">computeLumpedDamping</span></code>, e.g. <span class="math notranslate nohighlight">\(\eta\, V_{0,p}\, T_A(\boldsymbol{x}_p)\)</span> on a nonlocal field with the nonlocal viscosity <span class="math notranslate nohighlight">\(\eta\)</span>), summed over the particles; see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleLumpedDampingOfEntitiesWithOwnInertia()</span></code></a>.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia"><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleLumpedMassAndDampingOfEntitiesWithOwnInertia</span></code></a>(...)</p></td>
+<td><p>The lumped mass (<a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleLumpedMassOfEntitiesWithOwnInertia()</span></code></a>) and the lumped damping of the particles at the nodes of their current kernel functions, in one loop over the particles; see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleLumpedMassAndDampingOfEntitiesWithOwnInertia()</span></code></a>.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia"><code class="xref py py-obj docutils literal notranslate"><span class="pre">assembleLumpedMassOfEntitiesWithOwnInertia</span></code></a>(...)</p></td>
 <td><p>The lumped mass of the particles at the nodes of their current kernel functions, <span class="math notranslate nohighlight">\(m_A = \sum_p \rho_0\, V_{0,p}\, T_A(\boldsymbol{x}_p)\)</span>, as each particle reports it (<code class="docutils literal notranslate"><span class="pre">computeLumpedInertia</span></code>), summed over the particles; see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleLumpedMassOfEntitiesWithOwnInertia()</span></code></a>.</p></td>
@@ -1384,23 +1428,24 @@ It is summed chunk by chunk (<a class="reference external" href="https://edelwei
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia">
-<span class="sig-name descname"><span class="pre">assembleLumpedDampingOfEntitiesWithOwnInertia</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">forEachChunk</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/models/mpmdiscretesystem.html#MPMDiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia" title="Link to this definition"></a></dt>
-<dd><p>The lumped damping of the particles at the nodes of their current kernel functions, as each particle reports
-it (<code class="docutils literal notranslate"><span class="pre">computeLumpedDamping</span></code>, e.g. <span class="math notranslate nohighlight">\(\eta\, V_{0,p}\, T_A(\boldsymbol{x}_p)\)</span> on a nonlocal field with
-the nonlocal viscosity <span class="math notranslate nohighlight">\(\eta\)</span>), summed over the particles; see
-<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleLumpedDampingOfEntitiesWithOwnInertia()</span></code></a>. Zero
-up to round-off is zero, and so is the damping of a nonlocal field at a node that only deactivated particles
-reach, both as for the mass.</p>
+<dt class="sig sig-object py" id="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia">
+<span class="sig-name descname"><span class="pre">assembleLumpedMassAndDampingOfEntitiesWithOwnInertia</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">forEachChunk</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/models/mpmdiscretesystem.html#MPMDiscreteSystem.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia" title="Link to this definition"></a></dt>
+<dd><p>The lumped mass (<a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleLumpedMassOfEntitiesWithOwnInertia()</span></code></a>) and the lumped damping of the particles
+at the nodes of their current kernel functions, in one loop over the particles; see
+<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleLumpedMassAndDampingOfEntitiesWithOwnInertia()</span></code></a>.
+Each particle reports its damping (<code class="docutils literal notranslate"><span class="pre">computeLumpedDamping</span></code>), e.g. <span class="math notranslate nohighlight">\(\eta\, V_{0,p}\,
+T_A(\boldsymbol{x}_p)\)</span> on a nonlocal field with the nonlocal viscosity <span class="math notranslate nohighlight">\(\eta\)</span>. Zero up to round-off is
+zero, and so is the damping of a nonlocal field at a node that only deactivated particles reach, both as for the
+mass.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>forEachChunk</strong> (<em>Callable</em><em>[</em><em>[</em><em>list</em><em>, </em><em>Callable</em><em>]</em><em>, </em><em>list</em><em>]</em>) – The solver’s loop over chunks of independent entities.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>The lumped damping, one value per degree of freedom; None if the model has no particles.</p>
+<dd class="field-even"><p>The lumped mass and the lumped damping, one value per degree of freedom; None if the model has no particles.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>DofVector | None</p>
+<dd class="field-odd"><p>tuple[DofVector, DofVector] | None</p>
 </dd>
 </dl>
 </dd></dl>
@@ -1474,7 +1519,7 @@ state, and every particle takes its own from them as it advances.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia">
-<span class="sig-name descname"><span class="pre">criticalTimeStepOfEntitiesWithOwnInertia</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">lumpedMass</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lumpedDamping</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">forEachChunk</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">weightsOfTheEstimate</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/models/mpmdiscretesystem.html#MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">criticalTimeStepOfEntitiesWithOwnInertia</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">lumpedMass</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lumpedDamping</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">forEachChunk</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">carriedWeights</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/models/mpmdiscretesystem.html#MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia" title="Link to this definition"></a></dt>
 <dd><p>An estimate of the critical time step of <code class="docutils literal notranslate"><span class="pre">NED</span></code>’s explicit scheme for the particles, a lower bound of it, from
 their stiffness at the current state and the assembled lumped mass and damping; <code class="docutils literal notranslate"><span class="pre">NED</span></code> decides when it is taken
 anew (<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia" title="(in EdelweissFE)"><code class="xref py py-class docutils literal notranslate"><span class="pre">CriticalTimeStepOfEntitiesWithOwnInertia</span></code></a>). No stiffness is assembled: every particle bounds
@@ -1523,49 +1568,13 @@ gives <span class="math notranslate nohighlight">\((|\boldsymbol{S}|\boldsymbol{
 w_i\)</span>, so <span class="math notranslate nohighlight">\(\rho(|\boldsymbol{S}|) \le \rho(\boldsymbol{Q})\)</span>: the Gershgorin bound per block of fields,
 coupled by the largest eigenvalue of the small field matrix, which takes the geometric mean of the coupling
 blocks. With a single field it is the Gershgorin bound.</p>
-<p><strong>Weights carried from estimate to estimate</strong> (<code class="docutils literal notranslate"><span class="pre">weightsOfTheEstimate</span></code>, <code class="docutils literal notranslate"><span class="pre">NED</span></code>’s
-<code class="docutils literal notranslate"><span class="pre">carry-critical-time-step-weights</span></code>). The weights constant per field are the start of the power iteration
-towards the Perron vector of <span class="math notranslate nohighlight">\(|\boldsymbol{S}|\)</span>, where the Collatz-Wielandt bound is exact. Weights
-<span class="math notranslate nohighlight">\(\boldsymbol{w}\)</span> carried from the last estimate take the place of the ones in the same pass: the columns
-of field <span class="math notranslate nohighlight">\(f\)</span> are the weights on its degrees of freedom, which gives <span class="math notranslate nohighlight">\(\hat{Z}_{if} \ge
-\sum_{j \in f} |S_{ij}| w_j\)</span>, and <span class="math notranslate nohighlight">\(Q_{gf} = \max_{i \in g} \hat{Z}_{if} / w_i\)</span> is the field matrix
-of <span class="math notranslate nohighlight">\(\boldsymbol{W}^{-1}|\boldsymbol{S}|\boldsymbol{W}\)</span>, which has the eigenvalues of
-<span class="math notranslate nohighlight">\(|\boldsymbol{S}|\)</span>, so again <span class="math notranslate nohighlight">\(\rho(|\boldsymbol{S}|) \le \rho(\boldsymbol{Q})\)</span>. The pass
-costs as much as without carried weights: the same columns, other values. With <span class="math notranslate nohighlight">\(\boldsymbol{c}\)</span> the
-Perron vector of <span class="math notranslate nohighlight">\(\boldsymbol{Q}\)</span>, the weights <span class="math notranslate nohighlight">\(v_i = c_g w_i\)</span> of the rows of field <span class="math notranslate nohighlight">\(g\)</span>
-give <span class="math notranslate nohighlight">\(\hat{\boldsymbol{a}} = \sum_f c_f \hat{\boldsymbol{Z}}_f \ge
-|\boldsymbol{S}|\boldsymbol{v}\)</span> and the Collatz-Wielandt bound <span class="math notranslate nohighlight">\(\max_i \hat{a}_i / v_i\)</span>, which is
-never above <span class="math notranslate nohighlight">\(\rho(\boldsymbol{Q})\)</span>, since every row gives <span class="math notranslate nohighlight">\(\hat{a}_i / v_i \le
-(\boldsymbol{Q}\boldsymbol{c})_g / c_g\)</span>. Both hold for every positive <span class="math notranslate nohighlight">\(\boldsymbol{w}\)</span>, whatever
-state it was refined at: the weights carried need not fit the stiffness of now to bound it, only to bound it
-tightly. At the start, with the weights constant per field, the estimate is never below the one without
-carried weights. The weights for the next estimate are <span class="math notranslate nohighlight">\(\hat{\boldsymbol{a}}\)</span>, scaled to a largest
-weight of one per scheme: one step of the power iteration per estimate, which tightens the estimate towards
-<span class="math notranslate nohighlight">\(\rho(|\boldsymbol{S}|)\)</span> over a few estimates as long as the stiffness changes slowly from estimate to
-estimate.</p>
-<p>Where the stiffness changes faster than the weights follow, an estimate with carried weights can be below the
-one with weights constant per field. <code class="docutils literal notranslate"><span class="pre">NED</span></code> starts the weights anew (all zero) whenever an estimate with them
-is below the estimate they started from
-(<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia" title="(in EdelweissFE)"><code class="xref py py-class docutils literal notranslate"><span class="pre">CriticalTimeStepOfEntitiesWithOwnInertia</span></code></a>), so that an
-increment that is lowered only never falls below the smallest estimate with weights constant per field of the
-step (followed, it can fall below the one of the same configuration, down to the one the weights started
-from). Taking the smaller of the two estimates in every estimate instead would take the columns with weights
-constant per field as well, which cost about as much again as those of the carried weights. A degree of
-freedom without a weight – one that has no inertia or damping at the last estimate – starts at the largest
-weight of its block of fields, the weight every degree of freedom of the block has at the start
-(<code class="xref py py-meth docutils literal notranslate"><span class="pre">_weightsOfThisEstimate()</span></code>). So does every degree of freedom of a field a constraint of the discrete system
-acts on: there the weights stay constant per field, so that the rows of the penalty constraints add as they are
-(<a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix" title="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix"><code class="xref py py-class docutils literal notranslate"><span class="pre">CriticalTimeStepEstimateFromTheFieldMatrix</span></code></a>).</p>
-<p>The power iteration shrinks the weights of the degrees of freedom far from the stiffest ones by a factor per
-estimate, without limit: within a few dozen estimates they fall below what a double resolves next to the
-largest weight, and a degree of freedom whose stiffness then changes, e.g. as a particle reaches another kernel
-function, is weighted by round-off, which raises the bound far above the one without weights until the
-iteration has grown the weight back. So no weight is kept below the machine epsilon of the largest one
-(<code class="xref py py-meth docutils literal notranslate"><span class="pre">_weightsForTheNextEstimate()</span></code>): a weight below it adds nothing to a sum with the largest, so the limit
-removes only what the arithmetic cannot carry anyway, and every degree of freedom stays weighted, so that a
-change of its stiffness is followed within one estimate. Any larger limit (a hundredth of the largest weight,
-say) bounds the particles of a running analysis as tightly, the machine epsilon is the smallest that can be
-kept.</p>
+<p><strong>Carried weights</strong> (<code class="docutils literal notranslate"><span class="pre">carriedWeights</span></code>, <code class="docutils literal notranslate"><span class="pre">NED</span></code>’s <code class="docutils literal notranslate"><span class="pre">carry-critical-time-step-weights</span></code>; “Explicit dynamics” on
+the page “Choosing a solver”). The weights the last estimate left take the place of the ones in the same pass,
+at the same cost: <span class="math notranslate nohighlight">\(Q_{gf} = \max_{i \in g} \hat{Z}_{if} / w_i\)</span>, with <span class="math notranslate nohighlight">\(\hat{Z}_{if} \ge \sum_{j
+\in f} |S_{ij}| w_j\)</span>, is then the field matrix of <span class="math notranslate nohighlight">\(\boldsymbol{W}^{-1}|\boldsymbol{S}|\boldsymbol{W}\)</span>,
+which has the eigenvalues of <span class="math notranslate nohighlight">\(|\boldsymbol{S}|\)</span>. The estimate leaves the weights for the next one
+(<a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.weightsForTheNextEstimate" title="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.weightsForTheNextEstimate"><code class="xref py py-meth docutils literal notranslate"><span class="pre">CriticalTimeStepEstimateFromTheFieldMatrix.weightsForTheNextEstimate()</span></code></a>), and <code class="docutils literal notranslate"><span class="pre">NED</span></code> decides when they
+start anew.</p>
 <p><strong>The row sums without the stiffness.</strong> A particle’s stiffness has as many blocks as the square of its nodes, but
 it sees the nodal increments only through the increment it interpolates at its evaluation point (value,
 gradient and, if stabilized, second gradient): the rows of node <span class="math notranslate nohighlight">\(A\)</span> are linear in the shape functions of
@@ -1580,12 +1589,13 @@ constraints add (<a class="reference internal" href="#edelweissmeshfree.models.m
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>lumpedMass</strong> (<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/dofnumbering.html#edelweissfe.numerics.dofvector.DofVector" title="(in EdelweissFE)"><em>DofVector</em></a>) – The lumped mass of the particles at their current configuration
-(<a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleLumpedMassOfEntitiesWithOwnInertia()</span></code></a>), which the solver has just assembled.</p></li>
-<li><p><strong>lumpedDamping</strong> (<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/dofnumbering.html#edelweissfe.numerics.dofvector.DofVector" title="(in EdelweissFE)"><em>DofVector</em></a>) – Their lumped damping (<a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleLumpedDampingOfEntitiesWithOwnInertia()</span></code></a>), likewise.</p></li>
+(<a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia" title="edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleLumpedMassAndDampingOfEntitiesWithOwnInertia()</span></code></a>), which the solver has just assembled.</p></li>
+<li><p><strong>lumpedDamping</strong> (<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/dofnumbering.html#edelweissfe.numerics.dofvector.DofVector" title="(in EdelweissFE)"><em>DofVector</em></a>) – Their lumped damping, likewise.</p></li>
 <li><p><strong>forEachChunk</strong> (<em>Callable</em><em>[</em><em>[</em><em>list</em><em>, </em><em>Callable</em><em>]</em><em>, </em><em>list</em><em>]</em>) – The solver’s loop over chunks of independent entities.</p></li>
-<li><p><strong>weightsOfTheEstimate</strong> (<em>ndarray</em><em> | </em><em>None</em>) – The weights the last estimate left, a vector of the numbering, zero where a degree of freedom has none yet
-(all zero: the start, with the weights constant per field); replaced in place by the weights for the next
-estimate. None for the estimate with the weights constant per field alone.</p></li>
+<li><p><strong>carriedWeights</strong> (<em>ndarray</em><em> | </em><em>None</em>) – The weights the last estimate left (<code class="docutils literal notranslate"><span class="pre">weightsForTheNextEstimate</span></code> of
+<a class="reference internal" href="#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix" title="edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix"><code class="xref py py-class docutils literal notranslate"><span class="pre">CriticalTimeStepEstimateFromTheFieldMatrix</span></code></a>), a vector of the numbering, zero where a degree of
+freedom has none yet (all zero: the start, with the weights constant per field). None for the estimate with
+the weights constant per field alone.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>

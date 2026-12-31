@@ -338,7 +338,8 @@
 <a class="viewcode-back" href="../../../../documentation/particles.html#edelweissmeshfree.particles.base.baseparticle.BaseParticle.prepareYourself">[docs]</a>
     <span class="nd">@abstractmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">prepareYourself</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">timeTotal</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">dTime</span><span class="p">:</span> <span class="nb">float</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Prepare the particle to be ready for computing."""</span></div>
+<span class="w">        </span><span class="sd">"""Prepare the particle for an increment from its accepted state: a trial state that a failed attempt may have</span>
+<span class="sd">        left behind is discarded. A particle that is at its accepted state may stay as it is."""</span></div>
 
 
 <div class="viewcode-block" id="BaseParticle.setInitialCondition">
@@ -631,7 +632,8 @@
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
 <span class="sd">        kernelFunctions</span>
-<span class="sd">            The kernel functions.</span>
+<span class="sd">            The kernel functions, in a new list whenever they change: who keeps the last list, e.g. a constraint on</span>
+<span class="sd">            points of the particle, sees the change by comparing the two.</span>
 <span class="sd">        """</span></div>
 
 

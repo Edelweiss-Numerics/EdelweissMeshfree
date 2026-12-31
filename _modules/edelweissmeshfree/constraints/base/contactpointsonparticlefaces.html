@@ -210,7 +210,11 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.constraints.base.contactpoints</span><span class="w"> </span><span class="kn">import</span> <span class="n">ContactPoints</span><span class="p">,</span> <span class="n">circumferenceAt</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.constraints.base.contactpoints</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">BoxInTheBodyFrame</span><span class="p">,</span>
+    <span class="n">ContactPoints</span><span class="p">,</span>
+    <span class="n">circumferenceAt</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.generators.surfaceelementgenerator</span><span class="w"> </span><span class="kn">import</span> <span class="n">canonicalParentFace</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.models.femodel</span><span class="w"> </span><span class="kn">import</span> <span class="n">FEModel</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.numerics.parallelizationutilities</span><span class="w"> </span><span class="kn">import</span> <span class="n">mapChunksInParallel</span>
@@ -218,6 +222,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">scipy.sparse</span><span class="w"> </span><span class="kn">import</span> <span class="n">csr_matrix</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.constraints.base.pointsofparticles</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">interpolateToPoints</span><span class="p">,</span>
     <span class="n">interpolationMatrixOfPoints</span><span class="p">,</span>
     <span class="n">locateTheNodesOfParticles</span><span class="p">,</span>
 <span class="p">)</span>
@@ -324,7 +329,7 @@
         <span class="n">indexOfParticle</span> <span class="o">=</span> <span class="p">{</span><span class="n">particle</span><span class="p">:</span> <span class="n">i</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">particle</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_particles</span><span class="p">)}</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_particleOfFace</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">indexOfParticle</span><span class="p">[</span><span class="n">particle</span><span class="p">]</span> <span class="k">for</span> <span class="n">particle</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">particlesOfFaces</span><span class="p">])</span>
 
-        <span class="n">vertices</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_verticesOfParticles</span><span class="p">()</span>
+        <span class="n">vertices</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_verticesOfParticles</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_particles</span><span class="p">)</span>
         <span class="n">nVertices</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nDim</span> <span class="o">=</span> <span class="n">vertices</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
         <span class="k">if</span> <span class="n">nVertices</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">verticesOfFace</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">nDim</span> <span class="o">!=</span> <span class="p">{</span><span class="mi">4</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">8</span><span class="p">:</span> <span class="mi">3</span><span class="p">}[</span><span class="n">nVertices</span><span class="p">]:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
@@ -353,7 +358,7 @@
         <span class="n">nFaces</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">faceIDs</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">nPoints</span> <span class="o">=</span> <span class="n">nFaces</span> <span class="o">*</span> <span class="n">nQuadraturePoints</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_faceOfPoint</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">repeat</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">nFaces</span><span class="p">),</span> <span class="n">nQuadraturePoints</span><span class="p">)</span>
-        <span class="n">faceVertices</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_coordinatesOfFaceVertices</span><span class="p">(</span><span class="n">vertices</span><span class="p">)</span>
+        <span class="n">faceVertices</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_coordinatesOfFaceVertices</span><span class="p">(</span><span class="n">vertices</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_particleOfFace</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_verticesOfFace</span><span class="p">)</span>
         <span class="n">coordinates</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_coordinatesOfPointsOnFaces</span><span class="p">(</span><span class="n">faceVertices</span><span class="p">)</span>
         <span class="n">measures</span> <span class="o">=</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_jacobians</span><span class="p">(</span><span class="n">faceVertices</span><span class="p">)</span> <span class="o">*</span> <span class="n">weights</span><span class="p">)</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span>
         <span class="n">extents</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_outOfPlaneExtentAt</span><span class="p">(</span><span class="n">coordinates</span><span class="p">,</span> <span class="n">vertices</span><span class="p">,</span> <span class="n">model</span><span class="p">)</span>
@@ -407,18 +412,22 @@
             <span class="k">lambda</span> <span class="n">p</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"a face of particle </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_particles</span><span class="p">[</span><span class="n">particleOfPoint</span><span class="p">[</span><span class="n">p</span><span class="p">]]</span><span class="o">.</span><span class="n">number</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
         <span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_verticesOfParticles</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""The current vertices of the particles of the faces, (nParticles, nVertices, nDim)."""</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_verticesOfParticles</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">particles</span><span class="p">:</span> <span class="nb">list</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The current vertices of the given particles, (nParticles, nVertices, nDim)."""</span>
 
         <span class="k">def</span><span class="w"> </span><span class="nf">verticesOfChunk</span><span class="p">(</span><span class="n">particles</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">particle</span><span class="o">.</span><span class="n">getVertexCoordinates</span><span class="p">()</span> <span class="k">for</span> <span class="n">particle</span> <span class="ow">in</span> <span class="n">particles</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
 
-        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(</span><span class="n">mapChunksInParallel</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_particles</span><span class="p">,</span> <span class="n">verticesOfChunk</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(</span><span class="n">mapChunksInParallel</span><span class="p">(</span><span class="n">particles</span><span class="p">,</span> <span class="n">verticesOfChunk</span><span class="p">))</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_coordinatesOfFaceVertices</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">verticesOfParticles</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""The current vertices of each face, (nFaces, nFaceVertices, nDim)."""</span>
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_coordinatesOfFaceVertices</span><span class="p">(</span>
+        <span class="n">verticesOfParticles</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">particleOfFace</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">verticesOfFace</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The vertices of faces, (nFaces, nFaceVertices, nDim), from those of the particles (nParticles, nVertices,</span>
+<span class="sd">        nDim), the row of each face's particle in them, and the indices of each face's vertices in its particle."""</span>
 
-        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">take_along_axis</span><span class="p">(</span><span class="n">verticesOfParticles</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_particleOfFace</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">_verticesOfFace</span><span class="p">[:,</span> <span class="p">:,</span> <span class="kc">None</span><span class="p">],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">take_along_axis</span><span class="p">(</span><span class="n">verticesOfParticles</span><span class="p">[</span><span class="n">particleOfFace</span><span class="p">],</span> <span class="n">verticesOfFace</span><span class="p">[:,</span> <span class="p">:,</span> <span class="kc">None</span><span class="p">],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_jacobians</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">faceVertices</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""The area (length in 2D) per unit parametric measure at each quadrature point, (nFaces, nQuadraturePoints)."""</span>
@@ -433,10 +442,32 @@
 
         <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s2">"qa,fad-&gt;fqd"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_shapeFunctions</span><span class="p">,</span> <span class="n">faceVertices</span><span class="p">)</span><span class="o">.</span><span class="n">reshape</span><span class="p">((</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nDim</span><span class="p">))</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_coordinatesOfAllPoints</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Where all points are in the current configuration of the particles, (nPoints, nDim)."""</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_coordinatesOfThePointsOfFaces</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">faces</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">verticesOfParticles</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">particleOfFace</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Where the points of the given faces are, face after face, (number of faces * nQuadraturePoints, nDim), from</span>
+<span class="sd">        the vertices of particles, (nParticles, nVertices, nDim), and the row of each face's particle in them."""</span>
 
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_coordinatesOfPointsOnFaces</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_coordinatesOfFaceVertices</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_verticesOfParticles</span><span class="p">()))</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_coordinatesOfPointsOnFaces</span><span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_coordinatesOfFaceVertices</span><span class="p">(</span><span class="n">verticesOfParticles</span><span class="p">,</span> <span class="n">particleOfFace</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_verticesOfFace</span><span class="p">[</span><span class="n">faces</span><span class="p">])</span>
+        <span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_pointsOfFaces</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">faces</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The indices of the points of the given faces, face after face: ``face * nQuadraturePoints + q``."""</span>
+
+        <span class="k">return</span> <span class="p">(</span><span class="n">faces</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">nQuadraturePoints</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">nQuadraturePoints</span><span class="p">))</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_coordinatesOfPoints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">points</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Where the given points are now, (number of points, nDim); only their own particles are asked."""</span>
+
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">len</span><span class="p">(</span><span class="n">points</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">0</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nDim</span><span class="p">))</span>
+        <span class="n">faces</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_faceOfPoint</span><span class="p">[</span><span class="n">points</span><span class="p">])</span>
+        <span class="n">particles</span><span class="p">,</span> <span class="n">rowOfParticle</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_particleOfFace</span><span class="p">[</span><span class="n">faces</span><span class="p">],</span> <span class="n">return_inverse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">vertices</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_verticesOfParticles</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">_particles</span><span class="p">[</span><span class="n">particle</span><span class="p">]</span> <span class="k">for</span> <span class="n">particle</span> <span class="ow">in</span> <span class="n">particles</span><span class="p">])</span>
+        <span class="n">coordinates</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_coordinatesOfThePointsOfFaces</span><span class="p">(</span><span class="n">faces</span><span class="p">,</span> <span class="n">vertices</span><span class="p">,</span> <span class="n">rowOfParticle</span><span class="p">)</span>
+        <span class="c1"># the points of ascending faces are ascending, so each point is found among them by bisection</span>
+        <span class="k">return</span> <span class="n">coordinates</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">searchsorted</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_pointsOfFaces</span><span class="p">(</span><span class="n">faces</span><span class="p">),</span> <span class="n">points</span><span class="p">)]</span>
 
 <div class="viewcode-block" id="ContactPointsOnParticleFaces.describe">
 <a class="viewcode-back" href="../../../../documentation/constraints.html#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.describe">[docs]</a>
@@ -470,7 +501,41 @@
 <span class="sd">            The coordinates, of shape (nPoints, nDim).</span>
 <span class="sd">        """</span>
 
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_coordinatesOfAllPoints</span><span class="p">()</span></div>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_coordinatesOfThePointsOfFaces</span><span class="p">(</span>
+            <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">faceIDs</span><span class="p">)),</span> <span class="bp">self</span><span class="o">.</span><span class="n">_verticesOfParticles</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_particles</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">_particleOfFace</span>
+        <span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="ContactPointsOnParticleFaces.currentPointsWithin">
+<a class="viewcode-back" href="../../../../documentation/constraints.html#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.currentPointsWithin">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">currentPointsWithin</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">box</span><span class="p">:</span> <span class="n">BoxInTheBodyFrame</span><span class="p">,</span> <span class="n">model</span><span class="p">:</span> <span class="n">FEModel</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""The points in a box around a rigid body; see</span>
+<span class="sd">        :meth:`~edelweissfe.constraints.base.contactpoints.ContactPoints.currentPointsWithin`. A point on a face lies in</span>
+<span class="sd">        the convex hull of the vertices of its particle: if their bounding box does not meet the box, none of the</span>
+<span class="sd">        points of the particle is in it, and they are not computed.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        box</span>
+<span class="sd">            The box.</span>
+<span class="sd">        model</span>
+<span class="sd">            The model; unused, the particles know where they are.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        tuple[numpy.ndarray, numpy.ndarray]</span>
+<span class="sd">            The indices of the points in the box, ascending, and their current coordinates, (number of them, nDim).</span>
+<span class="sd">        """</span>
+
+        <span class="n">vertices</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_verticesOfParticles</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_particles</span><span class="p">)</span>
+        <span class="n">isParticleNear</span> <span class="o">=</span> <span class="n">box</span><span class="o">.</span><span class="n">meetsTheBoundingBoxesOf</span><span class="p">(</span><span class="n">vertices</span><span class="p">)</span>
+        <span class="n">faces</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">isParticleNear</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_particleOfFace</span><span class="p">])</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">len</span><span class="p">(</span><span class="n">faces</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">intp</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">0</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nDim</span><span class="p">))</span>
+
+        <span class="n">coordinates</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_coordinatesOfThePointsOfFaces</span><span class="p">(</span><span class="n">faces</span><span class="p">,</span> <span class="n">vertices</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_particleOfFace</span><span class="p">[</span><span class="n">faces</span><span class="p">])</span>
+        <span class="n">isInTheBox</span> <span class="o">=</span> <span class="n">box</span><span class="o">.</span><span class="n">contains</span><span class="p">(</span><span class="n">coordinates</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_pointsOfFaces</span><span class="p">(</span><span class="n">faces</span><span class="p">)[</span><span class="n">isInTheBox</span><span class="p">],</span> <span class="n">coordinates</span><span class="p">[</span><span class="n">isInTheBox</span><span class="p">]</span></div>
 
 
 <div class="viewcode-block" id="ContactPointsOnParticleFaces.locatePoints">
@@ -503,7 +568,7 @@
             <span class="p">)</span>
         <span class="p">)</span>
 
-        <span class="bp">self</span><span class="o">.</span><span class="n">_originsOfLocated</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_coordinatesOfAllPoints</span><span class="p">()[</span><span class="n">points</span><span class="p">]</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">points</span><span class="p">)</span> <span class="k">else</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">0</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nDim</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_originsOfLocated</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_coordinatesOfPoints</span><span class="p">(</span><span class="n">points</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_interpolationMatrix</span> <span class="o">=</span> <span class="n">interpolationMatrixOfPoints</span><span class="p">(</span>
             <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_particles</span><span class="p">[</span><span class="n">particle</span><span class="p">]</span> <span class="k">for</span> <span class="n">particle</span> <span class="ow">in</span> <span class="n">particleOfPoint</span><span class="p">],</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_originsOfLocated</span><span class="p">,</span>
@@ -551,7 +616,7 @@
 <span class="sd">            The changes, of shape (nLocated, number of components of the field).</span>
 <span class="sd">        """</span>
 
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_interpolationMatrix</span> <span class="o">@</span> <span class="n">dU</span><span class="o">.</span><span class="n">reshape</span><span class="p">((</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">nComponents</span><span class="p">))</span></div>
+        <span class="k">return</span> <span class="n">interpolateToPoints</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_interpolationMatrix</span><span class="p">,</span> <span class="n">dU</span><span class="o">.</span><span class="n">reshape</span><span class="p">((</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">nComponents</span><span class="p">)))</span></div>
 
 
 <div class="viewcode-block" id="ContactPointsOnParticleFaces.valuesOfAFieldAtTheOriginsOfLocatedPoints">

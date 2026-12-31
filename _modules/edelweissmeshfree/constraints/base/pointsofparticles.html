@@ -141,10 +141,16 @@
     <span class="n">SpringGradientOnSharedNodes</span><span class="p">,</span>
     <span class="n">addBoundOfAbsoluteStiffnessOfSprings</span><span class="p">,</span>
 <span class="p">)</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.numerics.parallelizationutilities</span><span class="w"> </span><span class="kn">import</span> <span class="n">mapChunksInParallel</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.numerics.parallelizationutilities</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">forEachSliceInParallel</span><span class="p">,</span>
+    <span class="n">mapChunksInParallel</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.surfaces.entitybasedsurface</span><span class="w"> </span><span class="kn">import</span> <span class="n">EntityBasedSurface</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.particles.base.baseparticle</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseParticle</span>
+
+<span class="c1">#: The values of a field are interpolated to the points in slices of this many; fewer are interpolated by one thread.</span>
+<span class="n">POINTS_PER_SLICE</span> <span class="o">=</span> <span class="mi">4096</span>
 
 
 <div class="viewcode-block" id="pointsAtLocation">
@@ -213,29 +219,29 @@
 
 <div class="viewcode-block" id="locateTheNodesOfParticles">
 <a class="viewcode-back" href="../../../../documentation/constraints.html#edelweissmeshfree.constraints.base.pointsofparticles.locateTheNodesOfParticles">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">locateTheNodesOfParticles</span><span class="p">(</span><span class="n">kernelFunctionsOfParticles</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">list</span><span class="p">],</span> <span class="n">localIndexOfNode</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""Locate the nodes of the kernel functions of particles in the block of a constraint: a node not located yet is</span>
-<span class="sd">    added to ``localIndexOfNode`` at the next index, in the order in which the particles name their kernel functions;</span>
-<span class="sd">    a node shared by several particles is located once.</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">locateTheNodesOfParticles</span><span class="p">(</span><span class="n">kernelFunctionsOfParticles</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">list</span><span class="p">],</span> <span class="n">numberOfNode</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Number the nodes of the kernel functions of particles: a node without a number is added to ``numberOfNode`` with</span>
+<span class="sd">    the next one, in the order in which the particles name their kernel functions; a node shared by several particles</span>
+<span class="sd">    is numbered once.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
 <span class="sd">    kernelFunctionsOfParticles</span>
 <span class="sd">        The kernel functions of each particle.</span>
-<span class="sd">    localIndexOfNode</span>
-<span class="sd">        Where each node located so far sits in the block of the constraint; extended here. The keys, in their order,</span>
-<span class="sd">        are the nodes of the constraint.</span>
+<span class="sd">    numberOfNode</span>
+<span class="sd">        The number of each node so far, e.g. its place in the block of a constraint; extended here. The keys are in the</span>
+<span class="sd">        order of the numbers.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
 <span class="sd">    list[numpy.ndarray]</span>
-<span class="sd">        Per particle, where the nodes of its kernel functions sit in the block, in the order of its kernel functions.</span>
+<span class="sd">        Per particle, the numbers of the nodes of its kernel functions, in the order of its kernel functions.</span>
 <span class="sd">    """</span>
 
     <span class="c1"># indices also for a particle without kernel functions: an empty array without a type would be one of floats</span>
     <span class="k">return</span> <span class="p">[</span>
         <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span>
-            <span class="p">[</span><span class="n">localIndexOfNode</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">kernelFunction</span><span class="o">.</span><span class="n">node</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">localIndexOfNode</span><span class="p">))</span> <span class="k">for</span> <span class="n">kernelFunction</span> <span class="ow">in</span> <span class="n">kfs</span><span class="p">],</span>
+            <span class="p">[</span><span class="n">numberOfNode</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">kernelFunction</span><span class="o">.</span><span class="n">node</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">numberOfNode</span><span class="p">))</span> <span class="k">for</span> <span class="n">kernelFunction</span> <span class="ow">in</span> <span class="n">kfs</span><span class="p">],</span>
             <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">intp</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="k">for</span> <span class="n">kfs</span> <span class="ow">in</span> <span class="n">kernelFunctionsOfParticles</span>
@@ -292,7 +298,7 @@
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">scipy</span><span class="o">.</span><span class="n">sparse</span><span class="o">.</span><span class="n">csr_matrix</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The interpolation vectors of points of particles, as the rows of one matrix :math:`I_{pB}`: times values at the</span>
 <span class="sd">    nodes, it gives the values at the points; its transpose times forces on the points gives the forces on the nodes.</span>
-<span class="sd">    The vectors are evaluated in parallel.</span>
+<span class="sd">    The rows are evaluated in parallel, chunk by chunk of points.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
@@ -318,16 +324,58 @@
     <span class="k">if</span> <span class="ow">not</span> <span class="n">particlesOfPoints</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">scipy</span><span class="o">.</span><span class="n">sparse</span><span class="o">.</span><span class="n">csr_matrix</span><span class="p">((</span><span class="mi">0</span><span class="p">,</span> <span class="n">nNodes</span><span class="p">))</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">vectorsOfChunk</span><span class="p">(</span><span class="n">particlesWithPoints</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]:</span>
-        <span class="k">return</span> <span class="p">[</span><span class="n">interpolationVectorAtPointOf</span><span class="p">(</span><span class="n">particle</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span> <span class="k">for</span> <span class="n">particle</span><span class="p">,</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">particlesWithPoints</span><span class="p">]</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">rowsOfChunk</span><span class="p">(</span><span class="n">points</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]]:</span>
+        <span class="n">vectors</span> <span class="o">=</span> <span class="p">[</span><span class="n">interpolationVectorAtPointOf</span><span class="p">(</span><span class="n">particle</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span> <span class="k">for</span> <span class="n">particle</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">points</span><span class="p">]</span>
+        <span class="k">return</span> <span class="p">(</span>
+            <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(</span><span class="n">vectors</span><span class="p">),</span>
+            <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([</span><span class="n">localNodes</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">localNodes</span> <span class="ow">in</span> <span class="n">points</span><span class="p">]),</span>
+            <span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">vector</span><span class="p">)</span> <span class="k">for</span> <span class="n">vector</span> <span class="ow">in</span> <span class="n">vectors</span><span class="p">],</span>
+        <span class="p">)</span>
 
-    <span class="n">vectorsOfChunks</span> <span class="o">=</span> <span class="n">mapChunksInParallel</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">particlesOfPoints</span><span class="p">,</span> <span class="n">coordinates</span><span class="p">)),</span> <span class="n">vectorsOfChunk</span><span class="p">)</span>
-    <span class="n">vectors</span> <span class="o">=</span> <span class="p">[</span><span class="n">vector</span> <span class="k">for</span> <span class="n">ofChunk</span> <span class="ow">in</span> <span class="n">vectorsOfChunks</span> <span class="k">for</span> <span class="n">vector</span> <span class="ow">in</span> <span class="n">ofChunk</span><span class="p">]</span>
+    <span class="n">rowsOfChunks</span> <span class="o">=</span> <span class="n">mapChunksInParallel</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">particlesOfPoints</span><span class="p">,</span> <span class="n">coordinates</span><span class="p">,</span> <span class="n">localNodesOfPoints</span><span class="p">)),</span> <span class="n">rowsOfChunk</span><span class="p">)</span>
     <span class="c1"># compressed sparse rows: the values row by row, the column (the node) of each value, and where each row starts</span>
-    <span class="n">startsOfRows</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">cumsum</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="o">*</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">vector</span><span class="p">)</span> <span class="k">for</span> <span class="n">vector</span> <span class="ow">in</span> <span class="n">vectors</span><span class="p">)])</span>
-    <span class="k">return</span> <span class="n">scipy</span><span class="o">.</span><span class="n">sparse</span><span class="o">.</span><span class="n">csr_matrix</span><span class="p">(</span>
-        <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(</span><span class="n">vectors</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(</span><span class="n">localNodesOfPoints</span><span class="p">),</span> <span class="n">startsOfRows</span><span class="p">),</span> <span class="n">shape</span><span class="o">=</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">vectors</span><span class="p">),</span> <span class="n">nNodes</span><span class="p">)</span>
-    <span class="p">)</span></div>
+    <span class="n">values</span><span class="p">,</span> <span class="n">columns</span><span class="p">,</span> <span class="n">lengthsOfRows</span> <span class="o">=</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(</span><span class="n">ofChunks</span><span class="p">)</span> <span class="k">for</span> <span class="n">ofChunks</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="o">*</span><span class="n">rowsOfChunks</span><span class="p">))</span>
+    <span class="n">startsOfRows</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(([</span><span class="mi">0</span><span class="p">],</span> <span class="n">np</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">lengthsOfRows</span><span class="p">)))</span>
+    <span class="k">return</span> <span class="n">scipy</span><span class="o">.</span><span class="n">sparse</span><span class="o">.</span><span class="n">csr_matrix</span><span class="p">((</span><span class="n">values</span><span class="p">,</span> <span class="n">columns</span><span class="p">,</span> <span class="n">startsOfRows</span><span class="p">),</span> <span class="n">shape</span><span class="o">=</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">particlesOfPoints</span><span class="p">),</span> <span class="n">nNodes</span><span class="p">))</span></div>
+
+
+
+<div class="viewcode-block" id="interpolateToPoints">
+<a class="viewcode-back" href="../../../../documentation/constraints.html#edelweissmeshfree.constraints.base.pointsofparticles.interpolateToPoints">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">interpolateToPoints</span><span class="p">(</span><span class="n">interpolationMatrix</span><span class="p">:</span> <span class="n">scipy</span><span class="o">.</span><span class="n">sparse</span><span class="o">.</span><span class="n">csr_matrix</span><span class="p">,</span> <span class="n">valuesAtNodes</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The values of a field at points of particles, the product of their interpolation matrix</span>
+<span class="sd">    (:func:`interpolationMatrixOfPoints`) with the values at the nodes. SciPy multiplies on one thread; here, slices of</span>
+<span class="sd">    the points are multiplied in parallel. A point is a row of the matrix and does not depend on the others, so the</span>
+<span class="sd">    result is the one of the whole product.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    interpolationMatrix</span>
+<span class="sd">        The matrix, one row per point, one column per node.</span>
+<span class="sd">    valuesAtNodes</span>
+<span class="sd">        The values at the nodes, of shape (number of nodes, number of components).</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    numpy.ndarray</span>
+<span class="sd">        The values at the points, of shape (number of points, number of components).</span>
+<span class="sd">    """</span>
+
+    <span class="n">nPoints</span><span class="p">,</span> <span class="n">nNodes</span> <span class="o">=</span> <span class="n">interpolationMatrix</span><span class="o">.</span><span class="n">shape</span>
+    <span class="n">startsOfRows</span><span class="p">,</span> <span class="n">columns</span><span class="p">,</span> <span class="n">values</span> <span class="o">=</span> <span class="n">interpolationMatrix</span><span class="o">.</span><span class="n">indptr</span><span class="p">,</span> <span class="n">interpolationMatrix</span><span class="o">.</span><span class="n">indices</span><span class="p">,</span> <span class="n">interpolationMatrix</span><span class="o">.</span><span class="n">data</span>
+    <span class="n">valuesAtPoints</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">((</span><span class="n">nPoints</span><span class="p">,</span> <span class="n">valuesAtNodes</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">interpolateSlice</span><span class="p">(</span><span class="n">points</span><span class="p">:</span> <span class="nb">slice</span><span class="p">):</span>
+        <span class="c1"># the rows of these points as a matrix on the memory of the whole one: interpolationMatrix[points] would copy it</span>
+        <span class="n">first</span><span class="p">,</span> <span class="n">end</span> <span class="o">=</span> <span class="n">startsOfRows</span><span class="p">[</span><span class="n">points</span><span class="o">.</span><span class="n">start</span><span class="p">],</span> <span class="n">startsOfRows</span><span class="p">[</span><span class="n">points</span><span class="o">.</span><span class="n">stop</span><span class="p">]</span>
+        <span class="n">rows</span> <span class="o">=</span> <span class="n">scipy</span><span class="o">.</span><span class="n">sparse</span><span class="o">.</span><span class="n">csr_matrix</span><span class="p">(</span>
+            <span class="p">(</span><span class="n">values</span><span class="p">[</span><span class="n">first</span><span class="p">:</span><span class="n">end</span><span class="p">],</span> <span class="n">columns</span><span class="p">[</span><span class="n">first</span><span class="p">:</span><span class="n">end</span><span class="p">],</span> <span class="n">startsOfRows</span><span class="p">[</span><span class="n">points</span><span class="o">.</span><span class="n">start</span> <span class="p">:</span> <span class="n">points</span><span class="o">.</span><span class="n">stop</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">first</span><span class="p">),</span>
+            <span class="n">shape</span><span class="o">=</span><span class="p">(</span><span class="n">points</span><span class="o">.</span><span class="n">stop</span> <span class="o">-</span> <span class="n">points</span><span class="o">.</span><span class="n">start</span><span class="p">,</span> <span class="n">nNodes</span><span class="p">),</span>
+        <span class="p">)</span>
+        <span class="n">valuesAtPoints</span><span class="p">[</span><span class="n">points</span><span class="p">]</span> <span class="o">=</span> <span class="n">rows</span> <span class="o">@</span> <span class="n">valuesAtNodes</span>
+
+    <span class="n">forEachSliceInParallel</span><span class="p">(</span><span class="n">interpolateSlice</span><span class="p">,</span> <span class="n">nPoints</span><span class="p">,</span> <span class="n">POINTS_PER_SLICE</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">valuesAtPoints</span></div>
 
 
 
@@ -352,6 +400,14 @@
 <span class="sd">        The faces, if ``location`` is ``"face"``.</span>
 <span class="sd">    vertexIDs</span>
 <span class="sd">        The vertices, if ``location`` is ``"vertex"``.</span>
+
+<span class="sd">    Notes</span>
+<span class="sd">    -----</span>
+<span class="sd">    A node has a *label*, and two positions here. Its *number* is its position in the order in which the particles first</span>
+<span class="sd">    reached it. It never changes, so a particle whose kernel functions stay names its nodes once. Its *place in the</span>
+<span class="sd">    block* is its position in :attr:`nodes`, which are ordered by label; it changes when the block does.</span>
+<span class="sd">    :meth:`updateNodes` asks only the particles with other kernel functions for their nodes, and derives the block and</span>
+<span class="sd">    the places from the numbers.</span>
 <span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
@@ -374,10 +430,20 @@
         <span class="c1">#: The nodes of the kernel functions of all particles, ordered by their labels, as of the last</span>
         <span class="c1">#: :meth:`updateNodes`: the block of the constraint.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">nodes</span> <span class="o">=</span> <span class="p">[]</span>
-        <span class="c1">#: Per particle, its kernel functions as of the last :meth:`updateNodes`, and where their nodes sit in</span>
-        <span class="c1">#: :attr:`nodes`.</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_kernelFunctionsOfParticle</span> <span class="o">=</span> <span class="p">[]</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_localNodesOfParticle</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="c1">#: Per particle, its kernel functions as of the last :meth:`updateNodes`.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_kernelFunctionsOfParticle</span> <span class="o">=</span> <span class="p">[[]</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">particles</span><span class="p">]</span>
+        <span class="c1">#: The number of every node a particle has reached so far (see the class documentation).</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_numberOfNode</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="c1">#: The label of every number.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_labelOfNumber</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">int64</span><span class="p">)</span>
+        <span class="c1">#: Per particle, the numbers of the nodes of its kernel functions.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_numbersOfParticle</span> <span class="o">=</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">intp</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">particles</span><span class="p">]</span>
+        <span class="c1">#: The numbers of the nodes of the block, in the order of :attr:`nodes`.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_numbersOfTheBlock</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">intp</span><span class="p">)</span>
+        <span class="c1">#: The places in the block of the nodes of the kernel functions, particle after particle, and where each</span>
+        <span class="c1">#: particle starts, with the end of the last one.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_placesInTheBlock</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">intp</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_startOfParticle</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">particles</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
 
 <div class="viewcode-block" id="PointsOfParticles.coordinates">
 <a class="viewcode-back" href="../../../../documentation/constraints.html#edelweissmeshfree.constraints.base.pointsofparticles.PointsOfParticles.coordinates">[docs]</a>
@@ -403,8 +469,9 @@
 <div class="viewcode-block" id="PointsOfParticles.updateNodes">
 <a class="viewcode-back" href="../../../../documentation/constraints.html#edelweissmeshfree.constraints.base.pointsofparticles.PointsOfParticles.updateNodes">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">updateNodes</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Collect the nodes of the kernel functions of the particles, after the particles have moved. If all particles</span>
-<span class="sd">        still have the kernel functions of the last update, there is nothing to collect.</span>
+<span class="w">        </span><span class="sd">"""Collect the nodes of the kernel functions of the particles, after the particles have moved. Only the</span>
+<span class="sd">        particles that have other kernel functions than at the last update name their nodes again; if there are none,</span>
+<span class="sd">        there is nothing to collect.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
@@ -413,20 +480,45 @@
 <span class="sd">        """</span>
 
         <span class="n">kernelFunctionsOfParticle</span> <span class="o">=</span> <span class="p">[</span><span class="n">particle</span><span class="o">.</span><span class="n">kernelFunctions</span> <span class="k">for</span> <span class="n">particle</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">particles</span><span class="p">]</span>
-        <span class="k">if</span> <span class="n">kernelFunctionsOfParticle</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">_kernelFunctionsOfParticle</span><span class="p">:</span>
-            <span class="k">return</span> <span class="kc">False</span>
+        <span class="n">changedParticles</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="n">i</span>
+            <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="p">(</span><span class="n">now</span><span class="p">,</span> <span class="n">before</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">kernelFunctionsOfParticle</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_kernelFunctionsOfParticle</span><span class="p">))</span>
+            <span class="k">if</span> <span class="n">now</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">before</span> <span class="ow">and</span> <span class="n">now</span> <span class="o">!=</span> <span class="n">before</span>
+        <span class="p">]</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_kernelFunctionsOfParticle</span> <span class="o">=</span> <span class="n">kernelFunctionsOfParticle</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">changedParticles</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">False</span>
 
-        <span class="c1"># Ordered by label, the nodes, and with them the numbering of the model, do not depend on the order of the</span>
-        <span class="c1"># particles.</span>
-        <span class="n">reachedNodes</span> <span class="o">=</span> <span class="p">{</span><span class="n">kernelFunction</span><span class="o">.</span><span class="n">node</span> <span class="k">for</span> <span class="n">kfs</span> <span class="ow">in</span> <span class="n">kernelFunctionsOfParticle</span> <span class="k">for</span> <span class="n">kernelFunction</span> <span class="ow">in</span> <span class="n">kfs</span><span class="p">}</span>
-        <span class="n">nodes</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">reachedNodes</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">node</span><span class="p">:</span> <span class="n">node</span><span class="o">.</span><span class="n">label</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_localNodesOfParticle</span> <span class="o">=</span> <span class="n">locateTheNodesOfParticles</span><span class="p">(</span>
-            <span class="n">kernelFunctionsOfParticle</span><span class="p">,</span> <span class="p">{</span><span class="n">node</span><span class="p">:</span> <span class="n">index</span> <span class="k">for</span> <span class="n">index</span><span class="p">,</span> <span class="n">node</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">nodes</span><span class="p">)}</span>
+        <span class="n">numbersOfChanged</span> <span class="o">=</span> <span class="n">locateTheNodesOfParticles</span><span class="p">(</span>
+            <span class="p">[</span><span class="n">kernelFunctionsOfParticle</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">changedParticles</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">_numberOfNode</span>
         <span class="p">)</span>
-        <span class="n">haveChanged</span> <span class="o">=</span> <span class="n">nodes</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">nodes</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">nodes</span> <span class="o">=</span> <span class="n">nodes</span>
-        <span class="k">return</span> <span class="n">haveChanged</span></div>
+        <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">numbers</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">changedParticles</span><span class="p">,</span> <span class="n">numbersOfChanged</span><span class="p">):</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_numbersOfParticle</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">numbers</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_numberOfNode</span><span class="p">)</span> <span class="o">&gt;</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_labelOfNumber</span><span class="p">):</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_labelOfNumber</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">node</span><span class="o">.</span><span class="n">label</span> <span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_numberOfNode</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">int64</span><span class="p">)</span>
+
+        <span class="c1"># The block: the nodes that a particle reaches now. Ordered by label, the nodes, and with them the numbering of</span>
+        <span class="c1"># the model, do not depend on the order of the particles.</span>
+        <span class="n">numbers</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_numbersOfParticle</span><span class="p">)</span>
+        <span class="n">isInTheBlock</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_numberOfNode</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span><span class="p">)</span>
+        <span class="n">isInTheBlock</span><span class="p">[</span><span class="n">numbers</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
+        <span class="n">numbersOfTheBlock</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">isInTheBlock</span><span class="p">)</span>
+        <span class="n">numbersOfTheBlock</span> <span class="o">=</span> <span class="n">numbersOfTheBlock</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">argsort</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_labelOfNumber</span><span class="p">[</span><span class="n">numbersOfTheBlock</span><span class="p">])]</span>
+
+        <span class="n">placeOfNumber</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_numberOfNode</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">intp</span><span class="p">)</span>
+        <span class="n">placeOfNumber</span><span class="p">[</span><span class="n">numbersOfTheBlock</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">numbersOfTheBlock</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_placesInTheBlock</span> <span class="o">=</span> <span class="n">placeOfNumber</span><span class="p">[</span><span class="n">numbers</span><span class="p">]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_startOfParticle</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="mi">0</span><span class="p">,</span>
+            <span class="o">*</span><span class="n">np</span><span class="o">.</span><span class="n">cumsum</span><span class="p">([</span><span class="nb">len</span><span class="p">(</span><span class="n">ofParticle</span><span class="p">)</span> <span class="k">for</span> <span class="n">ofParticle</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_numbersOfParticle</span><span class="p">])</span><span class="o">.</span><span class="n">tolist</span><span class="p">(),</span>
+        <span class="p">]</span>
+
+        <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">array_equal</span><span class="p">(</span><span class="n">numbersOfTheBlock</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_numbersOfTheBlock</span><span class="p">):</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_numbersOfTheBlock</span> <span class="o">=</span> <span class="n">numbersOfTheBlock</span>
+        <span class="n">nodes</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_numberOfNode</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">nodes</span> <span class="o">=</span> <span class="p">[</span><span class="n">nodes</span><span class="p">[</span><span class="n">number</span><span class="p">]</span> <span class="k">for</span> <span class="n">number</span> <span class="ow">in</span> <span class="n">numbersOfTheBlock</span><span class="p">]</span>
+        <span class="k">return</span> <span class="kc">True</span></div>
 
 
 <div class="viewcode-block" id="PointsOfParticles.interpolationMatrix">
@@ -454,11 +546,12 @@
 <span class="sd">            The matrix, one row per index, one column per node of :attr:`nodes`.</span>
 <span class="sd">        """</span>
 
-        <span class="n">particleOfPoint</span> <span class="o">=</span> <span class="p">[</span><span class="n">index</span> <span class="o">//</span> <span class="bp">self</span><span class="o">.</span><span class="n">nPointsPerParticle</span> <span class="k">for</span> <span class="n">index</span> <span class="ow">in</span> <span class="n">pointIndices</span><span class="p">]</span>
+        <span class="n">particleOfPoint</span> <span class="o">=</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">pointIndices</span><span class="p">)</span> <span class="o">//</span> <span class="bp">self</span><span class="o">.</span><span class="n">nPointsPerParticle</span><span class="p">)</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
+        <span class="n">start</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_startOfParticle</span>
         <span class="k">return</span> <span class="n">interpolationMatrixOfPoints</span><span class="p">(</span>
             <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">particles</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">particleOfPoint</span><span class="p">],</span>
             <span class="n">coordinates</span><span class="p">[</span><span class="n">pointIndices</span><span class="p">],</span>
-            <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_localNodesOfParticle</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">particleOfPoint</span><span class="p">],</span>
+            <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_placesInTheBlock</span><span class="p">[</span><span class="n">start</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="p">:</span> <span class="n">start</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">particleOfPoint</span><span class="p">],</span>
             <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">nodes</span><span class="p">),</span>
             <span class="n">interpolationVectorAtPointOf</span><span class="p">,</span>
         <span class="p">)</span></div>

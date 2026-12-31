@@ -244,9 +244,9 @@ constant per field, and the Cauchy-Schwarz bound of the particles’ rows. With 
 every estimate takes one more step of the power iteration towards the Perron vector of that absolute value, which
 tightens it for both alike (<code class="docutils literal notranslate"><span class="pre">models/test/criticaltimestepofparticles_test.py</span></code>).</p>
 <p>The penalty springs of contact and ties add their row sums to the estimate where they act, with the areas of their
-rings, as for the axisymmetric elements. Where a penalty constraint of the discrete system acts on the displacement of
-the particles – a contact or a tie on their faces –, the weights of that field stay constant per field, so that the
-rows of the springs add as they are: the carried weights then tighten the estimate of the other fields only.</p>
+rings, as for the axisymmetric elements. With carried weights, the rows of the springs are taken with the weights of
+the estimate, so the weights are carried on the displacement of the particles as well where a contact or a tie on their
+faces acts on it.</p>
 </section>
 <section id="examples">
 <h2>Examples<a class="headerlink" href="#examples" title="Link to this heading"></a></h2>

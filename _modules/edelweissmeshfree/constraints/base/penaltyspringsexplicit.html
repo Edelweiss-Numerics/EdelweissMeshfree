@@ -130,6 +130,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.constraints.base.pointsofparticles</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">PointsOfParticles</span><span class="p">,</span>
     <span class="n">SpringsOnPoints</span><span class="p">,</span>
+    <span class="n">interpolateToPoints</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissmeshfree.particles.base.baseparticle</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">BaseParticle</span><span class="p">,</span>
@@ -394,7 +395,7 @@
         <span class="n">gradients</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_gradientsOfTheGaps</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_pointsWithinReach</span><span class="p">)</span>
 
         <span class="k">def</span><span class="w"> </span><span class="nf">gapsAt</span><span class="p">(</span><span class="n">U</span><span class="p">,</span> <span class="n">dU</span><span class="p">,</span> <span class="n">timeStep</span><span class="p">):</span>
-            <span class="n">motion</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_interpolationMatrix</span> <span class="o">@</span> <span class="n">np</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="n">dU</span><span class="p">,</span> <span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span><span class="p">))</span>
+            <span class="n">motion</span> <span class="o">=</span> <span class="n">interpolateToPoints</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_interpolationMatrix</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="n">dU</span><span class="p">,</span> <span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fieldSize</span><span class="p">)))</span>
             <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_gapsOfPoints</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_pointsWithinReach</span><span class="p">,</span> <span class="n">timeStep</span><span class="p">)</span> <span class="o">+</span> <span class="n">rowDot</span><span class="p">(</span><span class="n">gradients</span><span class="p">,</span> <span class="n">motion</span><span class="p">)</span>
 
         <span class="c1"># the gaps are measured from the positions now, so the solution and the increment to start from are zero</span>

@@ -443,8 +443,9 @@ disables neighbour list reuse, so that every increment performs a full search.</
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissmeshfree.particlemanagers.kdbinorganizedparticlemanager.KDBinOrganizedParticleManager._kernelsOfChunkAtLastSearch">
 <span class="sig-name descname"><span class="pre">_kernelsOfChunkAtLastSearch</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">first</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">last</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/particlemanagers/kdbinorganizedparticlemanager.html#KDBinOrganizedParticleManager._kernelsOfChunkAtLastSearch"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.particlemanagers.kdbinorganizedparticlemanager.KDBinOrganizedParticleManager._kernelsOfChunkAtLastSearch" title="Link to this definition"></a></dt>
-<dd><p>The record of the last search for the particles <code class="docutils literal notranslate"><span class="pre">first</span></code> to <code class="docutils literal notranslate"><span class="pre">last</span></code> (exclusive), with the offsets of the
-chunk: they start at 0.</p>
+<dd><p>What the last search found for the particles <code class="docutils literal notranslate"><span class="pre">first</span></code> to <code class="docutils literal notranslate"><span class="pre">last</span></code> (exclusive). A chunk the last search did
+not have – before the first search, or if the number of threads changed, and with it the chunks – has an empty
+record: its particles are assigned their kernel functions anew.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -453,11 +454,10 @@ chunk: they start at 0.</p>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p><code class="docutils literal notranslate"><span class="pre">firstKernelAtLastSearch</span></code> and <code class="docutils literal notranslate"><span class="pre">kernelsAtLastSearch</span></code>: the kernel functions of particle <code class="docutils literal notranslate"><span class="pre">first</span> <span class="pre">+</span> <span class="pre">i</span></code> at
-the last search were <code class="docutils literal notranslate"><span class="pre">kernelsAtLastSearch[firstKernelAtLastSearch[i]</span> <span class="pre">:</span> <span class="pre">firstKernelAtLastSearch[i</span> <span class="pre">+</span> <span class="pre">1]]</span></code>.</p>
+<dd class="field-even"><p>The record of the chunk.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>tuple[NDArray[np.intp], NDArray[np.intp]]</p>
+<dd class="field-odd"><p><a class="reference internal" href="#edelweissmeshfree.particlemanagers.kdbinorganizedparticlemanager._KernelFunctionsOfAChunk" title="edelweissmeshfree.particlemanagers.kdbinorganizedparticlemanager._KernelFunctionsOfAChunk">_KernelFunctionsOfAChunk</a></p>
 </dd>
 </dl>
 </dd></dl>
@@ -577,8 +577,9 @@ necessary is merely slower, never wrong.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="edelweissmeshfree.particlemanagers.kdbinorganizedparticlemanager._KernelFunctionsOfAChunk">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.particlemanagers.kdbinorganizedparticlemanager.</span></span><span class="sig-name descname"><span class="pre">_KernelFunctionsOfAChunk</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">firstKernelOfParticle</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kernelsOfParticles</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">particlesWithChangedKernelFunctions</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/particlemanagers/kdbinorganizedparticlemanager.html#_KernelFunctionsOfAChunk"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.particlemanagers.kdbinorganizedparticlemanager._KernelFunctionsOfAChunk" title="Link to this definition"></a></dt>
-<dd><p>What the search found for a chunk of consecutive particles. The offsets are those of the chunk: they start at
-0.</p>
+<dd><p>What the search found for a chunk of consecutive particles: the kernel functions of its i-th particle are
+<code class="docutils literal notranslate"><span class="pre">kernelsOfParticles[firstKernelOfParticle[i]</span> <span class="pre">:</span> <span class="pre">firstKernelOfParticle[i</span> <span class="pre">+</span> <span class="pre">1]]</span></code>, positions in the order of the
+labels. The offsets start at 0 in every chunk.</p>
 <p class="rubric">Methods</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>

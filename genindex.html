@@ -193,10 +193,12 @@
       </ul></li>
       <li><a href="documentation/constraints.html#edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet._initialCoordinates">_initialCoordinates (edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet attribute)</a>
 </li>
-      <li><a href="documentation/constraints.html#edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfParticlesExplicit._interpolationMatrix">_interpolationMatrix (edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfParticlesExplicit attribute)</a>
+      <li><a href="documentation/particles.html#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper._initializeStateVarsTemp">_initializeStateVarsTemp() (edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper method)</a>
 </li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="documentation/constraints.html#edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfParticlesExplicit._interpolationMatrix">_interpolationMatrix (edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfParticlesExplicit attribute)</a>
+</li>
       <li><a href="documentation/particle_managers.html#edelweissmeshfree.particlemanagers.oldkdbinorganizedparticlemanager._KDBinOrganizer">_KDBinOrganizer (class in edelweissmeshfree.particlemanagers.oldkdbinorganizedparticlemanager)</a>
 </li>
       <li><a href="documentation/particle_managers.html#edelweissmeshfree.particlemanagers.kdbinorganizedparticlemanager._keepKernelsWhoseSupportHoldsAPoint">_keepKernelsWhoseSupportHoldsAPoint() (in module edelweissmeshfree.particlemanagers.kdbinorganizedparticlemanager)</a>
@@ -385,7 +387,7 @@
         <li><a href="documentation/step_actions.html#edelweissmeshfree.stepactions.base.particledistributedloadbase.ParticleDistributedLoadBase.assembleLoad">(edelweissmeshfree.stepactions.base.particledistributedloadbase.ParticleDistributedLoadBase method)</a>
 </li>
       </ul></li>
-      <li><a href="documentation/models.html#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia">assembleLumpedDampingOfEntitiesWithOwnInertia() (edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem method)</a>
+      <li><a href="documentation/models.html#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia">assembleLumpedMassAndDampingOfEntitiesWithOwnInertia() (edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem method)</a>
 </li>
       <li><a href="documentation/models.html#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia">assembleLumpedMassOfEntitiesWithOwnInertia() (edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem method)</a>
 </li>
@@ -756,6 +758,8 @@
       <li><a href="documentation/models.html#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia">criticalTimeStepOfEntitiesWithOwnInertia() (edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem method)</a>
 </li>
       <li><a href="documentation/constraints.html#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.currentPointCoordinates">currentPointCoordinates() (edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces method)</a>
+</li>
+      <li><a href="documentation/constraints.html#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.currentPointsWithin">currentPointsWithin() (edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces method)</a>
 </li>
   </ul></td>
 </tr></table>
@@ -1752,8 +1756,6 @@
         <li><a href="documentation/step_actions.html#edelweissmeshfree.stepactions.particleindirectcontrol.IndirectControl.identification">(edelweissmeshfree.stepactions.particleindirectcontrol.IndirectControl attribute)</a>
 </li>
       </ul></li>
-      <li><a href="documentation/models.html#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.imagesOfTheWeights">imagesOfTheWeights() (edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix method)</a>
-</li>
       <li><a href="documentation/models.html#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.includesADampingOfTheInternalForce">includesADampingOfTheInternalForce (edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix property)</a>
 </li>
       <li><a href="documentation/models.html#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.incrementalNodes">incrementalNodes (edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem attribute)</a>
@@ -1782,14 +1784,16 @@
         <li><a href="documentation/cells.html#edelweissmeshfree.cells.pythoncell.cell.PythonCell.interpolateFieldsToMaterialPoints">(edelweissmeshfree.cells.pythoncell.cell.PythonCell method)</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="documentation/cells.html#edelweissmeshfree.cells.base.cell.CellBase.interpolateSolutionContributionToMaterialPoints">interpolateSolutionContributionToMaterialPoints() (edelweissmeshfree.cells.base.cell.CellBase method)</a>
 
       <ul>
         <li><a href="documentation/cells.html#edelweissmeshfree.cells.pythoncell.cell.PythonCell.interpolateSolutionContributionToMaterialPoints">(edelweissmeshfree.cells.pythoncell.cell.PythonCell method)</a>
 </li>
       </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="documentation/constraints.html#edelweissmeshfree.constraints.base.pointsofparticles.interpolateToPoints">interpolateToPoints() (in module edelweissmeshfree.constraints.base.pointsofparticles)</a>
+</li>
       <li><a href="documentation/constraints.html#edelweissmeshfree.constraints.base.mpmconstraintbase.MPMConstraintBase.interpolationLinearizedAboutCenter">interpolationLinearizedAboutCenter (edelweissmeshfree.constraints.base.mpmconstraintbase.MPMConstraintBase attribute)</a>
 </li>
       <li><a href="documentation/constraints.html#edelweissmeshfree.constraints.base.pointsofparticles.PointsOfParticles.interpolationMatrix">interpolationMatrix() (edelweissmeshfree.constraints.base.pointsofparticles.PointsOfParticles method)</a>
@@ -2377,8 +2381,6 @@
 </li>
       <li><a href="documentation/constraints.html#edelweissmeshfree.constraints.particlepenaltyweakdirichtlet.ParticlePenaltyWeakDirichlet">ParticlePenaltyWeakDirichlet (class in edelweissmeshfree.constraints.particlepenaltyweakdirichtlet)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="documentation/models.html#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.particles">particles (edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem property)</a>
 
       <ul>
@@ -2389,6 +2391,8 @@
         <li><a href="documentation/step_actions.html#edelweissmeshfree.stepactions.particledistributedload.ParticleDistributedLoad.particles">(edelweissmeshfree.stepactions.particledistributedload.ParticleDistributedLoad property)</a>
 </li>
       </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="documentation/sets.html#edelweissmeshfree.sets.particleset.ParticleSet">ParticleSet (class in edelweissmeshfree.sets.particleset)</a>
 </li>
       <li><a href="documentation/models.html#edelweissmeshfree.models.mpmmodel.MPMModel.particleSets">particleSets (edelweissmeshfree.models.mpmmodel.MPMModel attribute)</a>
@@ -2413,6 +2417,8 @@
 </li>
       <li><a href="documentation/constraints.html#edelweissmeshfree.constraints.penaltyweakdirichlet.PenaltyWeakDirichlet">PenaltyWeakDirichlet (class in edelweissmeshfree.constraints.penaltyweakdirichlet)</a>
 </li>
+      <li><a href="documentation/constraints.html#edelweissmeshfree.constraints.base.pointsofparticles.POINTS_PER_SLICE">POINTS_PER_SLICE (in module edelweissmeshfree.constraints.base.pointsofparticles)</a>
+</li>
       <li><a href="documentation/constraints.html#edelweissmeshfree.constraints.base.pointsofparticles.pointsAtLocation">pointsAtLocation() (in module edelweissmeshfree.constraints.base.pointsofparticles)</a>
 </li>
       <li><a href="documentation/constraints.html#edelweissmeshfree.constraints.base.pointsofparticles.PointsOfParticles">PointsOfParticles (class in edelweissmeshfree.constraints.base.pointsofparticles)</a>
@@ -2431,6 +2437,8 @@
         <li><a href="documentation/models.html#edelweissmeshfree.models.mpmmodel.MPMModel.prepareYourself">(edelweissmeshfree.models.mpmmodel.MPMModel method)</a>
 </li>
         <li><a href="documentation/particles.html#edelweissmeshfree.particles.base.baseparticle.BaseParticle.prepareYourself">(edelweissmeshfree.particles.base.baseparticle.BaseParticle method)</a>
+</li>
+        <li><a href="documentation/particles.html#edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper.prepareYourself">(edelweissmeshfree.particles.marmot.marmotparticlewrapper.MarmotParticleWrapper method)</a>
 </li>
       </ul></li>
       <li><a href="documentation/particles.html#edelweissmeshfree.particles.base.baseparticle.BaseParticle.propertyNames">propertyNames (edelweissmeshfree.particles.base.baseparticle.BaseParticle property)</a>
@@ -2787,10 +2795,14 @@
 <h2 id="W">W</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
-      <li><a href="documentation/numeric_tools.html#edelweissmeshfree.numerics.doflocations.MPMDofLocations.withNewLocationsOf">withNewLocationsOf() (edelweissmeshfree.numerics.doflocations.MPMDofLocations method)</a>
+      <li><a href="documentation/models.html#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.weightsForTheNextEstimate">weightsForTheNextEstimate() (edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix method)</a>
+</li>
+      <li><a href="documentation/models.html#edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix.weightsOfTheRows">weightsOfTheRows (edelweissmeshfree.models.mpmdiscretesystem.CriticalTimeStepEstimateFromTheFieldMatrix property)</a>
 </li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="documentation/numeric_tools.html#edelweissmeshfree.numerics.doflocations.MPMDofLocations.withNewLocationsOf">withNewLocationsOf() (edelweissmeshfree.numerics.doflocations.MPMDofLocations method)</a>
+</li>
       <li><a href="documentation/models.html#edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem.writeEntryOfNodeField">writeEntryOfNodeField() (edelweissmeshfree.models.mpmdiscretesystem.MPMDiscreteSystem method)</a>
 </li>
       <li><a href="documentation/models.html#edelweissmeshfree.models.mpmmodel.MPMModel.writeRestart">writeRestart() (edelweissmeshfree.models.mpmmodel.MPMModel method)</a>

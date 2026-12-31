@@ -78,10 +78,12 @@
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.mpmexplicitconstraintbase.MPMExplicitConstraintBase"><code class="docutils literal notranslate"><span class="pre">MPMExplicitConstraintBase</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.PointsOfParticles"><code class="docutils literal notranslate"><span class="pre">PointsOfParticles</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.SpringsOnPoints"><code class="docutils literal notranslate"><span class="pre">SpringsOnPoints</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.interpolateToPoints"><code class="docutils literal notranslate"><span class="pre">interpolateToPoints()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.interpolationMatrixOfPoints"><code class="docutils literal notranslate"><span class="pre">interpolationMatrixOfPoints()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.locateTheNodesOfParticles"><code class="docutils literal notranslate"><span class="pre">locateTheNodesOfParticles()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.particlesPerLocation"><code class="docutils literal notranslate"><span class="pre">particlesPerLocation()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.pointsAtLocation"><code class="docutils literal notranslate"><span class="pre">pointsAtLocation()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.POINTS_PER_SLICE"><code class="docutils literal notranslate"><span class="pre">POINTS_PER_SLICE</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.movingcartesianboundary.MovingCartesianBoundary"><code class="docutils literal notranslate"><span class="pre">MovingCartesianBoundary</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.penaltyspringsexplicit.PenaltySpringsOnPointsOfParticlesExplicit"><code class="docutils literal notranslate"><span class="pre">PenaltySpringsOnPointsOfParticlesExplicit</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissmeshfree.constraints.base.penaltyspringsexplicit.GRADIENT_WITHOUT_DIRECTION"><code class="docutils literal notranslate"><span class="pre">GRADIENT_WITHOUT_DIRECTION</span></code></a></li>
@@ -730,6 +732,14 @@ number of points, and the points of a particle are consecutive rows.</p>
 </ul>
 </dd>
 </dl>
+<div class="admonition-notes admonition">
+<p class="admonition-title">Notes</p>
+<p>A node has a <em>label</em>, and two positions here. Its <em>number</em> is its position in the order in which the particles first
+reached it. It never changes, so a particle whose kernel functions stay names its nodes once. Its <em>place in the
+block</em> is its position in <a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.PointsOfParticles.nodes" title="edelweissmeshfree.constraints.base.pointsofparticles.PointsOfParticles.nodes"><code class="xref py py-attr docutils literal notranslate"><span class="pre">nodes</span></code></a>, which are ordered by label; it changes when the block does.
+<a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.PointsOfParticles.updateNodes" title="edelweissmeshfree.constraints.base.pointsofparticles.PointsOfParticles.updateNodes"><code class="xref py py-meth docutils literal notranslate"><span class="pre">updateNodes()</span></code></a> asks only the particles with other kernel functions for their nodes, and derives the block and
+the places from the numbers.</p>
+</div>
 <p class="rubric">Methods</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
@@ -782,8 +792,9 @@ number of points, and the points of a particle are consecutive rows.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissmeshfree.constraints.base.pointsofparticles.PointsOfParticles.updateNodes">
 <span class="sig-name descname"><span class="pre">updateNodes</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/base/pointsofparticles.html#PointsOfParticles.updateNodes"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.base.pointsofparticles.PointsOfParticles.updateNodes" title="Link to this definition"></a></dt>
-<dd><p>Collect the nodes of the kernel functions of the particles, after the particles have moved. If all particles
-still have the kernel functions of the last update, there is nothing to collect.</p>
+<dd><p>Collect the nodes of the kernel functions of the particles, after the particles have moved. Only the
+particles that have other kernel functions than at the last update name their nodes again; if there are none,
+there is nothing to collect.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
 <dd class="field-odd"><p>True if the nodes changed.</p>
@@ -912,11 +923,34 @@ the weights <span class="math notranslate nohighlight">\(w_{Cj}\)</span> of the 
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="edelweissmeshfree.constraints.base.pointsofparticles.interpolateToPoints">
+<span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.constraints.base.pointsofparticles.</span></span><span class="sig-name descname"><span class="pre">interpolateToPoints</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">interpolationMatrix</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">valuesAtNodes</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/base/pointsofparticles.html#interpolateToPoints"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.base.pointsofparticles.interpolateToPoints" title="Link to this definition"></a></dt>
+<dd><p>The values of a field at points of particles, the product of their interpolation matrix
+(<a class="reference internal" href="#edelweissmeshfree.constraints.base.pointsofparticles.interpolationMatrixOfPoints" title="edelweissmeshfree.constraints.base.pointsofparticles.interpolationMatrixOfPoints"><code class="xref py py-func docutils literal notranslate"><span class="pre">interpolationMatrixOfPoints()</span></code></a>) with the values at the nodes. SciPy multiplies on one thread; here, slices of
+the points are multiplied in parallel. A point is a row of the matrix and does not depend on the others, so the
+result is the one of the whole product.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>interpolationMatrix</strong> (<em>csr_matrix</em>) – The matrix, one row per point, one column per node.</p></li>
+<li><p><strong>valuesAtNodes</strong> (<em>ndarray</em>) – The values at the nodes, of shape (number of nodes, number of components).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The values at the points, of shape (number of points, number of components).</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="edelweissmeshfree.constraints.base.pointsofparticles.interpolationMatrixOfPoints">
 <span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.constraints.base.pointsofparticles.</span></span><span class="sig-name descname"><span class="pre">interpolationMatrixOfPoints</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">particlesOfPoints</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">coordinates</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">localNodesOfPoints</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nNodes</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">interpolationVectorAtPointOf</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/base/pointsofparticles.html#interpolationMatrixOfPoints"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.base.pointsofparticles.interpolationMatrixOfPoints" title="Link to this definition"></a></dt>
 <dd><p>The interpolation vectors of points of particles, as the rows of one matrix <span class="math notranslate nohighlight">\(I_{pB}\)</span>: times values at the
 nodes, it gives the values at the points; its transpose times forces on the points gives the forces on the nodes.
-The vectors are evaluated in parallel.</p>
+The rows are evaluated in parallel, chunk by chunk of points.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -940,20 +974,20 @@ The vectors are evaluated in parallel.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="edelweissmeshfree.constraints.base.pointsofparticles.locateTheNodesOfParticles">
-<span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.constraints.base.pointsofparticles.</span></span><span class="sig-name descname"><span class="pre">locateTheNodesOfParticles</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">kernelFunctionsOfParticles</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">localIndexOfNode</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/base/pointsofparticles.html#locateTheNodesOfParticles"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.base.pointsofparticles.locateTheNodesOfParticles" title="Link to this definition"></a></dt>
-<dd><p>Locate the nodes of the kernel functions of particles in the block of a constraint: a node not located yet is
-added to <code class="docutils literal notranslate"><span class="pre">localIndexOfNode</span></code> at the next index, in the order in which the particles name their kernel functions;
-a node shared by several particles is located once.</p>
+<span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.constraints.base.pointsofparticles.</span></span><span class="sig-name descname"><span class="pre">locateTheNodesOfParticles</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">kernelFunctionsOfParticles</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">numberOfNode</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/base/pointsofparticles.html#locateTheNodesOfParticles"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.base.pointsofparticles.locateTheNodesOfParticles" title="Link to this definition"></a></dt>
+<dd><p>Number the nodes of the kernel functions of particles: a node without a number is added to <code class="docutils literal notranslate"><span class="pre">numberOfNode</span></code> with
+the next one, in the order in which the particles name their kernel functions; a node shared by several particles
+is numbered once.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>kernelFunctionsOfParticles</strong> (<em>Iterable</em><em>[</em><em>list</em><em>]</em>) – The kernel functions of each particle.</p></li>
-<li><p><strong>localIndexOfNode</strong> (<em>dict</em>) – Where each node located so far sits in the block of the constraint; extended here. The keys, in their order,
-are the nodes of the constraint.</p></li>
+<li><p><strong>numberOfNode</strong> (<em>dict</em>) – The number of each node so far, e.g. its place in the block of a constraint; extended here. The keys are in the
+order of the numbers.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>Per particle, where the nodes of its kernel functions sit in the block, in the order of its kernel functions.</p>
+<dd class="field-even"><p>Per particle, the numbers of the nodes of its kernel functions, in the order of its kernel functions.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>list[numpy.ndarray]</p>
@@ -1010,6 +1044,12 @@ coordinates the particle holds, which move with it.</p>
 <dd class="field-even"><p><strong>ValueError</strong> – If <code class="docutils literal notranslate"><span class="pre">location</span></code> is none of the three, or if its points are not named by at least one valid ID.</p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="edelweissmeshfree.constraints.base.pointsofparticles.POINTS_PER_SLICE">
+<span class="sig-prename descclassname"><span class="pre">edelweissmeshfree.constraints.base.pointsofparticles.</span></span><span class="sig-name descname"><span class="pre">POINTS_PER_SLICE</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">4096</span></span><a class="headerlink" href="#edelweissmeshfree.constraints.base.pointsofparticles.POINTS_PER_SLICE" title="Link to this definition"></a></dt>
+<dd><p>The values of a field are interpolated to the points in slices of this many; fewer are interpolated by one thread.</p>
 </dd></dl>
 
 <p id="module-edelweissmeshfree.constraints.base.movingcartesianboundary">Where a plane boundary that moves along its normal is at a time, written once for all constraints with such a
@@ -5279,9 +5319,8 @@ value and the gradient at its center that the particle keeps in its state (<code
 The tests (<code class="docutils literal notranslate"><span class="pre">constraints/test/particlefacetiefield_test.py</span></code>): a linear field crosses the tie with no force, from the
 increment at the nodes and, once accepted, from the particles’ state, which equals what the increment added up to; a
 uniform jump gives equal and opposite fluxes; the tangent; and the critical time step of the field with the tie’s rows,
-first and second order, below the exact eigenvalue. The tie of the field acts on the nonlocal field of the particles,
-so under <code class="docutils literal notranslate"><span class="pre">carry-critical-time-step-weights</span></code> the particles keep their weights constant on that field, as on the
-displacement.</p>
+first and second order, below the exact eigenvalue. Under <code class="docutils literal notranslate"><span class="pre">carry-critical-time-step-weights</span></code> the rows of the tie of
+the field are taken with the weights of the particles’ estimate, as those of the displacement.</p>
 </section>
 <section id="contact-of-particles-with-a-rigid-body">
 <h2>Contact of particles with a rigid body<a class="headerlink" href="#contact-of-particles-with-a-rigid-body" title="Link to this heading"></a></h2>
@@ -5296,10 +5335,10 @@ particle with <span class="math notranslate nohighlight">\(\mathbf{G}\)</span>, 
 point with the force and its moment. Points farther than the search distance from the rigid surface take no part
 until they approach. Its tests are <code class="docutils literal notranslate"><span class="pre">edelweissmeshfree/constraints/test/particlefacerigidcontact_test.py</span></code> (the force
 and the moment of a pressed face, action = reaction, the tangent by central differences against a moved and rotated
-body, a particle that approaches), on stand-ins of particles with given vertices and interpolation vectors, not on
-Marmot particles. The particle constraints for analytical surfaces above
-(<code class="docutils literal notranslate"><span class="pre">ParticlePenaltyRigidBodyContact</span></code>, with an implicit function) remain the way to describe a boundary by a formula
-rather than by a mesh.</p>
+body, a particle that approaches, the points near the body and where the located points are, compared with those of all
+points), on stand-ins of particles with given vertices and interpolation vectors, not on Marmot particles. The particle
+constraints for analytical surfaces above (<code class="docutils literal notranslate"><span class="pre">ParticlePenaltyRigidBodyContact</span></code>, with an implicit function) remain the
+way to describe a boundary by a formula rather than by a mesh.</p>
 <p id="module-edelweissmeshfree.constraints.base.contactpointsonparticlefaces">The contact points of particles: quadrature points on the faces of particles at the boundary of a body, for the
 contact constraints of EdelweissFE, which pair them with a master surface of finite element faces
 (<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/model/constraints.html#module-edelweissfe.constraints.surfacetodeformablesurfacepenalty" title="(in EdelweissFE)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">edelweissfe.constraints.surfacetodeformablesurfacepenalty</span></code></a>) or with a discrete rigid body
@@ -5440,49 +5479,52 @@ model (see the module documentation).</p></li>
 <tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.currentPointCoordinates" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.currentPointCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">currentPointCoordinates</span></code></a>(model)</p></td>
 <td><p>Where all points are, in the current configuration of the particles.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.describe" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.describe"><code class="xref py py-obj docutils literal notranslate"><span class="pre">describe</span></code></a>()</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.currentPointsWithin" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.currentPointsWithin"><code class="xref py py-obj docutils literal notranslate"><span class="pre">currentPointsWithin</span></code></a>(box, model)</p></td>
+<td><p>The points in a box around a rigid body; see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/model/constraints.html#edelweissfe.constraints.base.contactpoints.ContactPoints.currentPointsWithin" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">currentPointsWithin()</span></code></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.describe" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.describe"><code class="xref py py-obj docutils literal notranslate"><span class="pre">describe</span></code></a>()</p></td>
 <td><p>The number of points, particle faces and quadrature points per face, for the journal.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">finiteElementNodes</span></code>()</p></td>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">finiteElementNodes</span></code>()</p></td>
 <td><p>The nodes of finite elements the contact points can act on, so that a constraint can refuse a master surface on the same nodes (self-contact).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.interpolationMatrixOfLocatedPoints" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.interpolationMatrixOfLocatedPoints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">interpolationMatrixOfLocatedPoints</span></code></a>()</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.interpolationMatrixOfLocatedPoints" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.interpolationMatrixOfLocatedPoints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">interpolationMatrixOfLocatedPoints</span></code></a>()</p></td>
 <td><p>The sparse matrix <span class="math notranslate nohighlight">\(C\)</span> of the interpolation vectors of the located points over the nodes of the kernel functions of their particles, made when they were located; see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/model/constraints.html#edelweissfe.constraints.base.contactpoints.ContactPoints.interpolationMatrixOfLocatedPoints" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">interpolationMatrixOfLocatedPoints()</span></code></a>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.interpolationOfLocatedPoint" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.interpolationOfLocatedPoint"><code class="xref py py-obj docutils literal notranslate"><span class="pre">interpolationOfLocatedPoint</span></code></a>(k)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.interpolationOfLocatedPoint" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.interpolationOfLocatedPoint"><code class="xref py py-obj docutils literal notranslate"><span class="pre">interpolationOfLocatedPoint</span></code></a>(k)</p></td>
 <td><p>The positions of the nodes of the kernel functions of a located point's particle in the slave part of the block, and its interpolation vector over them.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">isTouchedBy</span></code>(model, change)</p></td>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">isTouchedBy</span></code>(model, change)</p></td>
 <td><p>Whether a change of the mesh touched the contact points, so that they must be regenerated (<code class="xref py py-meth docutils literal notranslate"><span class="pre">regenerated()</span></code>).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.locatePoints" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.locatePoints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">locatePoints</span></code></a>(points)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.locatePoints" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.locatePoints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">locatePoints</span></code></a>(points)</p></td>
 <td><p>Locate the given points: the nodes of the kernel functions of their particles, each once, and the sparse matrix of their interpolation vectors <span class="math notranslate nohighlight">\(G(\boldsymbol{x}_q)\)</span> at their current positions.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">nodalNormalForces</span></code>(normalForces)</p></td>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">nodalNormalForces</span></code>(normalForces)</p></td>
 <td><p>The normal forces of the contact points, distributed to the nodes of the slave surface.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">normalPressures</span></code>(normalForces)</p></td>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">normalPressures</span></code>(normalForces)</p></td>
 <td><p>Convert the normal forces of the contact points into pressures (positive in compression), per the areas of the points (<code class="xref py py-meth docutils literal notranslate"><span class="pre">perArea()</span></code>).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.originsOfLocatedPoints" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.originsOfLocatedPoints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">originsOfLocatedPoints</span></code></a>()</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.originsOfLocatedPoints" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.originsOfLocatedPoints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">originsOfLocatedPoints</span></code></a>()</p></td>
 <td><p><span class="math notranslate nohighlight">\(\boldsymbol{x}_q^n\)</span>, where the points were at the update, in the configuration of the particles then: where they are when the increment they move with is zero.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">perArea</span></code>(forces)</p></td>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">perArea</span></code>(forces)</p></td>
 <td><p>Forces on the contact points per the areas they stand for: nominal pressures or tractions.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">referenceCoordinates</span></code>()</p></td>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">referenceCoordinates</span></code>()</p></td>
 <td><p>Where all the contact points are in the reference configuration, for a kind of contact points that a change of the mesh regenerates (<code class="xref py py-meth docutils literal notranslate"><span class="pre">regenerated()</span></code>): what a constraint carries the state of the old points over to the new ones by (a tie, see <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/model/constraints.html#module-edelweissfe.constraints.surfacetodeformablesurfacepenalty" title="(in EdelweissFE)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">surfacetodeformablesurfacepenalty</span></code></a>).</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">referenceNormals</span></code>()</p></td>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">referenceNormals</span></code>()</p></td>
 <td><p>The outward unit normal of the surface of the body at all the contact points, in the reference configuration: for a constraint that acts along the normal of the slave surface itself rather than along the normal of a master (an elastic bedding, <a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/model/constraints.html#module-edelweissfe.constraints.elasticbedding" title="(in EdelweissFE)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">elasticbedding</span></code></a>).</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">regenerated</span></code>(model)</p></td>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">regenerated</span></code>(model)</p></td>
 <td><p>The contact points after a change of the mesh that touched them (<code class="xref py py-meth docutils literal notranslate"><span class="pre">isTouchedBy()</span></code>).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.searchLayout" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.searchLayout"><code class="xref py py-obj docutils literal notranslate"><span class="pre">searchLayout</span></code></a>()</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.searchLayout" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.searchLayout"><code class="xref py py-obj docutils literal notranslate"><span class="pre">searchLayout</span></code></a>()</p></td>
 <td><p>The particles, their faces and the quadrature rule identify the contact points in a checkpoint.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.valuesOfAFieldAtTheOriginsOfLocatedPoints" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.valuesOfAFieldAtTheOriginsOfLocatedPoints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">valuesOfAFieldAtTheOriginsOfLocatedPoints</span></code></a>(field)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.valuesOfAFieldAtTheOriginsOfLocatedPoints" title="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.valuesOfAFieldAtTheOriginsOfLocatedPoints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">valuesOfAFieldAtTheOriginsOfLocatedPoints</span></code></a>(field)</p></td>
 <td><p>The values of a scalar field of the particles at the located points, at the update: the value at the center of each point's particle plus its gradient times the offset of the point from the center (see the module documentation), from the states <code class="docutils literal notranslate"><span class="pre">&lt;field&gt;</span></code> and <code class="docutils literal notranslate"><span class="pre">&lt;field&gt;</span> <span class="pre">gradient</span></code> of the particle (the nonlocal field <code class="docutils literal notranslate"><span class="pre">nonlocal</span> <span class="pre">damage</span></code> of gradient-enhanced particles).</p></td>
 </tr>
 </tbody>
@@ -5540,6 +5582,29 @@ the increment.</p></li>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.currentPointsWithin">
+<span class="sig-name descname"><span class="pre">currentPointsWithin</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">box</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissmeshfree/constraints/base/contactpointsonparticlefaces.html#ContactPointsOnParticleFaces.currentPointsWithin"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissmeshfree.constraints.base.contactpointsonparticlefaces.ContactPointsOnParticleFaces.currentPointsWithin" title="Link to this definition"></a></dt>
+<dd><p>The points in a box around a rigid body; see
+<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/model/constraints.html#edelweissfe.constraints.base.contactpoints.ContactPoints.currentPointsWithin" title="(in EdelweissFE)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">currentPointsWithin()</span></code></a>. A point on a face lies in
+the convex hull of the vertices of its particle: if their bounding box does not meet the box, none of the
+points of the particle is in it, and they are not computed.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>box</strong> (<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/model/constraints.html#edelweissfe.constraints.base.contactpoints.BoxInTheBodyFrame" title="(in EdelweissFE)"><em>BoxInTheBodyFrame</em></a>) – The box.</p></li>
+<li><p><strong>model</strong> (<a class="reference external" href="https://edelweiss-numerics.github.io/EdelweissFE/developer/models.html#edelweissfe.models.femodel.FEModel" title="(in EdelweissFE)"><em>FEModel</em></a>) – The model; unused, the particles know where they are.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The indices of the points in the box, ascending, and their current coordinates, (number of them, nDim).</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>tuple[numpy.ndarray, numpy.ndarray]</p>
 </dd>
 </dl>
 </dd></dl>
